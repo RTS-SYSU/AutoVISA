@@ -14,20 +14,22 @@ node tools/serve-prototype.cjs
 
 打开 [本地工作台](http://127.0.0.1:8769/)，保持终端运行。如果 8769 已被占用，可加 `--port 8773` 指定备用端口。[打开备用端口](http://127.0.0.1:8773/)
 
-## 导入自己的论文
+## 从输入到评审
 
-1. 首页点击 **Choose paper PDF**，选择有可复制文字的 PDF。工作台会以文件名创建项目。也可通过 **Create project manually** 新建项目，在 **Documents** 导入 Markdown、TXT、DOCX 或手动录入。
-2. 点击 **Extract draft** 生成带出处的草稿。使用自动抽取与推导时，先在 **OpenAI settings** 配置 API Key，或在启动前设置 `OPENAI_API_KEY`。核对模型、假设、分析方法和验证目标，然后点击 **Confirm MSA**。
-3. 在 **Derivation** 启动推导，查看支持所选目标的引理和仍需满足的条件。
-4. 在 **Proof** 中用 **Formal model** 检查定义。通过后，从 **Lemmas & subgoals** 选择节点，或从 **More actions** 启动完整证明。这条路线需要下文的 Rocq 工具链。
-5. **Final theorem · Verified by Rocq** 表示当前形式命题通过了编译和内核检查。若显示 **Needs clarification**，打开 **Review model issues** 查看待处理的定义。**Run details** 提供检查记录，**Expert audit** 可进一步审查模型忠实性、调度语义和目标覆盖。
+1. 首页点 **Start a project**。选择导入 PDF 或手动输入，填写项目名。两条路径都在 **Proof inputs** 整理 System model、Analysis 和 Claims。PDF 可以选段或自动提取，手动项目可以直接添加条目。
+2. 确认输入和目标后进入 **Reasoning**，选择正向、反向或双向推理，在 **AI & skills** 配置模型和 Skill。外部推理需要在 **Model connection** 配置模型访问，或在启动前设置 `OPENAI_API_KEY`。
+3. 在 **Proof canvas** 中选择目标。**System model** 收纳定义和假设，**Lemma** 表示推导结论，**Theorem** 表示目标。点击节点可以单独查看直接前提；点击画布空白处恢复全图。旧项目中来源或含义不清的节点，可用 **Edit statement → Node role** 核对分类。
+4. 在 **Needs input** 查看当前目标的待办。已接受的模型条目标为 **Given**。新增的建模约定须点 **Confirm model assumption**，计入模型输入。还缺推导的步骤保留 **Gap**；可用 **AI supplement** 生成草稿、核对原文或手动补证。
+5. **Prove all** 启动当前目标的检查。证明进度统计当前路线上的引理和定理，通过 Rocq 检查后显示 **Verified**。在 **Target review** 提交已验证目标，记录评审通过、退回修改和重验结果。
+
+[画布与验证说明](docs/proof-canvas.md) · [开发日志与成员提交](DEVELOPMENT_LOG.md)
 
 ## 用公开论文复跑验证
 
 样例使用作者公开的 POET 证书，无需 OpenAI API Key。AutoVISA 通过文件 SHA-256 匹配已核对的出版版本。
 
 1. 准备 **Rocq 9.0 和 Prosa 0.6 refinements**，然后启动工作台。[安装工具链与命令行复跑](proofs/papers/poet-2022/README.md)
-2. 保存出版社提供的 PDF，在首页点击 **Choose paper PDF** 导入。[ECRTS 2022 原版论文 PDF](https://drops.dagstuhl.de/storage/00lipics/lipics-vol231-ecrts2022/LIPIcs.ECRTS.2022.19/LIPIcs.ECRTS.2022.19.pdf)
+2. 保存出版社提供的 PDF，从 **Start a project** 选择 PDF 导入入口。[ECRTS 2022 原版论文 PDF](https://drops.dagstuhl.de/storage/00lipics/lipics-vol231-ecrts2022/LIPIcs.ECRTS.2022.19/LIPIcs.ECRTS.2022.19.pdf)
 3. 等待报告显示 **Published claim verified**。在 **Exact Rocq theorem** 和 **Checker log** 查看命题与内核检查记录。报告定位到第 11 页 Listing 2，验证任务 2 在论文所列假设下的 **60 ms 响应时间上界**与 **100 ms 截止时间**。
 
 如果导入后进入普通草稿流程，核对是否选中了出版社原版 PDF。若显示 **Certificate check failed**，展开 **Checker log** 定位问题，从报告中重跑检查。当前自动证书复核覆盖上述一条声明，其它论文使用普通导入流程。

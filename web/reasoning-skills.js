@@ -1,7 +1,7 @@
 /** Manage local reasoning methods and stage choices in the workspace.
  * @param {object} host Run navigation, rendering and same-origin service.
  */
-function createReasoningSkills({request,esc,render,context,openRecord,listRuns,markdown,math,typeset}){
+function createReasoningSkills({skillUsage,request,esc,render,context,openRecord,listRuns,markdown,math,typeset}){
   const stages=['forward','backward','alignment'],names={forward:'Forward',backward:'Backward',alignment:'Alignment'};
   let catalog=null,loading=null,loadError='';
   const pending=new Map();
@@ -13,12 +13,13 @@ function createReasoningSkills({request,esc,render,context,openRecord,listRuns,m
     return loading;
   }
   const latest=()=>Array.from(new Map(catalog.skills.map(s=>[s.id,s])).values());
+  const revisions=(c=catalog)=>c.skills.concat(c.retiredSkills||[]);
   const token=s=>s.id+'@'+s.version;
   function button(action,label,id=''){return '<button type="button" class="control" data-skill-action="'+action+'" data-skill-id="'+esc(id)+'">'+esc(label)+'</button>';}
   /** Stage labels and icons used to browse execution skills in Resources. */
   const cardStages={
     proof:['Proof','shield-check'],fidelity:['Expert audit · model','scan'],semantics:['Expert audit · semantics','network'],coverage:['Expert audit · coverage','list-checks'],
-    extraction:['PDF extraction','file-text'],
+    agent:['General agent','sparkles'],extraction:['PDF extraction','file-text'],
     forward:['Forward reasoning','git-branch'],
     backward:['Backward reasoning','network'],
     alignment:['Alignment','git-merge']
@@ -43,17 +44,53 @@ function createReasoningSkills({request,esc,render,context,openRecord,listRuns,m
   function details(skill){
     const extraction=skill.stage==='extraction';
     const execution=!extraction&&!stages.includes(skill.stage);
-    const where=execution?(skill.stage==='proof'?'Proof → Proof settings':'Expert audit → Audit settings'):extraction?'Documents → Extract paper contributions':'Derivation → Reasoning setup';
+    const where=skill.stage==='agent'?'Project → AI setup':execution?(skill.stage==='proof'?'Proof → Proof settings':'Expert audit → Audit settings'):extraction?'Read & extract → Extraction AI setup':'Derivation → Reasoning setup';
     const notes=[['Instructions',skill.instructions.replace(/^# [^\n]+\r?\n/,'')],['When to use',skill.when],['Procedure',skill.method],['Completion criteria',skill.acceptance],['Example',skill.example]];
     const content=notes.filter(([,value])=>value?.trim()).map(([label,value])=>'<section><h3>'+label+'</h3>'+markdown(value)+'</section>').join('');
-    const actions=extraction?'':'<footer><button type="button" data-open-editor>'+(execution?(skill.builtin?'View settings':'Edit skill'):skill.builtin?'Try skill':'Edit or try skill')+'</button><button type="button" data-copy>Make a copy</button></footer>';
+    const actions='<footer><button type="button" data-open-editor>'+((execution||extraction)?(skill.builtin?'View instructions':'Edit skill'):skill.builtin?'Try skill':'Edit or try skill')+'</button><button type="button" data-copy>Make a copy</button>'+(skill.builtin?'':'<button type="button" data-delete-skill>Delete skill…</button>')+'</footer>';
     const d=dialog(skill.name,'<p class="skill-location">'+esc(where)+' · '+(skill.builtin?'Built-in':'Custom')+' · v'+esc(String(skill.version))+'</p><div class="skill-reading">'+content+'</div>'+actions);
-    if(!extraction){
+    {
       d.querySelector('[data-open-editor]').onclick=()=>{d.close();editor(skill);};
       d.querySelector('[data-copy]').onclick=()=>{d.close();editor(skill,true);};
     }
+    const remove=d.querySelector('[data-delete-skill]');
+    if(remove)remove.onclick=()=>{d.close();confirmDelete(skill);};
     typeset(d);
   }
+
+  function confirmDelete(skill){
+    const d=dialog('Delete skill?','<p>Remove <strong>'+esc(skill.name)+'</strong> from Resources?</p>'+
+      '<section data-usage aria-live="polite"></section><p>Existing selections keep their saved versions. This skill will disappear from the library and from new selections.</p>'+
+      '<footer><button type="button" data-cancel>Cancel</button><button type="button" data-confirm>Delete skill</button></footer>');
+    d.classList.add('delete-skill-dialog');
+    const confirm=d.querySelector('[data-confirm]'),status=d.querySelector('[role=status]');
+    const cancel=d.querySelector('[data-cancel]');cancel.onclick=()=>d.close();cancel.focus();
+    let lastCheck;
+    function check(){
+      const uses=skillUsage(skill.id,catalog.operations);
+      const title=uses.length?'Used by '+uses.length+' project'+(uses.length===1?'':'s')+' in this browser':'No project selections found in this browser';
+      d.querySelector('[data-usage]').innerHTML='<h3 class="usage-heading">'+esc(title)+'</h3><ul class="usage-list">'+
+        uses.map(p=>'<li><strong>'+esc(p.project)+'</strong>'+p.locations.map(l=>'<span>'+esc(l)+'</span>').join('')+'</li>').join('')+'</ul>';
+      const signature=JSON.stringify(uses),changed=lastCheck!==undefined&&lastCheck!==signature;lastCheck=signature;return changed;
+    }
+    try{check();}catch{confirm.disabled=true;status.textContent='Project settings could not be read. Reopen Resources to retry.';return;}
+    confirm.onclick=async()=>{
+      try{
+        if(check()){status.textContent='Project selections changed. Review the updated list before deleting.';return;}
+        confirm.disabled=true;
+        await request('delete-skill',{id:skill.id,version:skill.version});
+        // Update the current catalog even if a subsequent refresh is interrupted.
+        const removed=catalog.skills.filter(s=>s.id===skill.id);
+        catalog.skills=catalog.skills.filter(s=>s.id!==skill.id);
+        catalog.retiredSkills=(catalog.retiredSkills||[]).concat(removed.map(s=>({...s,deleted:true})));
+        render();d.close();
+        try{localStorage.setItem('autovisa.skill-library-change',crypto.randomUUID());}catch{}
+      }catch(error){confirm.disabled=false;status.textContent=error.message;}
+    };
+  }
+  window.addEventListener('storage',e=>{
+    if(e.key==='autovisa.skill-library-change'&&catalog)load(true).catch(()=>{});
+  });
 
   /** @param {string} title Accessible modal name. @param {string} body Form content. */
   function dialog(title,body){
@@ -79,12 +116,12 @@ function createReasoningSkills({request,esc,render,context,openRecord,listRuns,m
     const config=choices(ctx);
     const d=dialog('Reasoning setup','<form>'+stages.map(stage=>{
       const options=latest().filter(s=>s.stage===stage);
-      const pinned=catalog.skills.find(s=>token(s)===token(config[stage]));
+      const pinned=revisions().find(s=>token(s)===token(config[stage]));
       if(pinned&&!options.some(s=>token(s)===token(pinned)))options.push(pinned);
       return '<label>'+names[stage]+'<select name="'+stage+'">'+options.map(s=>'<option value="'+esc(token(s))+'" '+(token(s)===token(config[stage])?'selected':'')+'>'+esc(s.name)+(options.filter(o=>o.id===s.id).length>1?' · revision '+s.version:'')+'</option>').join('')+'</select><small>Inputs · '+esc(catalog.inputs[stage])+'</small></label>';
     }).join('')+'<footer><button>Apply setup</button></footer></form>');
     d.querySelector('form').onsubmit=e=>{e.preventDefault();const fd=new FormData(e.target);
-      const next=Object.fromEntries(stages.map(stage=>{const s=catalog.skills.find(s=>token(s)===fd.get(stage));return [stage,{id:s.id,version:s.version}];}));
+      const next=Object.fromEntries(stages.map(stage=>{const s=revisions().find(s=>token(s)===fd.get(stage));return [stage,{id:s.id,version:s.version}];}));
       (ctx.owner.skillSetups??={})[ctx.key]=next;ctx.persist();d.close();render();};
   }
   /** @param {object} ctx Current run. @returns {string} Launch or inspect configuration. */
@@ -126,11 +163,11 @@ function createReasoningSkills({request,esc,render,context,openRecord,listRuns,m
   function editor(original,copy=false){
     const locked=original?.builtin&&!copy;
     const runs=listRuns(),ctx=context();
-    const d=dialog(locked?'Default skill':copy?'Copy skill':original?'Edit skill':'New skill','<form><fieldset><label>Name<input name="name" required></label><label>Stage<select name="stage">'+[...stages,'proof','fidelity','semantics','coverage'].map(s=>'<option value="'+s+'">'+(names[s]||cardStages[s][0])+'</option>').join('')+'</select></label><label>Instructions · Markdown<textarea name="instructions" required rows="6"></textarea></label><label>Example (optional)<textarea name="example" rows="2"></textarea></label><details><summary>Method and acceptance</summary><label>When to use<textarea name="when"></textarea></label><label>Procedure<textarea name="method" rows="4"></textarea></label><label>Completion criteria<textarea name="acceptance"></textarea></label></details></fieldset>'+
+    const d=dialog(locked?'Default skill':copy?'Copy skill':original?'Edit skill':'New skill','<form><fieldset><label>Name<input name="name" required></label><label>Stage<select name="stage">'+['agent','extraction',...stages,'proof','fidelity','semantics','coverage'].map(s=>'<option value="'+s+'">'+(names[s]||cardStages[s][0])+'</option>').join('')+'</select></label><label>Instructions · Markdown<textarea name="instructions" required rows="6"></textarea></label><label>Example (optional)<textarea name="example" rows="2"></textarea></label><details><summary>Method and acceptance</summary><label>When to use<textarea name="when"></textarea></label><label>Procedure<textarea name="method" rows="4"></textarea></label><label>Completion criteria<textarea name="acceptance"></textarea></label></details></fieldset>'+
       '<details class="trial-box"><summary>Try on a saved run</summary><label>Run<select name="run">'+runs.map((r,i)=>'<option value="'+i+'">'+esc(r.label)+'</option>').join('')+'</select></label><label class="target">Compare against<select name="focus"></select></label><button type="button" data-try>Try skill</button><section class="trial-output"></section></details><footer><button type="button" data-save>'+ (locked?'Make a copy':'Save skill')+'</button><button type="button" hidden data-adopt>Save skill &amp; keep alignment</button></footer></form>');
     const f=d.querySelector('form'),el=f.elements,n=el.namedItem('name'),stage=el.namedItem('stage'),instructions=el.namedItem('instructions'),example=el.namedItem('example'),run=el.namedItem('run'),focus=el.namedItem('focus');
     const msg=d.querySelector('[role=status]'),out=d.querySelector('.trial-output'),adopt=d.querySelector('[data-adopt]');
-    n.value=(original?.name||'')+(copy?' (copy)':'');stage.value=original?.stage||'alignment';instructions.value=original?.instructions||'';example.value=original?.example||'';
+    n.value=(original?.name||'')+(copy?' (copy)':'');stage.value=original?.stage||'agent';instructions.value=original?.instructions||'';example.value=original?.example||'';
     for(const k of ['when','method','acceptance'])el.namedItem(k).value=original?.[k]||'';
     if(locked)d.querySelector('fieldset').disabled=true;
     if(original&&!copy)stage.disabled=true;
@@ -209,5 +246,65 @@ function createReasoningSkills({request,esc,render,context,openRecord,listRuns,m
       if(action==='compare'&&ctx)await compare(ctx);
     }catch(error){const d=dialog('Skills','');d.querySelector('[role=status]').textContent=error.message;}
   }
-  return {libraryPage,toolbar,evidence,handle};
+  async function configureAI(owner, initial, save, connection) {
+    const d=dialog('AI setup','<p class="skill-location"></p><div data-config-body></div>');
+    d.classList.add('ai-method-dialog');
+    d.querySelector('.skill-location').textContent=owner.name;
+    const status=d.querySelector('[role=status]');
+    status.textContent='Loading Resources…';
+    let resources;
+    try { resources=await load(true); } catch(error) { status.textContent=error.message; return; }
+    if(!d.open)return;
+    const panel=d.querySelector('[data-config-body]');
+    const profiles=structuredClone(owner.aiMethods||{});
+    panel.innerHTML='<form><label>AI function<select name="operation"></select></label>'+
+      '<label>Skill from Resources<select name="skill"></select></label>'+
+      '<details data-preview><summary>Skill instructions</summary><pre></pre></details>'+
+      '<label>Agent instructions <textarea name="agent" maxlength="8000" rows="4" placeholder="Describe how the agent should approach this task."></textarea></label>'+
+      '<p class="skill-location" data-inherit hidden>With both fields empty, this task uses the Proof canvas agent setup.</p>'+
+      '<footer><button type="submit" class="ai-save">Save setup</button><button type="button" data-reset>Use defaults</button><button type="button" data-connection>Model connection</button></footer></form>';
+    const form=panel.querySelector('form'), {operation,skill,agent}=form.elements;
+    for(const [key,label] of Object.entries(resources.operations))operation.add(new Option(label,key));
+    const canvasGroup=document.createElement('optgroup');canvasGroup.label='Proof canvas tasks';
+    for(const task of resources.canvasTasks)canvasGroup.append(new Option(task,'canvas-agent/'+task));
+    operation.append(canvasGroup);
+    operation.value=[...operation.options].some(o=>o.value===initial)?initial:'draft';
+    let active=operation.value;
+    const preview=panel.querySelector('[data-preview]');
+    const picked=()=>revisions(resources).find(s=>token(s)===skill.value);
+    function showPreview(){
+      const s=picked();preview.hidden=!s;
+      preview.querySelector('pre').textContent=s?[s.instructions,s.when,s.method,s.acceptance,s.example].filter(Boolean).join('\n\n'):'';
+    }
+    function show(){
+      panel.querySelector('[data-inherit]').hidden=!active.startsWith('canvas-agent/');
+      const current=profiles[active],pin=current?.skill&&token(current.skill);
+      skill.replaceChildren(new Option('Use function default',''));
+      for(const s of latest())skill.add(new Option(s.name+' · v'+s.version,token(s)));
+      if(pin&&![...skill.options].some(o=>o.value===pin)){
+        const old=revisions(resources).find(s=>token(s)===pin);
+        skill.add(new Option(old?old.name+' · v'+old.version:'Unavailable revision · '+pin,pin));
+      }
+      skill.value=pin||'';agent.value=current?.agent||'';showPreview();
+    }
+    function collect(){
+      const s=picked(), previous=profiles[active]?.skill;
+      const ref=s?{id:s.id,version:s.version}:skill.value?previous:null;
+      if(ref||agent.value.trim())profiles[active]={skill:ref,agent:agent.value.trim()};
+      else delete profiles[active];
+    }
+    operation.onchange=()=>{collect();active=operation.value;show();};
+    skill.onchange=showPreview;
+    panel.querySelector('[data-reset]').onclick=()=>{delete profiles[active];show();};
+    panel.querySelector('[data-connection]').onclick=connection;
+    form.onsubmit=e=>{
+      e.preventDefault();collect();
+      if(Object.values(profiles).some(p=>p.skill&&!revisions(resources).some(s=>token(s)===token(p.skill)))){
+        status.textContent='Replace or reset the unavailable skill before saving.';return;
+      }
+      if(save(profiles))d.close();else status.textContent='Could not save this setup in browser storage.';
+    };
+    status.textContent='';show();
+  }
+  return {libraryPage,toolbar,evidence,handle,configureAI};
 }

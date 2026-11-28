@@ -18,18 +18,29 @@ function defaultSkill(stage){return builtinSkills.findLast(skill=>skill.stage===
 function problem(message){throw Object.assign(new Error(message),{status:400});}
 /** @param {object} draft Editable Markdown method. @returns {object} Validated fields. */
 function fields(draft){
-  if(!draft||![...stages,...proofStages].includes(draft.stage)||!draft.name?.trim()||!draft.instructions?.trim())problem('Enter a name, stage and instructions.');
+  if(!draft||!['agent','extraction',...stages,...proofStages].includes(draft.stage)||!draft.name?.trim()||!draft.instructions?.trim())problem('Enter a name, stage and instructions.');
   return {stage:draft.stage,name:draft.name.trim(),instructions:draft.instructions.trim(),example:String(draft.example||'').trim(),...Object.fromEntries(['when','method','acceptance'].filter(k=>draft[k]?.trim()).map(k=>[k,draft[k].trim()]))};
 }
 /** @param {object} draft New skill or an edit with the revision originally opened. */
 function save(draft){
   const value=fields(draft),all=library(),prior=all.filter(s=>s.id===draft.id).at(-1);
-  if(draft.id&&(!prior||prior.builtin||prior.stage!==value.stage||prior.version!==draft.version))problem('This skill changed or is read-only. Reopen it or save a copy.');
+  if(draft.id&&(!prior||prior.builtin||prior.deleted||prior.stage!==value.stage||prior.version!==draft.version))problem('This skill changed or is read-only. Reopen it or save a copy.');
   const skill={...value,id:prior?.id||randomUUID(),version:(prior?.version||0)+1,builtin:false};
+  writeCustom(all.filter(s=>!s.builtin).concat(skill));
+  return skill;
+}
+function writeCustom(entries){
   fs.mkdirSync(path.dirname(skillFile),{recursive:true});
   const tmp=skillFile+'.'+randomUUID()+'.tmp';
-  fs.writeFileSync(tmp,JSON.stringify(all.filter(s=>!s.builtin).concat(skill)));fs.renameSync(tmp,skillFile);
-  return skill;
+  fs.writeFileSync(tmp,JSON.stringify(entries));fs.renameSync(tmp,skillFile);
+}
+// Keep pinned revisions executable for projects in any browser and for saved runs.
+function removeSkill({id,version}){
+  const all=library(),latest=all.findLast(s=>s.id===id);
+  if(!latest||latest.builtin)problem('Choose a custom skill from Resources.');
+  if(version!==latest.version)throw Object.assign(Error('This skill has changed. Reopen it before deleting.'),{status:409});
+  if(!latest.deleted)writeCustom(all.filter(s=>!s.builtin).map(s=>s.id===id?{...s,deleted:true}:s));
+  return {id,deleted:true};
 }
 const text={type:'string'},strings={type:'array',items:text};
 const object=properties=>({type:'object',properties,additionalProperties:false,required:Object.keys(properties)});
@@ -160,4 +171,4 @@ function adopt(data){
   task.adopted=graphs.publish({...base,created:new Date().toISOString(),...task.environment,parentVersion:base.version,workflow,changed:['alignment'],connections});
   return {version:task.adopted};
 }
-module.exports={library,defaultSkill,save,start,progress,adopt,inputs};
+module.exports={library,removeSkill,defaultSkill,save,start,progress,adopt,inputs};

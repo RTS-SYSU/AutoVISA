@@ -20,12 +20,17 @@ const port = Number(process.argv[process.argv.indexOf("--port") + 1]) || 8769;
  */
 function serve(request, response) {
   /** @type {string} URL path without query parameters. */
-  const route = new URL(request.url, "http://localhost").pathname;
+  const {pathname: route, searchParams} = new URL(request.url, "http://localhost");
+  const welcome = route === "/" && !["view","start","project","run"].some(key => searchParams.has(key));
+  if(route === "/api/canvas-proof"){void require("./canvas-proof.cjs").serve(request,response,port);return;}
   if(route === "/api/paper-verification"){void servePaperVerification(request,response,port);return;}
   if(route.startsWith("/api/openai/")){void serveOpenAI(request,response,route,port);return;}
   /** @type {Object<string,string>} Only the workspace and its local document readers are served. */
   const assets = {
-    "/": "autovisa-workspace.html", "/prototype.html": "autovisa-workspace.html",
+    "/paper-reasoning.js":"paper-reasoning.js", "/paper-reasoning.css":"paper-reasoning.css",
+    "/read-extract.js":"read-extract.js", "/read-extract.css":"read-extract.css",
+    "/proof-graph.js":"proof-graph.js", "/proof-canvas.js":"proof-canvas.js", "/proof-canvas.css":"proof-canvas.css",
+    "/": welcome ? "welcome.html" : "autovisa-workspace.html", "/prototype.html": "autovisa-workspace.html",
     "/autovisa-workspace.html": "autovisa-workspace.html", "/document-reader.js": "document-reader.js", "/derivation-view.js":"derivation-view.js", "/reasoning-skills.js":"reasoning-skills.js", "/evidence-ledger.js":"evidence-ledger.js", "/argument-audit.js":"argument-audit.js",
     "/vendor/pdfjs/pdf.min.mjs": "vendor/pdfjs/pdf.min.mjs",
     "/vendor/pdfjs/pdf.worker.min.mjs": "vendor/pdfjs/pdf.worker.min.mjs",
@@ -35,7 +40,7 @@ function serve(request, response) {
   if (!Object.hasOwn(assets, route)) { response.writeHead(404); response.end(); return; }
   const file = path.join(root, assets[route]);
   if (!fs.existsSync(file)) { response.writeHead(404); response.end("Not found"); return; }
-  response.writeHead(200, { "Content-Type": file.endsWith(".html") ? "text/html; charset=utf-8" : "text/javascript; charset=utf-8", "Cache-Control": "no-store" });
+  response.writeHead(200, { "Content-Type": file.endsWith(".html") ? "text/html; charset=utf-8" : file.endsWith(".css") ? "text/css; charset=utf-8" : "text/javascript; charset=utf-8", "Cache-Control": "no-store" });
   fs.createReadStream(file).pipe(response);
 }
 /** @type {import('node:http').Server} Preview lifetime is controlled by the terminal. */

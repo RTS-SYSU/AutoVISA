@@ -31,7 +31,7 @@ function clearProject(project, root = path.resolve(__dirname, '../artifacts')) {
   const keys = new Set();
   const owned = [];
   const reviews = [];
-  for (const folder of ['analysis-ir','derivation-graphs','local-obligations','argument-reviews']) {
+  for (const folder of ['analysis-ir','derivation-graphs','local-obligations','argument-reviews','canvas-proofs']) {
     const dir = path.join(root, folder);
     if (!fs.existsSync(dir)) continue;
     if (fs.lstatSync(dir).isSymbolicLink()) throw Error('Unexpected artifact directory.');

@@ -71,12 +71,12 @@ function createArgumentAudit({request,esc,refresh}){
   }
   /** @param {object} d Frozen run. @param {string} mode Workflow settings being edited. */
   async function configure(d,mode){
-    const {skills}=await request('skills',{}),opts=options(d),stages=mode==='proof'?['proof']:roles;
+    const {skills,retiredSkills=[]}=await request('skills',{}),opts=options(d),stages=mode==='proof'?['proof']:roles;
     const dialog=document.createElement('dialog');dialog.className='skill-dialog';
     dialog.innerHTML='<form><h2>'+names[mode]+' settings</h2>'+stages.map(role=>{
       const choices=Array.from(new Map(skills.filter(s=>s.stage===role).map(s=>[s.id,s])).values());
       const ref=opts.skills[role]||{id:'default-'+role};
-      const pinned=skills.find(s=>s.stage===role&&s.id===ref.id&&s.version===ref.version);
+      const pinned=skills.concat(retiredSkills).find(s=>s.stage===role&&s.id===ref.id&&s.version===ref.version);
       if(pinned&&!choices.includes(pinned))choices.push(pinned);
       return '<section><label>'+(mode==='audit'?'<input type="checkbox" name="role" value="'+role+'" '+(opts.roles.includes(role)?'checked':'')+'> ':'')+names[role]+'</label><select aria-label="'+names[role]+' skill" name="'+role+'">'+choices.map(s=>'<option value="'+esc(s.id+'@'+s.version)+'" '+(s.id===ref.id&&(!ref.version||s.version===ref.version)?'selected':'')+'>'+esc(s.name)+(choices.filter(choice=>choice.id===s.id).length>1?' · revision '+s.version:'')+'</option>').join('')+'</select></section>';
     }).join('')+'<p role="status"></p><footer><button type="button">Cancel</button><button>Apply</button></footer></form>';
@@ -104,5 +104,16 @@ function createArgumentAudit({request,esc,refresh}){
         '<details><summary>Evidence and settings</summary><pre>'+esc(JSON.stringify(r,null,2))+'</pre></details></section>';
     }).join('');
   }
-  return {load,current,panel,expert,configure,options,details,record,rootChecked:d=>Boolean(current(d).rounds?.at(-1)?.find(x=>x.id==='target_claim')?.checked)};
+  function selectedFor(key,skillId){
+    const selections=[];
+    for(const [identity,opts] of preferences){
+      const [ir,version]=JSON.parse(identity);
+      if(ir!==key)continue;
+      for(const [role,ref] of Object.entries(opts.skills)){
+        if(ref.id===skillId&&(role==='proof'||opts.roles.includes(role)))selections.push(names[role]+' · edition '+version+' · v'+ref.version);
+      }
+    }
+    return selections;
+  }
+  return {selectedFor,load,current,panel,expert,configure,options,details,record,rootChecked:d=>Boolean(current(d).rounds?.at(-1)?.find(x=>x.id==='target_claim')?.checked)};
 }

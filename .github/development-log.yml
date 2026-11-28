@@ -1,0 +1,40 @@
+name: Update development log
+on:
+  push:
+    branches: ['**']
+  workflow_dispatch:
+  schedule:
+    - cron: '23 2 * * *'
+
+permissions:
+  contents: read
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: repository-development-log
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: dev
+          fetch-depth: 0
+      - name: Record commits from repository branches
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          for attempt in 1 2 3; do
+            git fetch --prune origin '+refs/heads/*:refs/remotes/origin/*'
+            git switch --detach origin/dev
+            node tools/update-development-log.cjs
+            git add -- DEVELOPMENT_LOG.md
+            if git diff --cached --quiet; then exit 0; fi
+            git commit -m 'docs: update development log'
+            if git push origin HEAD:refs/heads/dev; then exit 0; fi
+            sleep "$((attempt * 2))"
+          done
+          exit 1

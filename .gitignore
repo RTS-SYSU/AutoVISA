@@ -11,6 +11,7 @@ __pycache__/
 # Local development, acceptance and research material.
 /docs/*
 !/docs/README.md
+!/docs/proof-canvas.md
 !/docs/contracts/
 /docs/contracts/*
 !/docs/contracts/case11-integer-dm-soundness.zh.md
@@ -25,6 +26,7 @@ __pycache__/
 /tools/check_*.py
 !/tools/check_argument.py
 !/tools/check_local_order.py
+!/tools/check_canvas_module.py
 /tools/w02_env.sh
 /tools/probe_prosa_msa.py
 /proofs/Examples.v

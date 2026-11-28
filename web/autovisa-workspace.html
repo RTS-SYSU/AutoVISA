@@ -5,6 +5,8 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="light dark">
 <title>AutoVISA Workspace</title>
+<link rel="stylesheet" href="/read-extract.css"><script src="/read-extract.js"></script>
+<link rel="stylesheet" href="/paper-reasoning.css"><script src="/paper-reasoning.js"></script><link rel="stylesheet" href="/proof-canvas.css"><script src="/proof-graph.js"></script><script src="/proof-canvas.js"></script>
 <script defer src="/vendor/ui/lucide.js" crossorigin="anonymous"></script>
 <style>body{margin:0}#rt-workspace{min-height:100vh}#rt-workspace .proof-tree{margin:12px 0;min-width:0;text-align:left}
 #rt-workspace .proof-tree ul{list-style:none;margin:0;padding:0}
@@ -190,6 +192,23 @@
 #rt-workspace .skill-card-icon svg{width:24px;height:24px}
 #rt-workspace .skill-card strong{font-size:17px;line-height:1.25;overflow-wrap:anywhere}
 #rt-workspace .skill-card-stage,.skill-location{font-size:13px;color:var(--rt-muted)}
+.skill-dialog.ai-method-dialog{color-scheme:light;background:#fff;color:#19283f;border-color:#c4cfda;width:min(560px,calc(100vw - 60px))}
+.ai-method-dialog .skill-location{margin:4px 0 20px;color:#637187}
+.ai-method-dialog form>label{margin:14px 0 8px;font-weight:600}
+.ai-method-dialog select,.ai-method-dialog textarea{font-weight:400}
+.ai-method-dialog footer{margin-top:16px}
+.skill-dialog [data-preview] pre{max-height:12rem;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;padding:0 12px;border-left:2px solid #ccd7e2}
+.skill-dialog [data-config-body] select{width:100%;min-width:0}
+.skill-dialog button[data-delete-skill]{margin-left:auto;color:#a43132}
+.skill-dialog.delete-skill-dialog{color-scheme:light;background:#fff;color:#19283f;border-color:#c4cfda;width:min(480px,calc(100vw - 64px))}
+.delete-skill-dialog .usage-heading{margin:24px 0 6px;font-size:15px}
+.delete-skill-dialog .usage-list{padding:0;list-style:none;margin:0;max-height:26vh;overflow:auto}
+.delete-skill-dialog .usage-list li{padding:9px 0;border-top:1px solid #dde4eb}
+.delete-skill-dialog .usage-list span{display:block;color:#465a6d}
+.delete-skill-dialog footer{justify-content:flex-end;margin-top:20px}
+.delete-skill-dialog button[data-confirm]{background:#943939;border-color:#943939;color:#fff}
+.skill-dialog button.ai-save{background:#284f70;border-color:#284f70;color:white}
+.skill-dialog [data-connection]{margin-left:auto}
 .skill-dialog .skill-reading{font-size:15px;line-height:1.6;overflow-wrap:anywhere}
 .skill-dialog .skill-reading h3{margin:18px 0 4px;font-size:15px}
 .skill-dialog .skill-reading p{margin:5px 0 12px}
@@ -471,8 +490,37 @@
   #rt-workspace .certificate-report[data-paper-pane="report"] > .report-source,
   #rt-workspace .certificate-report[data-paper-pane="source"] > #certificate-evidence { display:none; }
 }
+/* Keep project setup aligned with the leading edge of the workspace at every width. */
+#rt-workspace #av-module-page:has(.new-project-form) :is(.pagehead,.page-content){max-width:none;margin-inline:0;text-align:left}
+#rt-workspace #av-module-page:has(.new-project-form) .pagehead{justify-content:flex-start;padding-block:34px 25px}
+#rt-workspace .new-project-form{width:min(100%,720px);display:grid;gap:24px;margin:0;text-align:left}
+#rt-workspace .new-project-form :is(fieldset,legend){margin:0;padding:0;border:0;min-width:0}
+#rt-workspace .new-project-form :is(legend,.project-name,.project-paper-field>label:first-child){font-size:14px;font-weight:600}
+#rt-workspace .start-choices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-top:9px}
+#rt-workspace .project-choice{position:relative;display:grid;align-content:start;padding:17px 18px 16px;gap:4px;border:1px solid var(--rt-line);background:var(--rt-panel);border-radius:8px;cursor:pointer}
+#rt-workspace .project-choice:has(:checked){border-color:var(--rt-blue);background:color-mix(in srgb,var(--rt-soft) 55%,var(--rt-panel))}
+#rt-workspace .project-choice input{position:absolute;right:14px;top:14px;accent-color:var(--rt-blue);width:15px;height:15px;margin:0}
+#rt-workspace .choice-icon{color:var(--rt-muted);margin-bottom:6px;height:24px}
+#rt-workspace .choice-icon svg{width:22px;height:22px}
+#rt-workspace .project-choice:has(:checked) .choice-icon{color:var(--rt-blue)}
+#rt-workspace .project-choice strong{font-size:17px;font-weight:600;letter-spacing:-.02em}
+#rt-workspace .choice-detail,#rt-workspace .drop-copy small{color:var(--rt-muted);font-size:13px;font-weight:400}
+#rt-workspace .paper-drop{position:relative;display:flex;align-items:center;gap:13px;padding:23px 18px;border:1px dashed color-mix(in srgb,var(--rt-muted) 57%,var(--rt-line));border-radius:7px;background:var(--rt-panel);margin-top:8px;cursor:pointer}
+#rt-workspace .paper-drop.dragging,#rt-workspace .paper-drop:hover{background:var(--rt-soft);border-color:var(--rt-blue)}
+#rt-workspace .paper-drop:focus-within,#rt-workspace .project-choice:has(input:focus-visible){outline:2px solid var(--rt-blue);outline-offset:2px}
+#rt-workspace .paper-drop input{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer}
+#rt-workspace .drop-copy{display:grid;gap:3px;min-width:0}.drop-copy strong{overflow-wrap:anywhere}
+#rt-workspace .drop-icon{display:grid;place-items:center;width:36px;height:36px;flex:none;border-radius:6px;background:var(--rt-bg);color:var(--rt-muted)}
+#rt-workspace .browse-paper{margin-left:auto;white-space:nowrap;font-size:13px;font-weight:600;color:var(--rt-blue)}
+#rt-workspace .project-name{display:grid;gap:8px}
+#rt-workspace .project-name input{width:100%;height:43px;padding:9px 12px;border:1px solid var(--rt-line);border-radius:6px;background:var(--rt-panel);color:var(--rt-ink);font-weight:400}
+#rt-workspace .new-project-form footer{border-top:1px solid var(--rt-line);padding-top:16px;display:flex;align-items:center;justify-content:space-between}
+#rt-workspace .new-project-form footer .control{min-height:38px;padding-inline:14px}
+#rt-workspace .project-message:empty{display:none}
+@media(max-width:520px){#rt-workspace .start-choices{gap:8px}#rt-workspace .project-choice{padding:13px 10px}#rt-workspace .project-choice strong{font-size:15px}#rt-workspace .paper-drop{padding:16px 10px;gap:8px}#rt-workspace .drop-icon{display:none}}
 </style></head>
 <body>
+<div id="proof-studio" hidden></div>
 <div id="rt-workspace" aria-label="AutoVISA research workspace">
   <div class="shell">
     <aside class="rail" aria-label="Main navigation">
@@ -481,7 +529,7 @@
       <nav id="av-utilities" class="railfoot" aria-label="Utilities"></nav>
     </aside>
     <main class="main">
-      <div class="topbar"><div class="breadcrumb"><button type="button" class="control quiet icon-only sidebar-toggle" data-action="sidebar" aria-label="Collapse navigation" aria-expanded="true"><span class="rail-chevron" aria-hidden="true">‹</span></button><span id="av-breadcrumb" class="breadcrumb"></span></div><details class="mobile-nav"><summary>Navigation</summary><nav id="av-mobile-links" aria-label="Mobile navigation"></nav></details></div>
+      <div class="topbar"><div class="breadcrumb"><button type="button" class="control quiet icon-only sidebar-toggle" data-action="sidebar" aria-label="Collapse navigation" aria-expanded="true"><span class="rail-chevron" aria-hidden="true">‹</span></button><span id="av-breadcrumb" class="breadcrumb"></span></div><button type="button" class="control quiet" data-ai-setup hidden>AI setup</button><details class="mobile-nav"><summary>Navigation</summary><nav id="av-mobile-links" aria-label="Mobile navigation"></nav></details></div>
       <section id="av-module-page" aria-label="Current module"></section>
       <section id="av-derivation-page" hidden>
       <div class="pagehead"><div class="headinggroup"><h1>Derivation</h1></div><div class="toolbar route-control"><label class="small muted">Explore route <select id="rt-route" aria-label="Proof route"><option value="independent">Independent</option><option value="prosa">Prosa reuse</option></select></label><button type="button" class="control primary" data-action="gap"><i data-lucide="git-merge" aria-hidden="true"></i>Review gap</button></div></div>
@@ -515,15 +563,17 @@
   /** @type {Array<Array<string>>} Directed artifact dependencies, not mathematical implications. */
   const flowEdges = [['context','forward'],['context','backward'],['forward','alignment'],['backward','alignment'],['alignment','bridges'],['bridges','proof'],['proof','check']];
   /** @type {Object} Presentation state: page and per-module views, route selection, local input drafts and display preferences. */
-  const state = {page:'projects',stage:'forward',artifact:0,detail:'preview',view:'workflow',route:'independent',focus:false,navHidden:false,query:'',claim:'workload',documentTab:'pdf',modelTab:'model',verificationTab:'status',resourceTab:'skills',runTab:'summary',settingsTab:'general',latex:'A_j(r_j,d_j) \\ge C_j',inputDraft:{model:'',assumptions:'',analysis:'',goal:''},appearance:'system'};
+  const state = {page:'projects',stage:'forward',artifact:0,detail:'preview',view:'workflow',route:'independent',focus:false,navHidden:false,query:'',claim:'workload',documentTab:'pdf',modelTab:'model',verificationTab:'status',resourceTab:'skills',runTab:'summary',settingsTab:'general',latex:'A_j(r_j,d_j) \\ge C_j',inputDraft:{model:'',assumptions:'',analysis:'',goal:''},appearance:'light'};
   /** @type {ResizeObserver|null} Observer keeping vector connectors attached to actual node positions. */
   let diagramObserver = null;
   /** @type {Object<string,Array<string>>} Page titles and navigation icons. */
   const pages = {
+    canvas:['Proof canvas','workflow'],
     projects:['Projects','folder-open'],
     overview:['Overview','layout-dashboard'],
     documents:['Documents','files'],
     modeling:['Modeling','sliders-horizontal'],
+    reasoning:['Reasoning','git-branch'],
     derivation:['Derivation','workflow'],
     verification:['Proof','shield-check'],
     'expert-audit':['Expert audit','shield-check'],
@@ -533,7 +583,9 @@
     help:['Help','circle-help']
   };
   /** @type {Array<string>} Modules scoped to the selected project, nested under Projects. */
-  const projectPages=['overview','documents','modeling','derivation','verification','expert-audit','runs'];
+  const projectNavigation=['overview','documents','reasoning','canvas','expert-audit','runs'];
+  const runPages={modeling:'Inputs',derivation:'Derivation',verification:'Verification'};
+  const projectPages=[...projectNavigation,...Object.keys(runPages)];
   /** @type {string} Local notification text; never interpreted as backend confirmation. */
   let feedback='';
   /** @type {Object<string,string>} Reviewable fields shared by manual input, snapshots and comparisons. */
@@ -542,7 +594,7 @@
   const referenceFields={modelRef:'Model reference',assumptionsRef:'Assumptions reference',analysisRef:'Analysis reference',goalRef:'Goal reference'};
   /** @type {Object} Fixed parent record; switching the diagram view never edits this record. */
   const exampleRun={id:3,parent:null,route:'independent',source:'case_11 scope',note:'',model:'Integer time. Independent sporadic tasks on one preemptive DM processor, with a fixed tie order and an empty initial system. Each job executes at most C, with 0 < C ≤ D ≤ T. No blocking, self-suspension or scheduling overhead.',analysis:'Accept when every task passes the iterative deadline test.',goal:'For every legal release trace, every job finishes by its deadline if the test accepts.'};
-  Object.assign(state,{paperReview:null,records:[],draftRefs:{},activeId:3,draftParent:3,draftRoute:'prosa',reviewing:false,draftStarted:false,draftNote:'',draftSource:'Manual input'});
+  Object.assign(state,{readingNotes:null,paperReview:null,records:[],draftRefs:{},activeId:3,draftParent:3,draftRoute:'prosa',reviewing:false,draftStarted:false,draftNote:'',draftSource:'Manual input'});
   /** @type {Object} Defaults used to isolate drafts, selections and history on project switches. */
   const defaults=structuredClone(state);
   /** @type {Array<Object>} Each project owns its metadata and last workspace snapshot. */
@@ -551,6 +603,50 @@
   let project=projects[0];
   /** @type {boolean} Creation is a separate view of the project directory. */
   let creating=false;
+  function blankProjectDraft(){
+    return {mode:'paper',file:null,name:'',customName:false,message:''};
+  }
+  let projectDraft=blankProjectDraft();
+  function suggestedProjectName(file){
+    const base=file.name.replace(/\.pdf$/i,'').trim()||'Untitled paper';
+    let name=base.slice(0,100);
+    for(let i=2;projects.some(item=>item.name.toLowerCase()===name.toLowerCase());i++){
+      const suffix=' ('+i+')';
+      name=base.slice(0,100-suffix.length)+suffix;
+    }
+    return name;
+  }
+  function chooseProjectPaper(files){
+    if(quickImporting||!files.length)return;
+    const file=files[0];
+    if(files.length!==1 || !/\.pdf$/i.test(file.name)){
+      projectDraft.message='Choose one PDF file.';
+    }else{
+      projectDraft.file=file;
+      projectDraft.message='';
+      if(!projectDraft.customName)projectDraft.name=suggestedProjectName(file);
+    }
+    render();
+    root.querySelector('#project-paper')?.focus({preventScroll:true});
+  }
+  function newProjectForm(){
+    const {mode,file,name,message}=projectDraft;
+    const paper=mode==='paper',locked=quickImporting?'disabled':'';
+    const choice=(value,title,detail,glyph)=>`<label class="project-choice"><input type="radio" name="startMode" value="${value}" ${mode===value?'checked':''} ${locked}>
+      <span class="choice-icon">${icon(glyph)}</span><strong>${title}</strong><span class="choice-detail">${detail}</span></label>`;
+    return `<form id="project-form" class="new-project-form">
+      <fieldset class="start-options"><legend>Starting point</legend><div class="start-choices">
+      ${choice('paper','Import a paper','Use a research paper as your source.','file-text')}
+      ${choice('manual','Start manually','Enter your model and proof target.','square-pen')}</div></fieldset>
+      ${paper?`<div class="project-paper-field"><label for="project-paper">Paper PDF</label><label class="paper-drop">
+        <input id="project-paper" type="file" accept=".pdf,application/pdf" aria-label="Choose paper PDF" ${locked}>
+        <span class="drop-icon">${icon(file?'file-text':'upload')}</span><span class="drop-copy"><strong>${file?esc(file.name):'Drop your paper here'}</strong><small>${file?'PDF · '+Math.max(1,Math.round(file.size/1024))+' KB':'PDF with selectable text'}</small></span>
+        <span class="browse-paper">${file?'Change file':'Browse files'}</span></label></div>`:''}
+      <label class="project-name">Project name<input name="projectName" required maxlength="100" autocomplete="off" placeholder="e.g. Sporadic task analysis" value="${esc(name)}" ${locked}></label>
+      <p class="project-message" role="status">${esc(quickImporting?quickImportStatus:message)}</p>
+      <footer><button type="button" class="control" data-page="projects" ${locked}>Cancel</button><button type="submit" class="control primary" ${locked}>${paper?'Create &amp; import paper':'Create project'} ${icon('arrow-right')}</button></footer>
+    </form>`;
+  }
   /** @type {Object} Initial values for a project with no run yet. */
   const blank={id:0,parent:null,route:'prosa',source:'Manual input',note:'',model:'',assumptions:'',analysis:'',goal:''};
   /** @returns {boolean} Whether the project contains the illustrated case study. */
@@ -565,11 +661,14 @@
       restore(next.workspace&&{...next.workspace,designVersion:4});
       state.appearance=appearance;
     }
-    navigate('overview');
+    navigate('canvas');
   }
   /** @returns {string} Project list or the project metadata form. */
+  function versionLinks(item){
+    return Object.entries(item.targetReviews||{}).map(([key,r])=>'<p><a href="?view=projects&amp;completion='+encodeURIComponent(key)+'" target="_blank" rel="noopener">'+esc(r.title)+' · v'+esc(r.version)+' · '+esc(r.state)+'</a></p>').join('');
+  }
   function projectDirectory(){
-    if(creating)return `<form id="project-form" class="stack surface project-form"><label class="field">Project name<input name="projectName" required maxlength="100" autocomplete="off" placeholder="e.g. Sporadic task analysis"></label><label class="field">Description (optional)<textarea name="description" maxlength="500"></textarea></label><div class="action-row"><button type="submit" class="control primary">Continue to import</button>${pageLink('projects','Cancel')}</div></form>`;
+    if(creating)return newProjectForm();
     const latest=projects.map(item=>{
       const records=(item===project?state:item.workspace)?.records||[];
       const run=records.at(-1)||(item.id==='example'?exampleRun:null);
@@ -586,16 +685,17 @@
       const exampleRunSelected=item.id==='example'&&run?.id===exampleRun.id;
       const passed=certificate?certificate.status==='verified':outcome?.passed;
       const failed=certificate?certificate.status==='error':outcome?.error;
-      const status=certificate?(passed?'Published claim verified':'Certificate check failed'):exampleRunSelected?'Main theorem unproved':outcome?.status||(run?'Report available':'Awaiting claim');
+      const reviewed=Object.values(item.targetReviews||{}).at(-1);
+      const status=reviewed?('Last review · v'+reviewed.version+' · '+reviewed.state):item.manualCanvasId&&!item.paperCanvasId?'Inputs confirmed':certificate?(passed?'Published claim verified':'Certificate check failed'):exampleRunSelected?'Main theorem unproved':outcome?.status||(run?'Report available':'Awaiting claim');
       let goal=run;
       while(goal&&!goal.goal&&goal.parent){
         goal=records.find(record=>record.id===goal.parent)||(item.id==='example'&&goal.parent===exampleRun.id?exampleRun:null);
       }
-      const statement=certificate?.claim.statement||goal?.goal?.split('\n').find(line=>line.trim())||item.description||'No confirmed claim';
+      const statement=certificate?.claim.statement||goal?.goal?.split('\n').find(line=>line.trim())||(item.manualCanvasId&&!item.paperCanvasId&&(item.manualGoal||item.workspace?.inputDraft?.goal))||item.description||'No confirmed claim';
       const issue=failed?(certificate?.message||report?.issue):'';
       const destination=certificate?`data-project-report="${esc(item.id)}" data-paper-report="${esc(certified.id)}"`:run?`data-project-report="${esc(item.id)}" data-report-run="${run.id}"`:`data-project="${esc(item.id)}"`;
       return `<article class="project-entry">
-        <button class="project-open" type="button" ${destination}>
+        <button class="project-open" type="button" data-project="${esc(item.id)}">
           <span class="project-symbol">${icon(item.id==='example'?'book-open':certificate?'file-text':'folder')}</span>
           <span class="recent-project-copy"><strong>${esc(certificate?.claim.title||item.name)}</strong><span class="report-meta">${esc(statement)}</span>
           <span class="report-status ${passed?'proved':failed?'error':''}">${esc(status)}</span>
@@ -603,19 +703,19 @@
           ${date?`<span class="report-meta">${certificate?.checkedAt?'Last checked':run?.createdAt?'Inputs confirmed':'Imported'} · ${checkTime(date)}</span>`:''}</span>
           ${icon('chevron-right')}
         </button>
-        <details class="project-menu"><summary class="control" aria-label="More actions for ${esc(item.name)}">•••</summary><button class="control delete-project" type="button" data-delete-project="${esc(item.id)}">Delete</button></details>
+        <button class="control" type="button" ${destination}>Open record</button><details class="project-menu"><summary class="control" aria-label="More actions for ${esc(item.name)}">•••</summary><button class="control delete-project" type="button" data-delete-project="${esc(item.id)}">Delete</button></details>
       </article>`;
     }).join('');
     const example=projects.find(item=>item.id==='example');
-    return `<div class="project-home">
-      <section class="paper-entry" aria-labelledby="paper-entry-title">
-        <div><h2 id="paper-entry-title">Verify a claim from a paper</h2>
-        <p>Import a real-time systems paper, locate its timing guarantee and check the formal claim in Rocq.</p>
-        <div class="import-actions"><div class="action-row"><label class="control primary file-trigger">${icon('upload')} Choose paper PDF<input id="av-paper-upload" type="file" accept=".pdf,application/pdf" aria-label="Choose paper PDF" ${quickImporting?'disabled':''}></label><button class="control quiet" type="button" data-module-action="new-project">Create project manually</button></div>
-        <p>Import a PDF to extract a draft or select regions on its pages.</p><p role="status">${esc(quickImportStatus)}</p></div></div>
-        ${example?`<article class="surface report-card example-report"><header><strong>${icon('file-text')} Example report</strong><span class="report-meta">case_11</span></header><div class="example-report-body"><h3>Deadline guarantee under DM scheduling</h3><p class="paper-claim">${esc(exampleRun.goal)}</p><div class="example-obligation"><strong>Open obligation</strong><p>Derive job completion from the available-service bound.</p></div></div><footer><span class="report-status">Main theorem unproved</span><button class="control" type="button" data-project-report="example" data-report-run="${exampleRun.id}" data-report-tab="obligations">View open obligations ${icon('arrow-right')}</button></footer></article>`:''}
-      </section>
-      <section aria-labelledby="project-list-title"><h2 id="project-list-title">Recent verification</h2><div class="project-list">${entries||'<p>No projects yet.</p>'}</div></section>
+    return `<div class="project-home pc-directory">
+      <section class="pc-library"><div class="pc-libhead"><h2>Research projects</h2><span>${projects.length} ${projects.length===1?'project':'projects'}</span></div>
+      <div class="project-list">${entries||'<p>Create a project to begin a proof graph.</p>'}</div></section>
+      <section class="pc-import"><div><h2>Start a project</h2><p>Import a paper or start with a model and a proof target.</p></div>
+        <div class="action-row"><label class="control primary file-trigger">${icon('upload')} Import PDF<input id="av-paper-upload" type="file" accept=".pdf,application/pdf" aria-label="Choose paper PDF" ${quickImporting?'disabled':''}></label>
+        <button class="control" type="button" data-module-action="new-project">${icon('plus')} Create project</button></div>
+        <p role="status">${esc(quickImportStatus)}</p></section>
+      ${example?`<section class="pc-case"><div class="pc-libhead"><h2>Case study</h2><code>case_11</code></div><h3>Deadline guarantee under DM scheduling</h3><p>${esc(exampleRun.goal)}</p>
+      <div class="action-row"><button class="control primary" data-project="example">${icon('workflow')} Open proof canvas</button><button class="control" data-project-report="example" data-report-run="${exampleRun.id}" data-report-tab="obligations">View open obligations</button></div></section>`:''}
     </div>`;
   }
   /** @param {string} id Immutable project ID. Deleted IDs keep stale tabs from restoring content. */
@@ -646,6 +746,9 @@
         for(const other of directory)if(other.id!==target.id)for(const doc of other.documents||[])copies.delete(doc.id);
         await clearProjectPdfs(target.id,copies);
         localStorage.setItem('autovisa.removed.'+target.id,'1');
+        if(target.manualCanvasId)localStorage.removeItem(ProofCanvas.key(target.id)+'.manual.'+target.manualCanvasId);
+        localStorage.removeItem(ProofCanvas.key(target.id));
+        for(const run of target.paperRuns||[])localStorage.removeItem(ProofCanvas.key(target.id)+'.'+run.id);
         const latest=JSON.parse(localStorage.getItem(storageKey));
         const remaining=(latest?.projects||projects).filter(item=>!wasDeleted(item.id));
         const current=remaining.find(item=>item.id===(latest?.current||project.id))||remaining[0];
@@ -745,7 +848,8 @@
    * @returns {string} Native navigation button.
    */
   function navButton(id){
-    return `<button type="button" class="navrow ${state.page===id?'active':''} ${id==='projects'&&projectPages.includes(state.page)?'parent-active':''}" data-page="${id}" ${state.page===id?'aria-current="page"':''}>${icon(pages[id][1])}${pages[id][0]}</button>`;
+    const selected=state.page===id||(id==='runs'&&Object.hasOwn(runPages,state.page));
+    return `<button type="button" class="navrow ${selected?'active':''} ${id==='projects'&&projectPages.includes(state.page)?'parent-active':''}" data-page="${id}" ${selected?(state.page===id?'aria-current="page"':'aria-current="location"'):''}>${icon(pages[id][1])}${pages[id][0]}</button>`;
   }
   /** Build compact page-local switches, preserving each module's selection.
    * @param {string} field State property owned by the page.
@@ -855,7 +959,7 @@
   let quickImporting=false;
   let quickImportStatus='';
 
-  async function importPaperProject(file){
+  async function importPaperProject(file, requestedName){
     if(quickImporting)return;
     quickImporting=true;
     quickImportStatus='Reading '+file.name+'…';
@@ -864,12 +968,7 @@
       if(!/\.pdf$/i.test(file.name))throw Error('Choose a PDF file.');
       const doc=await readInputDocument(file);
       doc.importedAt=new Date().toISOString();
-      const base=file.name.replace(/\.pdf$/i,'').trim()||'Untitled paper';
-      let name=base.slice(0,100);
-      for(let i=2;projects.some(item=>item.name.toLowerCase()===name.toLowerCase());i++){
-        const suffix=' ('+i+')';
-        name=base.slice(0,100-suffix.length)+suffix;
-      }
+      const name=requestedName??suggestedProjectName(file);
       const next={id:crypto.randomUUID(),name,description:'',workspace:null,documents:[doc],selectedDocument:doc.id};
       await originalPdf(doc.id,file,next.id);
       projects.unshift(next);
@@ -882,6 +981,7 @@
       void checkPaperCertificate(next,doc,file);
     }catch(error){
       quickImportStatus=error.message||'Could not import the paper.';
+      if(requestedName!==undefined && creating)projectDraft.message=quickImportStatus;
     }finally{
       quickImporting=false;
       render();
@@ -1097,6 +1197,12 @@
   }
   /** @param {string} route Local API action. @param {Object} [payload] Posted request body. */
   async function modelRequest(route,payload){
+    const ownerId=payload?.project||payload?.context?.project;
+    const owner=ownerId?projects.find(p=>p.id===ownerId):project;
+    const methods=owner?.aiMethods||{};
+    const taskKey=route==='canvas-agent'&&payload?.action?'canvas-agent/'+payload.action:route;
+    const selected=methods[taskKey]||methods[route];
+    if(payload&&selected)payload={...payload,aiMethod:selected};
     const response=await fetch('/api/openai/'+route,{method:payload?'POST':'GET',headers:payload?{'Content-Type':'application/json'}:{},body:payload?JSON.stringify(payload):undefined});
     const result=await response.json().catch(()=>({error:'Restart the local AutoVISA service to enable OpenAI settings.'}));
     if(!response.ok||result.error)throw Error(result.error||'Local service unavailable.');
@@ -1210,7 +1316,7 @@
       const connection=await modelRequest('settings');
       if(!current()){doc.extractionError='Input selection changed before the request was sent. Retry when ready.';return;}
       if(!connection.keySource){doc.extractionError='Save a model connection, then try again.';await connectionDialog();return;}
-      const payload={units:doc.units};
+      const payload={project:owner.id,units:doc.units};
       if(doc.unit==='Page'){
         const pdf=await originalPdf(doc.id,undefined,owner.id);
         if(!pdf)throw Error('Choose this PDF again to include its original equations and pages.');
@@ -1413,12 +1519,30 @@
     root.querySelector('[data-read-status]').textContent=readStatus;
     if(window.lucide)window.lucide.createIcons({attrs:{width:16,height:16}});
   }
+  function readingPaper(){return state.page==='documents' && state.documentTab==='pdf' && selectedDocument()?.unit==='Page';}
+  function manualInputPage(){return state.page==='documents'&&state.documentTab==='manual';}
+  function mountManualInputs(){
+    const manual=project.manualDraft??={};
+    const initial=!state.readingNotes&&state.draftSource==='Manual input'?state.inputDraft:{};
+    ReadExtract.mount(root.querySelector('#read-extract-slot'),{
+      manual,initial,name:project.name,owner:project.id,docs:project.documents||[],save:remember,
+      markdown:markdownView,math:renderMath,review:reader=>paperFlow.confirm(reader,project),
+      changeMode:()=>{const doc=project.documents.find(d=>d.id===project.selectedDocument&&d.unit==='Page')||project.documents.find(d=>d.unit==='Page');project.selectedDocument=doc.id;state.documentTab='pdf';render();remember();},
+      direct:(rows,formal)=>{
+        const text=types=>rows.filter(e=>types.includes(e.type)).map(e=>e.body).join('\n\n');
+        const inputs={model:text(['model','scheduler']),assumptions:text(['global','premise']),analysis:text(['statement','equation','algorithm','condition']),goal:text(['claim']),formal};
+        ProofCanvas.startManual(project,inputs);project.manualGoal=inputs.goal;project.manualFormal=formal;
+        navigate('canvas');render();remember();
+      }
+    });
+  }
   function inputPage(){
+    if(readingPaper()||manualInputPage())return '<div id="read-extract-slot"></div>';
     const doc=selectedDocument(),manual=state.documentTab==='manual',editing=manual||state.documentTab==='extract';
     const choices=`<div class="action-row input-mode" role="group" aria-label="Input method"><button type="button" class="control ${manual?'':'primary'}" data-module-action="import-mode" aria-pressed="${!manual}">Import document</button><button type="button" class="control ${manual?'primary':''}" data-module-action="manual-mode" aria-pressed="${manual}">Enter manually</button></div>`;
     const picker=doc?`<label class="field">Source document<select id="source-choice">${project.documents.map(d=>`<option value="${esc(d.id)}" ${doc.id===d.id?'selected':''}>${esc(d.name)}</option>`).join('')}</select></label>`:'';
     const source=doc&&!manual?`<section class="stack surface paper-source">${picker}<h2>Document preview</h2>${documentPreview(doc,true)}${doc.units.some(text=>text.trim())?`<details ${editing&&doc.unit!=='Page'?'open':''}><summary>Source text</summary><textarea aria-label="Source text" id="source-text" class="source-text" readonly>${esc(doc.units.join('\n'))}</textarea>${editing||doc.unit==='Page'?`<div class="action-row">${passageButtons()}</div>`:''}</details>`:''}</section>`:'';
-    const fields=`<div id="av-input-form" class="stack"><h2>${state.draftSource.startsWith('OpenAI ·')?'Review MSA draft':'Analysis inputs'}</h2>${reviewField('goal','Target for this run',manual)}${reviewField('model','M · System model',manual)}${reviewField('assumptions','S · Assumptions',manual)}<section class="msa-analysis"><h3>A · Analysis</h3>${reviewField('analysis','Analysis method',manual)}</section><label class="field av-picker">Proof route<select id="av-draft-route"><option value="prosa" ${state.draftRoute==='prosa'?'selected':''}>Prefer Prosa reuse</option><option value="independent" ${state.draftRoute==='independent'?'selected':''}>Independent</option></select></label>${state.draftParent?'<label class="field">Revision note (optional)<textarea id="av-revision-note" maxlength="350">'+esc(state.draftNote)+'</textarea></label>':''}<div class="action-row">${actionButton('freeze','Confirm MSA',true)}${state.draftStarted?actionButton('discard','Discard draft'):''}</div>${reviewDetails()}</div>`;
+    const fields=`<div id="av-input-form" class="stack"><h2>${state.draftSource.startsWith('OpenAI ·')?'Review MSA draft':'Analysis inputs'}</h2>${reviewField('goal','Target for this run',manual)}${reviewField('model','M · System model',manual)}${reviewField('assumptions','S · Assumptions',manual)}<section class="msa-analysis"><h3>A · Analysis</h3>${reviewField('analysis','Analysis method',manual)}</section><label class="field av-picker" ${manual?'hidden':''}>Proof route<select id="av-draft-route"><option value="prosa" ${state.draftRoute==='prosa'?'selected':''}>Prefer Prosa reuse</option><option value="independent" ${state.draftRoute==='independent'?'selected':''}>Independent</option></select></label>${state.draftParent?'<label class="field">Revision note (optional)<textarea id="av-revision-note" maxlength="350">'+esc(state.draftNote)+'</textarea></label>':''}<div class="action-row">${actionButton('freeze','Confirm MSA',true)}${state.draftStarted?actionButton('discard','Discard draft'):''}</div>${reviewDetails()}</div>`;
     const upload=manual?'':`<section class="paper-picker"><div><h2>${doc?'Add another document':'Choose a paper'}</h2><p>PDF, DOCX, Markdown or plain text.</p></div><label class="control ${doc?'':'primary'} file-trigger">${icon('upload')} Choose file<input id="av-file" type="file" accept=".pdf,.md,.markdown,.txt,.docx" aria-label="Choose a document"></label></section><span class="local-feedback" role="status" data-read-status>${esc(readStatus)}</span>`;
     const progress=doc&&!manual?`<div class="stack" data-paper-actions>${paperActions(doc,editing)}</div>`:'';
     if(!editing)return `<div class="stack">${choices}${progress}${source}${upload}</div>`;
@@ -1629,7 +1753,35 @@
     for(const [id,view] of reasoningViews)if(view.graph?.key===ctx.key)view.versions=[...new Set([...(view.versions||[]),version])].sort((a,b)=>a-b);
     navigate(workspace?'derivation':'runs');state.runTab='derivation';syncArgumentLink(version,step);render();remember();
   }
-  const skillUI=createReasoningSkills({request:modelRequest,esc,render,context:skillContext,openRecord:openSkillRecord,markdown:markdownView,math,typeset:renderMath,
+  function skillUsage(id,operations){
+    const saved=JSON.parse(localStorage.getItem(storageKey))?.projects||[];
+    const directory=new Map([...projects,...saved].map(p=>[p.id,p]));
+    const uses=[];
+    for(const owner of directory.values()){
+      if(!owner.id||wasDeleted(owner.id))continue;
+      const locations=[];
+      for(const r of owner.paperRuns||[])for(const [phase,skill] of Object.entries(r.skills||{})){
+        if(skill.id===id)locations.push('Paper run '+r.number+' · '+phase+' · v'+skill.version);
+      }
+      for(const [action,method] of Object.entries(owner.aiMethods||{})){
+        if(method.skill?.id!==id)continue;
+        const label=operations[action]||action.replace('canvas-agent/','Proof canvas · ');
+        locations.push(label+' · v'+method.skill.version);
+      }
+      for(const [key,config] of Object.entries(owner.skillSetups||{})){
+        const run=Object.keys(owner.irKeys||{}).find(r=>owner.irKeys[r]===key);
+        for(const [stage,ref] of Object.entries(config)){
+          if(ref?.id===id)locations.push((run?'Run '+run+' · ':'')+stage+' reasoning · v'+ref.version);
+        }
+      }
+      for(const [run,key] of Object.entries(owner.irKeys||{})){
+        for(const selection of audit.selectedFor(key,id))locations.push('Run '+run+' · '+selection);
+      }
+      if(locations.length)uses.push({project:owner.name||owner.id,locations:locations.sort()});
+    }
+    return uses.sort((a,b)=>a.project.localeCompare(b.project));
+  }
+  const skillUI=createReasoningSkills({skillUsage,request:modelRequest,esc,render,context:skillContext,openRecord:openSkillRecord,markdown:markdownView,math,typeset:renderMath,
     listRuns:()=>projects.flatMap(owner=>Object.entries(owner.irKeys||{}).map(([id,key])=>({owner,run:Number(id),key,label:owner.name+' · '+runName(Number(id))})))});
   /** Keep a selected result shareable within the local workspace.
    * @param {number} version Historical argument version. @param {string} [step] Frozen step ID.
@@ -1659,6 +1811,15 @@
     }
     return heading+(bar?'<details class="workflow-controls"><summary>Reasoning setup</summary>'+bar+'</details>':'')+(detail?skillUI.evidence(graph)+argumentReader.record(graph,view,ir):argumentReader.diagram(graph,view,ir)+'<div class="action-row">'+pageLink('verification','Review proof obligations →',true)+'</div>');
   }
+  const paperFlow=createPaperReasoning({esc,request:modelRequest,save:remember,refresh:render,
+    connection:connectionDialog,current:(owner,run)=>project===owner&&state.page==='reasoning'&&owner.paperRunId===run.id,
+    go:page=>{navigate(page);render();remember();}});
+  function paperReports(){
+    const docs=(project.documents||[]).filter(doc=>doc.paperVerification);
+    if(!docs.length)return '';
+    return '<section><h2>Verification reports</h2><div class="action-row">'+docs.map(doc=>
+      `<button type="button" class="control" data-project-report="${esc(project.id)}" data-paper-report="${esc(doc.id)}">${esc(doc.title||doc.name)}</button>`).join('')+'</div></section>';
+  }
   function moduleBody(){
     /** @type {Object} Run selected across project modules. */
     const active=recordFor(state.activeId);
@@ -1669,8 +1830,22 @@
     const currentKey=project.irKeys?.[active.id];
     const argument=reasoningViews.get(argumentKey(currentKey,argumentVersions.get(currentKey)||2));
     const argumentStatus=argument?.graph?'Argument available':argument?.stage==='running'?'Deriving…':argument?.stage==='failed'?'Retry available':'Awaiting derivation';
+    if(state.page==='reasoning')return paperFlow.page(project);
+    if(state.page==='runs'&&!active.id){
+      const paper=project.paperRuns?.length?'<h2>Reasoning runs</h2>'+paperFlow.history(project):'';
+      const saved=(isExample()?[exampleRun,...state.records]:state.records).slice().reverse();
+      const previous=saved.length?'<h2>Saved runs</h2><div class="action-row">'+saved.map(r=>recordLink(r.id,runName(r.id))).join('')+'</div>':'';
+      return versionLinks(project)+paper+previous+paperReports()||'<p>No runs recorded yet.</p>';
+    }
     if(state.page==='projects')return projectDirectory();
     if(state.page==='verification'&&selectedDocument()?.paperVerification&&!active.id)return paperCertificateReport(selectedDocument());
+    if(state.page==='expert-audit'&&(project.manualCanvasId||project.paperCanvasId)){
+      const records=versionLinks(project);
+      return '<section class="surface stack"><h2>Target review</h2>'+actionButton('review-current-target','Review current target',true)+(records?'<h3>Submitted versions</h3>'+records:'')+'</section>';
+    }
+    if(state.page==='overview'&&(project.paperCanvasId||project.manualCanvasId)){
+      return '<section class="surface stack"><h2>'+esc(project.name)+'</h2><p>'+esc(project.paperCanvasId?(project.paperRuns||[]).find(r=>r.id===project.paperCanvasId)?.paper:(project.manualGoal||state.inputDraft?.goal))+'</p>'+pageLink('canvas','Open proof canvas',true)+versionLinks(project)+'</section>';
+    }
     if(state.page==='expert-audit')return ledger.page(project,active.id,argumentVersions.get(currentKey),true);
     if(!active.id&&projectPages.includes(state.page)&&state.page!=='documents'&&!(state.page==='modeling'&&state.reviewing)){
       return `<div class="stack"><div><h2>${esc(project.name)}</h2><p class="av-statement">${esc(project.description)}</p></div><div class="av-next"><div><h3>${state.draftStarted?'Input draft':'No inputs yet'}</h3><p>Import a paper or enter its model, assumptions and analysis.</p></div>${pageLink('documents',state.draftStarted?'Resume inputs':'Add inputs',true)}</div></div>`;
@@ -1718,6 +1893,7 @@
       const differences=parent?changesBetween(parent,active):[];
       if(isExample()&&parent?.id===3)differences.push(['Derivation','7 example stages','Pending'],['Open obligations','Scheduling bridge','Not generated']);
       return `<div class="stack"><label class="field av-picker">Run<select id="av-run-select">${runs.map(run=>`<option value="${run.id}" ${run.id===active.id?'selected':''}>${runName(run.id)} · ${isExample()&&run.id===3?'Example':'Saved inputs'}</option>`).join('')}</select></label>
+      ${state.runTab==='summary'?`<nav class="action-row" aria-label="Selected run records">${Object.entries(runPages).map(([page,label])=>recordLink(active.id,label,page)).join('')}</nav>`+paperReports():''}
       ${moduleTabs('runTab',[['summary','Summary'],...(!hasArtifacts?[['derivation','Derivation'],['proof-details','Proof & audit'],['ir','Analysis IR']]:[]),['versions','Versions'],['usage','Usage'],['compare','Compare']])}<div class="artifact-content">${state.runTab==='compare'?parent?`<div class="av-title"><h2>${runName(parent.id)} → ${runName(active.id)}</h2></div>${differences.length?table(['Field',runName(parent.id),runName(active.id)],differences):'<p>Matching inputs and route.</p>'}<details class="help-item"><summary>Evidence & usage</summary>${table(['Measure',runName(parent.id),runName(active.id)],[['Recorded Rocq checks',ledger.usage(project,parent.id,argumentVersions.get(project.irKeys?.[parent.id])),ledger.usage(project,active.id,argumentVersions.get(currentKey))],['Model calls','Unmetered','Not metered'],['Budget','Unset','Unset']])}</details><div class="action-row">${recordLink(parent.id,'Open parent record')}${recordLink(active.id,'Open child record')}</div>`:
       `<h2>No parent for ${runName(active.id)}</h2><div class="action-row">${state.records.at(-1)?.parent?recordLink(state.records.at(-1).id,'Compare latest revision','compare'):actionButton('revise','Create a revision',true)}</div>`:
       state.runTab==='proof-details'&&!hasArtifacts?ledger.page(project,active.id,argumentVersions.get(currentKey),false,true):state.runTab==='derivation'&&!hasArtifacts?argumentPage(active,true):state.runTab==='ir'&&!hasArtifacts?irPage(active):state.runTab==='versions'?table(['Record','Binding'],[['Run',runName(active.id)],['Parent',parent?runName(parent.id):'—'],['Input version',hasArtifacts?'Context v2':runName(active.id)+' snapshot'],['Proof route',routeName(active.route)],['Source',active.source]]):
@@ -1732,21 +1908,31 @@
   /** Update shared navigation, breadcrumbs and the selected module.
    * @returns {void}
    */
+  function configureAI(initial){
+    const owner=project;
+    return skillUI.configureAI(owner,initial,profiles=>{
+      const previous=owner.aiMethods;owner.aiMethods=profiles;
+      if(remember())return true;
+      owner.aiMethods=previous;return false;
+    },connectionDialog);
+  }
   function renderModule(){
     /** @type {boolean} Whether the current page belongs to the example project. */
     const projectOpen=projectPages.includes(state.page);
+    root.querySelector('[data-ai-setup]').hidden=!projectOpen;
     /** @type {string} Nested navigation shared by desktop and mobile. */
-    const navigation=navButton('projects')+`<div class="project-nav" ${projectOpen?'':'hidden'}>${projectPages.map(navButton).join('')}</div>`+navButton('resources');
+    const navigation=navButton('projects')+`<div class="project-nav" ${projectOpen?'':'hidden'}>${projectNavigation.map(navButton).join('')}</div>`+navButton('resources');
     root.querySelector('#av-navigation').innerHTML=navigation;
+    if(project.id&&!projectOpen&&state.page!=='projects')root.querySelector('#av-navigation').insertAdjacentHTML('afterbegin',navButton('canvas'));
     root.querySelector('#av-utilities').innerHTML=navButton('settings')+navButton('help');
     root.querySelector('#av-mobile-links').innerHTML=navigation+navButton('settings')+navButton('help');
-    root.querySelector('#av-breadcrumb').innerHTML=projectOpen?`<button type="button" data-page="projects">Projects</button><span>/</span><button type="button" data-page="overview">${esc(project.name)}</button><span>/</span><strong>${pages[state.page][0]}</strong>`:`<strong>${pages[state.page][0]}</strong>`;
+    root.querySelector('#av-breadcrumb').innerHTML=projectOpen?`<button type="button" data-page="projects">Projects</button><span>/</span><button type="button" data-page="overview">${esc(project.name)}</button><span>/</span>${Object.hasOwn(runPages,state.page)?`<button type="button" data-page="runs">Runs</button><span>/</span>`:''}<strong>${runPages[state.page]||pages[state.page][0]}</strong>`:`<strong>${pages[state.page][0]}</strong>`;
     /** @type {boolean} Only the example record has a graph to inspect. */
     const showGraph=state.page==='derivation'&&isExample()&&state.activeId===exampleRun.id;
     root.querySelector('#av-derivation-page').hidden=!showGraph;
     root.querySelector('#av-module-page').hidden=showGraph;
-    const title=creating?'New project':state.page==='documents'?({pdf:'Import paper',manual:'Enter analysis inputs',extract:'Review paper inputs'})[state.documentTab]:state.page==='runs'?'Run details':pages[state.page][0];
-    root.querySelector('#av-module-page').innerHTML=showGraph?'':`<div class="pagehead"><h1>${title}</h1></div><div class="page-content">${moduleBody()}<p class="local-feedback" id="av-feedback" role="status">${esc(feedback)}</p></div>`;
+    const title=creating?'New project':(readingPaper()||manualInputPage())?'Proof inputs':state.page==='documents'?({pdf:'Import paper',manual:'Enter analysis inputs',extract:'Review paper inputs'})[state.documentTab]:state.page==='runs'?'Run details':pages[state.page][0];
+    root.querySelector('#av-module-page').innerHTML=showGraph?'':`<div class="pagehead"><h1>${title}</h1></div><div class="page-content">${state.page==='runs'&&recordFor(state.activeId).id&&project.paperRuns?.length?'<h2>Reasoning runs</h2>'+paperFlow.history(project):''}${moduleBody()}<p class="local-feedback" id="av-feedback" role="status">${esc(feedback)}</p></div>`;
     root.style.colorScheme=state.appearance==='system'?'light dark':state.appearance;
   }
   /** Navigate without discarding the previously inspected derivation artifact.
@@ -1755,8 +1941,14 @@
    */
   function navigate(page){
     if(!pages[page])return;
+    if(creating && new URLSearchParams(location.search).get('start')==='new'){
+      history.replaceState(null,'','?view=projects');
+    }
+    if(['canvas','documents','reasoning'].includes(page) && project.id)history.replaceState(null,'','?'+new URLSearchParams({view:page,project:project.id}));
+    else if(['canvas','documents','reasoning'].includes(new URLSearchParams(location.search).get('view')))history.replaceState(null,'',location.pathname);
     paperPane='report';
     reportCitation='';
+    if(creating)projectDraft=blankProjectDraft();
     creating=false;state.page=page;
     if(page==='verification'&&!state.activeId&&selectedDocument()?.paperVerification){
       history.replaceState(null,'','?'+new URLSearchParams({view:page,project:project.id,paper:selectedDocument().id}));
@@ -1893,12 +2085,51 @@
    * @returns {void}
    */
   function render(){
+    const studio=document.getElementById('proof-studio');
+    const canvas=state.page==='canvas' && Boolean(project.id);
+    studio.hidden=!canvas;
+    root.hidden=canvas;
+    if(!readingPaper()&&!manualInputPage())ReadExtract.leave();
+    if(canvas){
+      ProofCanvas.mount(studio,project,recordFor(state.activeId),page=>{navigate(page);render();remember();},modelRequest,configureAI,{
+        navigation:['projects',...projectNavigation,'resources','settings','help'].map(id=>[id,pages[id][1],pages[id][0]]),
+        rememberReview:record=>{
+          (project.targetReviews||={})[record.key]={title:record.versions.at(-1).snapshot.nodes.find(n=>n.id===record.target).title,version:record.versions.length,state:record.versions.at(-1).state};remember();
+        },
+        saveManual:v=>{
+          const input={model:v.variables,assumptions:v.assumptions,goal:v.statement};
+          if(project.manualDraft?.entries){
+            for(const [field,body] of Object.entries(input)){
+              const row=project.manualDraft.entries.find(e=>e.manualField===field);
+              if(row&&project.manualDraft.entries.filter(e=>(field==='model'?['model','scheduler']:field==='assumptions'?['global','premise']:['claim']).includes(e.type)).length===1)row.body=body;
+            }
+          }else Object.assign(state.inputDraft,input);
+          project.manualGoal=v.statement;project.manualFormal=v.formal;remember();
+        },
+        chooseRun:id=>{project.paperCanvasId=id;render();remember();},
+        source:loc=>{const [id,from,to]=loc.split(':');const doc=project.documents?.find(d=>d.id===id);
+          if(!doc)return;project.selectedDocument=id;state.documentTab='pdf';navigate('documents');render();remember();ReadExtract.goTo(+from,+to);}
+      });
+      return;
+    }
+    ProofCanvas.leave();
     /** @type {Object} Selected stage metadata. */
     const stage=stages[state.stage];
     /** @type {Array<string>} Selected artifact descriptor. */
     const artifact=stage.outputs[state.artifact]||stage.outputs[0];
     renderModule();
-    if(state.page==='documents')annotateDraft();
+    if(state.page==='reasoning')paperFlow.restore(project);
+    if(manualInputPage()){mountManualInputs();}else if(readingPaper()){
+      const doc=selectedDocument();
+      ReadExtract.mount(root.querySelector('#read-extract-slot'),{
+        doc,docs:project.documents,owner:project.id,page:documentPage(doc),state,start:startInput,save:remember,
+        pageChanged:n=>sourcePages.set(doc.id,n),markdown:markdownView,math:renderMath,
+        request:modelRequest,pdfData,settings:connectionDialog,configureAI:()=>configureAI('draft'),otherSource:showSource,
+        changeDoc:id=>{project.selectedDocument=id;reading++;render();remember();},
+        changeMode:()=>{state.documentTab='manual';render();remember();},
+        review:reader=>paperFlow.confirm(reader,project)
+      });
+    }else if(state.page==='documents')annotateDraft();
     if((state.page!=='runs'||project.irKeys?.[state.activeId])&&['runs','modeling','derivation','overview'].includes(state.page)&&state.activeId&&!(isExample()&&state.activeId===exampleRun.id)&&!irViews.has(irIdentity(project,state.activeId))){
       const owner=project,run=state.activeId;
       queueMicrotask(()=>{if(owner===project&&run===state.activeId)loadIR(owner,run,!owner.irKeys?.[run]);});
@@ -1982,6 +2213,7 @@
    */
   function restore(saved){
     if(!saved||![2,3,4].includes(saved.designVersion))return;
+    state.readingNotes=Array.isArray(saved.readingNotes?.entries)&&saved.readingNotes.snapshot?saved.readingNotes:null;
     if(pages[saved.page])state.page=saved.page;
     if(stages[saved.stage])state.stage=saved.stage;
     if(Number.isInteger(saved.artifact)&&saved.artifact>=0&&saved.artifact<stages[state.stage].outputs.length)state.artifact=saved.artifact;
@@ -2036,6 +2268,7 @@
   }
   /** Clear the editor state once its contents have been frozen or discarded. @returns {void} */
   function clearDraft(){
+    state.readingNotes=null;
     state.paperReview=null;state.inputDraft={model:'',assumptions:'',analysis:'',goal:''};state.draftRefs={};state.draftNote='';state.draftSource='Manual input';state.draftStarted=false;state.reviewing=false;
   }
   /** Select a frozen run across the project modules. @param {number} id Run identifier. @returns {void} */
@@ -2065,10 +2298,20 @@
     }
     startInput();return true;
   }
+  for(const type of ['dragover','dragleave','drop']){
+    root.addEventListener(type,event=>{
+      const drop=event.target.closest('.paper-drop');
+      if(!drop)return;
+      event.preventDefault();
+      drop.classList.toggle('dragging',type==='dragover');
+      if(type==='drop')chooseProjectPaper(event.dataTransfer.files);
+    });
+  }
   root.addEventListener('submit',event=>{
     if(event.target.id!=='project-form')return;
     event.preventDefault();
     /** @type {HTMLInputElement} User-facing project name, unique in this browser. */
+    if(quickImporting)return;
     const field=event.target.elements.projectName;
     const name=field.value.trim();
     if(!name||projects.some(item=>item.name.toLowerCase()===name.toLowerCase())){
@@ -2076,8 +2319,15 @@
       field.reportValidity();return;
     }
     /** @type {Object} New project uses an immutable ID independent of the display name. */
-    const next={id:crypto.randomUUID(),name,description:event.target.elements.description.value.trim(),workspace:null};
-    projects.unshift(next);openProject(next);navigate('documents');state.documentTab='pdf';render();remember();
+    if(projectDraft.mode==='paper'){
+      if(!projectDraft.file){
+        projectDraft.message='Choose a paper PDF to continue.';render();
+        root.querySelector('#project-paper').focus();return;
+      }
+      void importPaperProject(projectDraft.file,name);return;
+    }
+    const next={id:crypto.randomUUID(),name,description:'',workspace:null};
+    projects.unshift(next);openProject(next);state.documentTab='manual';navigate('documents');render();remember();
   });
   root.addEventListener('keydown',event=>{
     if((event.key==='Enter'||event.key===' ')&&event.target.matches('[data-map-lemma],[data-map-goal]')){
@@ -2130,6 +2380,11 @@
     if(event.target.matches?.('.pdf-sheet')&&event.target.querySelector('[data-pdf-regions]'))readingOriginals.add(selectedDocument());
   },true);
   root.addEventListener('click',async event=>{
+    const flowButton=event.target.closest('[data-pr],[data-pr-run]');
+    if(flowButton){await paperFlow.action(flowButton,project);return;}
+    if(event.target.closest('[data-ai-setup]')){
+      await configureAI(({documents:'draft',modeling:'build-ir',derivation:'run-skills',verification:'argument-review','expert-audit':'start-audit'})[state.page]);return;
+    }
     /** Activate graph nodes through their native pointer and keyboard events. */
     const mapped=event.target.closest('[data-map-goal],[data-map-lemma]');
     if(mapped){
@@ -2249,7 +2504,11 @@
     if(button.dataset.moduleAction==='openai-settings'){connectionDialog();return;}
     if(button.dataset.moduleAction==='retry-preparation'){loadIR(project,state.activeId,true);return;}
     if(button.dataset.moduleAction==='export-ir'){downloadIR();return;}
-    if(button.dataset.moduleAction==='generate-msa'){generateDraft();return;}
+    if(button.dataset.moduleAction==='generate-msa'){
+      if(selectedDocument()?.unit==='Page'){state.documentTab='pdf';render();remember();void ReadExtract.extract();}
+      else void generateDraft();
+      return;
+    }
     if(button.hasAttribute('data-paper-locator')||button.dataset.paperView){
       const locate=button.hasAttribute('data-paper-locator');
       const doc=selectedDocument();
@@ -2328,6 +2587,7 @@
     if(button.dataset.page){
       if(button.dataset.record&&state.page==='resources')openProject(projects.find(item=>item.id==='example'));
       if(button.dataset.record){selectRun(Number(button.dataset.record));state.runTab=button.dataset.page==='compare'?'compare':'summary';state.modelTab='model';}
+      if(button.dataset.page==='documents'&&selectedDocument()?.unit==='Page'&&state.documentTab==='extract')state.documentTab='pdf';
       if(button.dataset.page==='modeling')state.reviewing=false;
       navigate(button.dataset.page==='compare'?'runs':button.dataset.page);
     }
@@ -2340,13 +2600,15 @@
       case 'source-pane':inputPane='source';break;
       case 'inputs-pane':inputPane='inputs';break;
       case 'scope-option':chooseTimeScope();return;
-      case 'new-project':creating=true;break;
+      case 'new-project':projectDraft=blankProjectDraft();creating=true;history.replaceState(null,'','?start=new');break;
       case 'prosa':openProject(projects.find(item=>item.id==='example'));selectRun(3);state.route='prosa';navigate('derivation');selectStage('proof');state.view='workflow';break;
       case 'revise':prepareDraft();editFields();break;
       case 'enter-fields':editFields();break;
       case 'example-input':
         startInput();state.paperReview=null;state.inputDraft=Object.fromEntries(Object.keys(inputFields).map(key=>[key,exampleRun[key]||'']));state.draftSource=exampleRun.source;state.draftRefs={};break;
       case 'discard':clearDraft();editFields();break;
+      case 'review-current-target':
+        navigate('canvas');render();remember();ProofCanvas.review();return;
       case 'freeze':{
         /** @type {Object} Restore the review if storage cannot commit its input snapshot. */
         if(!reviewInputs())return;
@@ -2369,7 +2631,7 @@
     const openMobileDetail=Boolean(button.dataset.stage||button.dataset.catalogStage||button.dataset.openStage||button.dataset.action==='gap')&&window.matchMedia('(max-width:600px)').matches;
     if(openMobileDetail)state.focus=true;
     render();remember(button.dataset.moduleAction==='freeze');
-    if(creating)root.querySelector('[name=projectName]').focus();
+    if(creating)root.querySelector('[name=startMode]:checked')?.focus({preventScroll:true});
 
     if(['enter-fields','revise','example-input','discard'].includes(button.dataset.moduleAction))root.querySelector('[data-edit-msa="model"]').focus({preventScroll:true});
     if(button.dataset.moduleAction==='freeze')loadIR(project,state.activeId,true);
@@ -2389,7 +2651,11 @@
   root.addEventListener('input',event=>{
     /** @type {HTMLInputElement|HTMLTextAreaElement} Editable local preview field. */
     const field=event.target;
-    if(field.name==='projectName')field.setCustomValidity('');
+    if(field.name==='projectName'){
+      field.setCustomValidity('');
+      projectDraft.name=field.value;
+      projectDraft.customName=Boolean(field.value.trim());
+    }
     if(field.dataset.inputField){
       startInput();state.inputDraft[field.dataset.inputField]=field.value;field.removeAttribute('aria-invalid');field.removeAttribute('aria-describedby');
       feedback='';root.querySelector('#av-feedback').textContent='';
@@ -2404,6 +2670,7 @@
     }
   });
   root.addEventListener('change',event=>{
+    if(event.target.matches('[data-pr-field],[data-pr-skill],[name=pr-strategy]')){paperFlow.change(event.target,project);return;}
     /** @type {HTMLInputElement|HTMLSelectElement} File or preference control. */
     const field=event.target;
     if(field.hasAttribute('data-audit-limit')){
@@ -2416,6 +2683,11 @@
       else{view.pairIndex=Number(field.value);view.lemma=view.graph.connections[view.pairIndex].forward;view.selected=view.graph.connections[view.pairIndex].backward;}
       syncArgumentLink(edition,view.selected);render();root.querySelector(goal?'[data-goal-picker]':'[data-route-picker]')?.focus({preventScroll:true});return;
     }
+    if(field.name==='startMode'){
+      projectDraft.mode=field.value;projectDraft.message='';render();
+      root.querySelector('input[name=startMode]:checked')?.focus({preventScroll:true});return;
+    }
+    if(field.id==='project-paper'){chooseProjectPaper(field.files);return;}
     if(field.id==='av-paper-upload'&&field.files?.[0]){importPaperProject(field.files[0]);return;}
     if(field.id==='av-file'&&field.files?.[0]){importFile(field.files[0]);return;}
     if(field.hasAttribute('data-pdf-zoom')){
@@ -2455,6 +2727,22 @@
   /** Optional deep link to a locally stored project and immutable run. */
   let argumentStart=null;
   const targetParams=new URLSearchParams(location.search);
+  if(targetParams.get('view')==='documents'){
+    const target=projects.find(p=>p.id===targetParams.get('project'));
+    if(target){
+      openProject(target);
+      if(state.documentTab==='extract'&&selectedDocument()?.unit==='Page')state.documentTab='pdf';
+      navigate('documents');
+    }
+  }
+  if(targetParams.get('view')==='reasoning'){
+    const target=projects.find(p=>p.id===targetParams.get('project'));
+    if(target){openProject(target);navigate('reasoning');}
+  }
+  if(targetParams.get('view')==='canvas'){
+    const target=projects.find(p=>p.id===targetParams.get('project'));
+    if(target)openProject(target);
+  }
   if(targetParams.get('view')==='verification'&&targetParams.has('paper')){
     const target=projects.find(item=>item.id===targetParams.get('project'));
     const doc=target?.documents?.find(item=>item.id===targetParams.get('paper')&&item.paperVerification);
@@ -2468,7 +2756,7 @@
   }
   if(targetParams.get('view')==='projects'||(targetParams.has('project')&&!projects.some(item=>item.id===targetParams.get('project')||item.name===targetParams.get('project'))))navigate('projects');
   if(targetParams.get('view')==='skills'){navigate('resources');state.resourceTab='skills';}
-  if(new URLSearchParams(location.search).get('start')==='new'){navigate('projects');creating=true;history.replaceState(null,'',location.pathname);}
+  if(new URLSearchParams(location.search).get('start')==='new'){navigate('projects');creating=true;}
   root.querySelector('#rt-search').value=state.query;
   render();
   window.addEventListener('DOMContentLoaded',()=>{
