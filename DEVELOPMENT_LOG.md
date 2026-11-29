@@ -14,6 +14,17 @@ GitHub 的[实时提交记录](https://github.com/RTS-SYSU/AutoVISA/commits/dev/
 
 <!-- commit history -->
 
+- 2026-11-29 · Hui Zheng · Rename development-log.yml to development-log.yml ([55a316e](https://github.com/RTS-SYSU/AutoVISA/commit/55a316e4c2e21f46e52dd738066b6e56f0ee908f)) <!-- commit:55a316e4c2e21f46e52dd738066b6e56f0ee908f -->
+- 2026-11-29 · Hui Zheng · Rename development-log.yml to development-log.yml ([117077a](https://github.com/RTS-SYSU/AutoVISA/commit/117077a299902769ac8110fcb636371514eab1a9)) <!-- commit:117077a299902769ac8110fcb636371514eab1a9 -->
+- 2026-11-28 · ZH-Ther · Record the proof canvas release in the development log ([4beb7bb](https://github.com/RTS-SYSU/AutoVISA/commit/4beb7bbcde95433f6a73d19242a5b0a72add7e13)) <!-- commit:4beb7bbcde95433f6a73d19242a5b0a72add7e13 -->
+- 2026-11-25 · On0124 · Add paper verification workbench and POET reproducibility guide ([bebfb34](https://github.com/RTS-SYSU/AutoVISA/commit/bebfb348c3d635c0bb1b753809191315eac888b2)) <!-- commit:bebfb348c3d635c0bb1b753809191315eac888b2 -->
+- 2026-11-25 · Hui Zheng · Organize proof stages and publish the built-in skill catalog ([3672131](https://github.com/RTS-SYSU/AutoVISA/commit/3672131f0ca5caae24b8f9dfa9995bf4fc95d1b9)) <!-- commit:3672131f0ca5caae24b8f9dfa9995bf4fc95d1b9 -->
+- 2026-11-25 · Hui Zheng · Show proof progress and final theorem status in the workbench ([0e54a57](https://github.com/RTS-SYSU/AutoVISA/commit/0e54a57ce321db7ffc566faf3096b28f7486a419)) <!-- commit:0e54a57ce321db7ffc566faf3096b28f7486a419 -->
+- 2026-11-25 · Hui Zheng · Separate proof construction from configurable expert audits ([87db1ad](https://github.com/RTS-SYSU/AutoVISA/commit/87db1ad9f7b68b08b93fbf0b8c87a3a830f6c7c1)) <!-- commit:87db1ad9f7b68b08b93fbf0b8c87a3a830f6c7c1 -->
+- 2026-11-18 · Hui Zheng · Document and retain the verified runtime contract under docs ([4181e34](https://github.com/RTS-SYSU/AutoVISA/commit/4181e34328192c274121a8d963d3dc70001371ff)) <!-- commit:4181e34328192c274121a8d963d3dc70001371ff -->
+- 2026-11-18 · Hui Zheng · Keep dev focused on runtime sources and remove development-only assets ([ae28cf4](https://github.com/RTS-SYSU/AutoVISA/commit/ae28cf4b5f37aa81d7efb617cfe4e117b8a8bbd0)) <!-- commit:ae28cf4b5f37aa81d7efb617cfe4e117b8a8bbd0 -->
+- 2026-11-18 · Hui Zheng · Initialize AutoVISA analysis platform and interactive workspace ([1d151fe](https://github.com/RTS-SYSU/AutoVISA/commit/1d151fe560ec4c839b844bb3ada934f0c2a24ae2)) <!-- commit:1d151fe560ec4c839b844bb3ada934f0c2a24ae2 -->
+
 - 2026-11-28 · ZH-Ther · Unify model inputs and proof obligations in the proof canvas ([bad8ea4](https://github.com/RTS-SYSU/AutoVISA/commit/bad8ea4e4246b72ff4e564510f3d16b90288e510)) <!-- commit:bad8ea4e4246b72ff4e564510f3d16b90288e510 -->
 
 - 2026-11-26 · On0124 · Add visual PDF extraction and refine proof workflows ([00fd7e4](https://github.com/RTS-SYSU/AutoVISA/commit/00fd7e40edad15a55fe08b111ba7ba8f57354dce)) <!-- commit:00fd7e40edad15a55fe08b111ba7ba8f57354dce -->
