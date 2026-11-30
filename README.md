@@ -14,12 +14,14 @@ node tools/serve-prototype.cjs
 
 打开 [本地工作台](http://127.0.0.1:8769/)，保持终端运行。如果 8769 已被占用，可加 `--port 8773` 指定备用端口。[打开备用端口](http://127.0.0.1:8773/)
 
+右下角可在 **EN** 和 **简体中文** 之间切换，浏览器会记住语言选择。左侧的 **项目** 和 **资源** 是全局入口。打开具体项目后，可从项目内导航进入 **证明画布**。资源页可查看内置技能的中文说明、证明库和模型模板。
+
 ## 从输入到评审
 
 1. 首页点 **Start a project**。选择导入 PDF 或手动输入，填写项目名。两条路径都在 **Proof inputs** 整理 System model、Analysis 和 Claims。PDF 可以选段或自动提取，手动项目可以直接添加条目。
 2. 确认输入和目标后进入 **Reasoning**，选择正向、反向或双向推理，在 **AI & skills** 配置模型和 Skill。外部推理需要在 **Model connection** 配置模型访问，或在启动前设置 `OPENAI_API_KEY`。
 3. 在 **Proof canvas** 中选择目标。**System model** 收纳定义和假设，**Lemma** 表示推导结论，**Theorem** 表示目标。点击节点可以单独查看直接前提；点击画布空白处恢复全图。旧项目中来源或含义不清的节点，可用 **Edit statement → Node role** 核对分类。
-4. 在 **Needs input** 查看当前目标的待办。已接受的模型条目标为 **Given**。新增的建模约定须点 **Confirm model assumption**，计入模型输入。还缺推导的步骤保留 **Gap**；可用 **AI supplement** 生成草稿、核对原文或手动补证。
+4. 在 **Needs input**（待补充）查看当前目标的待办。已接受的模型条目标为 **Given**。新增的建模约定须点 **Confirm model assumption**，计入模型输入。打开有关联论文的证明目标时，可点 **Recheck paper**（回查论文），让已配置的模型查找待补充项对应的原文并关联摘录。仍有缺口时，可用 **AI supplement** 生成草稿，或手动核对和补充证据。关联摘录后，证明状态仍由后续 Rocq 检查决定。
 5. **Prove all** 启动当前目标的检查。证明进度统计当前路线上的引理和定理，通过 Rocq 检查后显示 **Verified**。在 **Target review** 提交已验证目标，记录评审通过、退回修改和重验结果。
 
 [画布与验证说明](docs/proof-canvas.md) · [开发日志与成员提交](DEVELOPMENT_LOG.md)

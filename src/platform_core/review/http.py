@@ -148,7 +148,9 @@ class WorkbenchHandler(BaseHTTPRequestHandler):
             url = urlsplit(self.path)
             route, query = url.path, {key: values[0] for key, values in parse_qs(url.query).items()}
             workspace = self.server.workspace
-            assets = {"/msa": ("msa.html", "text/html; charset=utf-8"),
+            assets = {"/ui-language.js": ("ui-language.js", "text/javascript; charset=utf-8"),
+                      "/ui-language.css": ("ui-language.css", "text/css; charset=utf-8"),
+                      "/msa": ("msa.html", "text/html; charset=utf-8"),
                       "/msa.js": ("msa.js", "text/javascript; charset=utf-8"),
                       "/msa.css": ("msa.css", "text/css; charset=utf-8"),
                       "/compare": ("comparison.html", "text/html; charset=utf-8"),

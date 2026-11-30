@@ -92,10 +92,10 @@ async function run(operation) {
 
 /**
  * Confirm discarding unsaved edits when navigating away.
- * @returns {boolean} Whether navigation can proceed.
+ * @returns {Promise<boolean>} Whether navigation can proceed.
  */
-function discard() {
-  if (model.dirty && !window.confirm("当前修改尚未保存。是否放弃这些修改？")) return false;
+async function discard() {
+  if (model.dirty && !await window.AutoVISALanguage.confirm("当前修改尚未保存。是否放弃这些修改？")) return false;
   model.dirty = false;
   return true;
 }
@@ -172,7 +172,7 @@ function render() {
       button.title = item.title + " · " + decisions[item.decision];
       button.append(node("span","","dot"),node("span",item.title));
       button.addEventListener("click",() => run(async () => {
-        if (!discard()) return;
+        if (!await discard()) return;
         model.active = item.key;
         renderEditor();
         for (const sibling of $("items").querySelectorAll("button")) sibling.classList.toggle("active", sibling === button);
@@ -636,24 +636,24 @@ async function upload() {
 
 /** Register controls after deferred script loading; callbacks only route user gestures to documented actions. */
 $("begin").addEventListener("click",() => $("import-dialog").showModal());
-$("import-open").addEventListener("click",() => {if (discard()) $("import-dialog").showModal();});
+$("import-open").addEventListener("click",async () => {if (await discard()) $("import-dialog").showModal();});
 $("upload").addEventListener("click",() => run(upload));
 $("create").addEventListener("click",() => run(async () => {
   const result = await api("/api/projects",{semantic_id:$("drafts").value,name:$("new-name").value});
   $("import-dialog").close(); await refreshCatalog(); model.active = ""; await openProject(result.project);
 }));
 $("projects").addEventListener("change",() => run(async () => {
-  if (!discard()) {$("projects").value = model.project?.project || "";return;}
+  if (!await discard()) {$("projects").value = model.project?.project || "";return;}
   if ($("projects").value) {model.active = "";await openProject($("projects").value);}
   else $("import-dialog").showModal();
 }));
 $("history").addEventListener("change",() => run(async () => {
-  if (discard()) await openProject(model.project.project,$("history").value);
+  if (await discard()) await openProject(model.project.project,$("history").value);
   else $("history").value = model.project.revision;
 }));
 $("latest").addEventListener("click",() => run(() => openProject(model.project.project)));
 for (const [id,panel] of [["goals-tab","@goals"],["scope-tab","@scope"],["audit-tab","@audit"]])
-  $(id).addEventListener("click",() => {if (discard()) {model.active = panel;render();}});
+  $(id).addEventListener("click",async () => {if (await discard()) {model.active = panel;render();}});
 $("freeze").addEventListener("click",() => run(previewFreeze));
 $("confirm-check").addEventListener("change",() => {$("confirm-action").disabled = !$("confirm-check").checked ||
   (model.preview?.kind === "freeze" && model.preview.blockers.length > 0);});

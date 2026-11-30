@@ -1,0 +1,51 @@
+#av-language-switch {
+  position:fixed;
+  right:max(12px,env(safe-area-inset-right));
+  bottom:max(12px,env(safe-area-inset-bottom));
+  z-index:1000;
+  display:flex;
+  gap:2px;
+  padding:3px;
+  border:1px solid #8b9ab05c;
+  border-radius:8px;
+  background:Canvas;
+  color:CanvasText;
+  box-shadow:0 3px 12px #16223c24;
+}
+#av-language-switch button {
+  min-height:30px;
+  border:0;
+  border-radius:5px;
+  background:transparent;
+  color:inherit;
+  padding:3px 8px;
+  font:600 12px/1.25 system-ui,sans-serif;
+  cursor:pointer;
+}
+#av-language-switch button[aria-pressed="true"] {background:#285282;color:#fff}
+#av-language-switch button:focus-visible {outline:2px solid #4f8cdf;outline-offset:2px}
+.av-language-confirm {
+  box-sizing:border-box;
+  width:min(400px,calc(100vw - 32px));
+  padding:20px;
+  background:Canvas;
+  color:CanvasText;
+  border:1px solid #8b9ab0;
+  border-radius:10px;
+  font:15px/1.55 system-ui,sans-serif;
+}
+.av-language-confirm::backdrop {background:#11182766}
+.av-language-confirm p {margin:0 0 16px}
+.av-language-confirm form {display:flex;justify-content:flex-end;gap:8px;margin:0}
+.av-language-confirm button {font:inherit;padding:5px 12px;cursor:pointer;border:1px solid #8b9ab0;border-radius:6px;color:CanvasText;background:Canvas}
+.av-language-confirm button[value="confirm"] {color:#fff;background:#285282;border-color:#285282}
+
+/* Keep the switch clear of the reader's review action and the canvas footer tools. */
+#rt-workspace #read-extract .rx-footer {padding-inline-end:112px}
+#proof-studio.pc-no-inspector .pc-bottom {padding-inline-end:112px}
+#proof-studio .pc-inspector {padding-bottom:44px}
+@media (max-width:720px) {
+  #proof-studio.proof-studio {bottom:48px}
+  #proof-studio.pc-no-inspector .pc-bottom {padding-inline-end:0}
+  #proof-studio .pc-inspector {padding-bottom:0}
+}

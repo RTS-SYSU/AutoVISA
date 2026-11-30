@@ -337,8 +337,8 @@
       refresh();f.elements.type.onchange=()=>{f.elements.checked.checked=false;refresh();};f.elements.body.oninput=()=>{f.elements.checked.checked=false;};
       d.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>d.close());
       const remove=d.querySelector('[data-remove]');
-      if(remove)remove.onclick=()=>{
-        if(!window.confirm('Remove this entry from the draft?'))return;
+      if(remove)remove.onclick=async()=>{
+        if(!await window.AutoVISALanguage.confirm('Remove this entry from the draft?')||!d.isConnected||this.closed)return;
         this.notes.entries=this.notes.entries.filter(item=>item.id!==e.id);
         for(const item of this.notes.entries)item.targets=item.targets.filter(id=>id!==e.id);
         this.persist();d.close();this.side();

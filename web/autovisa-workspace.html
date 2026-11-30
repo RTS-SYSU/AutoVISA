@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="en">
 <head>
+<link rel="stylesheet" href="/ui-language.css"><script defer src="/ui-language.js"></script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="light dark">
@@ -583,6 +584,7 @@
     help:['Help','circle-help']
   };
   /** @type {Array<string>} Modules scoped to the selected project, nested under Projects. */
+  const workspaceNavigation=['projects','resources'];
   const projectNavigation=['overview','documents','reasoning','canvas','expert-audit','runs'];
   const runPages={modeling:'Inputs',derivation:'Derivation',verification:'Verification'};
   const projectPages=[...projectNavigation,...Object.keys(runPages)];
@@ -634,16 +636,16 @@
     const paper=mode==='paper',locked=quickImporting?'disabled':'';
     const choice=(value,title,detail,glyph)=>`<label class="project-choice"><input type="radio" name="startMode" value="${value}" ${mode===value?'checked':''} ${locked}>
       <span class="choice-icon">${icon(glyph)}</span><strong>${title}</strong><span class="choice-detail">${detail}</span></label>`;
-    return `<form id="project-form" class="new-project-form">
+    return `<form id="project-form" class="new-project-form" novalidate>
       <fieldset class="start-options"><legend>Starting point</legend><div class="start-choices">
       ${choice('paper','Import a paper','Use a research paper as your source.','file-text')}
       ${choice('manual','Start manually','Enter your model and proof target.','square-pen')}</div></fieldset>
       ${paper?`<div class="project-paper-field"><label for="project-paper">Paper PDF</label><label class="paper-drop">
         <input id="project-paper" type="file" accept=".pdf,application/pdf" aria-label="Choose paper PDF" ${locked}>
-        <span class="drop-icon">${icon(file?'file-text':'upload')}</span><span class="drop-copy"><strong>${file?esc(file.name):'Drop your paper here'}</strong><small>${file?'PDF · '+Math.max(1,Math.round(file.size/1024))+' KB':'PDF with selectable text'}</small></span>
+        <span class="drop-icon">${icon(file?'file-text':'upload')}</span><span class="drop-copy"><strong ${file?'data-i18n-ignore':''}>${file?esc(file.name):'Drop your paper here'}</strong><small>${file?'PDF · '+Math.max(1,Math.round(file.size/1024))+' KB':'PDF with selectable text'}</small></span>
         <span class="browse-paper">${file?'Change file':'Browse files'}</span></label></div>`:''}
       <label class="project-name">Project name<input name="projectName" required maxlength="100" autocomplete="off" placeholder="e.g. Sporadic task analysis" value="${esc(name)}" ${locked}></label>
-      <p class="project-message" role="status">${esc(quickImporting?quickImportStatus:message)}</p>
+      <p id="project-message" class="project-message" role="status">${esc(quickImporting?quickImportStatus:message)}</p>
       <footer><button type="button" class="control" data-page="projects" ${locked}>Cancel</button><button type="submit" class="control primary" ${locked}>${paper?'Create &amp; import paper':'Create project'} ${icon('arrow-right')}</button></footer>
     </form>`;
   }
@@ -1307,7 +1309,8 @@
   async function generateDraft(){
     const doc=selectedDocument(),owner=project,ticket=reading;
     if(!doc||generating.has(doc))return;
-    if(state.draftStarted&&Object.values(state.inputDraft).some(Boolean)&&!window.confirm('Replace the current editable MSA draft?'))return;
+    if(state.draftStarted&&Object.values(state.inputDraft).some(Boolean)&&!await window.AutoVISALanguage.confirm('Replace the current editable MSA draft?'))return;
+    if(owner!==project||ticket!==reading||doc!==selectedDocument()||generating.has(doc))return;
     const originalDraft=JSON.stringify(state.inputDraft),generationTab=state.documentTab;
     generating.add(doc);delete doc.extractionError;readStatus='';render();
     const current=()=>owner===project&&ticket===reading&&doc.id===selectedDocument()?.id&&state.page==='documents';
@@ -1920,10 +1923,10 @@
     /** @type {boolean} Whether the current page belongs to the example project. */
     const projectOpen=projectPages.includes(state.page);
     root.querySelector('[data-ai-setup]').hidden=!projectOpen;
-    /** @type {string} Nested navigation shared by desktop and mobile. */
-    const navigation=navButton('projects')+`<div class="project-nav" ${projectOpen?'':'hidden'}>${projectNavigation.map(navButton).join('')}</div>`+navButton('resources');
+    /** @type {string} Keep workspace destinations above the contextual project links. */
+    const navigation=workspaceNavigation.map(navButton).join('')+
+      (projectOpen?`<div class="project-nav" role="group" aria-label="Project navigation">${projectNavigation.map(navButton).join('')}</div>`:'');
     root.querySelector('#av-navigation').innerHTML=navigation;
-    if(project.id&&!projectOpen&&state.page!=='projects')root.querySelector('#av-navigation').insertAdjacentHTML('afterbegin',navButton('canvas'));
     root.querySelector('#av-utilities').innerHTML=navButton('settings')+navButton('help');
     root.querySelector('#av-mobile-links').innerHTML=navigation+navButton('settings')+navButton('help');
     root.querySelector('#av-breadcrumb').innerHTML=projectOpen?`<button type="button" data-page="projects">Projects</button><span>/</span><button type="button" data-page="overview">${esc(project.name)}</button><span>/</span>${Object.hasOwn(runPages,state.page)?`<button type="button" data-page="runs">Runs</button><span>/</span>`:''}<strong>${runPages[state.page]||pages[state.page][0]}</strong>`:`<strong>${pages[state.page][0]}</strong>`;
@@ -2091,8 +2094,9 @@
     root.hidden=canvas;
     if(!readingPaper()&&!manualInputPage())ReadExtract.leave();
     if(canvas){
+      const navEntries=ids=>ids.map(id=>[id,pages[id][1],pages[id][0]]);
       ProofCanvas.mount(studio,project,recordFor(state.activeId),page=>{navigate(page);render();remember();},modelRequest,configureAI,{
-        navigation:['projects',...projectNavigation,'resources','settings','help'].map(id=>[id,pages[id][1],pages[id][0]]),
+        navigation:{workspace:navEntries(workspaceNavigation),project:navEntries(projectNavigation),utilities:navEntries(['settings','help'])},
         rememberReview:record=>{
           (project.targetReviews||={})[record.key]={title:record.versions.at(-1).snapshot.nodes.find(n=>n.id===record.target).title,version:record.versions.length,state:record.versions.at(-1).state};remember();
         },
@@ -2315,8 +2319,10 @@
     const field=event.target.elements.projectName;
     const name=field.value.trim();
     if(!name||projects.some(item=>item.name.toLowerCase()===name.toLowerCase())){
-      field.setCustomValidity(name?'A project with this name already exists.':'Enter a project name.');
-      field.reportValidity();return;
+      event.target.querySelector('#project-message').textContent=name?'A project with this name already exists.':'Enter a project name.';
+      field.setAttribute('aria-invalid','true');
+      field.setAttribute('aria-describedby','project-message');
+      field.focus();return;
     }
     /** @type {Object} New project uses an immutable ID independent of the display name. */
     if(projectDraft.mode==='paper'){
@@ -2652,7 +2658,11 @@
     /** @type {HTMLInputElement|HTMLTextAreaElement} Editable local preview field. */
     const field=event.target;
     if(field.name==='projectName'){
-      field.setCustomValidity('');
+      if(field.hasAttribute('aria-invalid')){
+        field.removeAttribute('aria-invalid');
+        field.removeAttribute('aria-describedby');
+        field.form.querySelector('#project-message').textContent=projectDraft.message;
+      }
       projectDraft.name=field.value;
       projectDraft.customName=Boolean(field.value.trim());
     }
