@@ -14,6 +14,8 @@ GitHub 的[实时提交记录](https://github.com/RTS-SYSU/AutoVISA/commits/dev/
 
 <!-- commit history -->
 
+- 2026-12-01 · ZH-Ther · Redesign the AutoVISA homepage and connect automatic proof and audit workflows ([221b036](https://github.com/RTS-SYSU/AutoVISA/commit/221b036c99038ca23e50afe026d85a116f4bab9b)) <!-- commit:221b036c99038ca23e50afe026d85a116f4bab9b -->
+
 - 2026-12-01 · On0124 · Localize the workbench and refine project navigation ([0c54976](https://github.com/RTS-SYSU/AutoVISA/commit/0c54976e9a0d9ab55bb1b8401625bd7d7a613706)) <!-- commit:0c54976e9a0d9ab55bb1b8401625bd7d7a613706 -->
 
 - 2026-11-29 · Hui Zheng · Rename development-log.yml to development-log.yml ([55a316e](https://github.com/RTS-SYSU/AutoVISA/commit/55a316e4c2e21f46e52dd738066b6e56f0ee908f)) <!-- commit:55a316e4c2e21f46e52dd738066b6e56f0ee908f -->
