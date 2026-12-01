@@ -99,13 +99,13 @@
     const roots=run.inputs.filter(e=>e.type==='claim').map((input,i)=>{
       const t=targetById.get(input.id),id='THM-'+String(i+1).padStart(2,'0');
       const root=node(id,'Theorem',input.title||input.body,input.body,'',input.cites.join(' · '));
-      root.locators=input.sources;graph.nodes.push(root);
+      root.inputIds=[input.id];root.locators=input.sources;graph.nodes.push(root);
       graph.routes.push({target:id,premises:t.premises.map(p=>'STEP-'+p),kind:routeKinds[0],alternatives:(t.alternatives||[]).map(group=>group.map(p=>'STEP-'+p))});return id;
     });
     for(const v of answers.nodes){
       const src=v.sources.map(id=>inputs.get(id)).filter(Boolean);
       const lemma=node('STEP-'+v.id,v.status==='Gap'?'Open Obligation':'Lemma',v.title,v.statement,v.formula,[...new Set(src.flatMap(e=>e.cites))].join(' · '));
-      lemma.locators=[...new Set(src.flatMap(e=>e.sources))];lemma.alignment=v.status;lemma.reason=v.reason;
+      lemma.scopeGuards=v.scopeGuards;lemma.inputIds=[...v.sources];lemma.locators=[...new Set(src.flatMap(e=>e.sources))];lemma.alignment=v.status;lemma.reason=v.reason;
       graph.nodes.push(lemma);
       if(v.premises.length)graph.routes.push({target:lemma.id,premises:v.premises.map(p=>'STEP-'+p),kind:routeKinds[0],alternatives:(v.alternatives||[]).map(group=>group.map(p=>'STEP-'+p))});
     }
@@ -309,7 +309,14 @@
     for(let pass=0;pass<3;pass++){sweep(rows,consumers);sweep(reversed,premises);}
     return Object.fromEntries(nodes.map(({id})=>[id,{x:columns.get(id)*322,y:depths.get(id)*194}]));
   }
-  const api={kinds,routeKinds,fields,create,fromPaper,newId,apply,preparePaperGraph,planGraph,directRoutes,layeredPositions,isModel,classifyInputs,checkerSnapshot};
+  const inputRoles={model:'Model definition',scheduler:'Scheduling rule',global:'Given assumption',premise:'Target premise',condition:'Applicability condition',claim:'Proof target',statement:'Analysis step',equation:'Analysis equation',algorithm:'Analysis algorithm'};
+  function sourceIR(entries){
+    return {version:1,mode:'source',items:entries.map(e=>({
+      id:e.id,type:e.type,role:inputRoles[e.type],source:e.body,title:e.title||'',targets:e.targets||[],
+      cites:e.cites||[],locators:e.sources||[]
+    }))};
+  }
+  const api={sourceIR,kinds,routeKinds,fields,create,fromPaper,newId,apply,preparePaperGraph,planGraph,directRoutes,layeredPositions,isModel,classifyInputs,checkerSnapshot};
   if(typeof window!=='undefined')window.ProofGraph=api;
   if(typeof module!=='undefined')module.exports=api;
 })();

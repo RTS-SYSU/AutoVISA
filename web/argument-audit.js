@@ -44,7 +44,7 @@ function createArgumentAudit({request,esc,refresh}){
     const auditIssue=pending?.kernelChecked?(pending.assumptionAudit?'Assumption audit failed · '+pending.id:'Assumption audit required · '+pending.id):'';
     const blocked=r.issue||auditIssue||(pending?'Open obligation · '+pending.id:'');
     const state=r.stage==='running'?(r.lastStep?'Constructing proofs · last checked '+r.lastStep:r.phase):root?.checked?'Proof verified':r.stage==='idle'?'Ready to start':'Needs attention';
-    const primary=root?.checked?nav('expert-audit','Open expert audit'):blocked?'<a class="control primary" href="'+details(d,'blocker')+'">View blocker</a>':start(d,'proof','Start proof');
+    const primary=root?.checked?nav('expert-audit','Open audit'):blocked?'<a class="control primary" href="'+details(d,'blocker')+'">View blocker</a>':start(d,'proof','Start proof');
     const evidence=blocked||(root?.assumptionAudit?.passed?'Kernel check and assumption audit passed.':'');
     return '<section class="audit-summary"><div role="status"><h3>'+esc(state)+'</h3>'+(evidence?'<p>'+esc(evidence.split('\n')[0].slice(0,240))+'</p>':'')+'</div></section><div class="action-row">'+(busy?'':primary+(blocked?start(d,'proof','Retry proof'):'')+setup(d,'proof'))+'</div>';
   }
@@ -97,7 +97,7 @@ function createArgumentAudit({request,esc,refresh}){
     const latestProof=rows.filter(r=>r.kind!=='audit').at(-1);
     return [...rows].reverse().map(r=>{
       const failed=r.rounds?.at(-1)?.find(n=>!n.checked),block=r.issue||failed?.log;
-      const label=(r.kind==='audit'?'Expert audit':'Proof')+' · '+r.attempt.slice(0,10)+' '+r.attempt.slice(11,19).replaceAll('-',':')+ ' UTC';
+      const label=(r.kind==='audit'?'Audit':'Proof')+' · '+r.attempt.slice(0,10)+' '+r.attempt.slice(11,19).replaceAll('-',':')+ ' UTC';
       return '<section><h3>'+esc(label)+'</h3>'+(block?'<details '+(latestProof===r?'id="blocker" open':'')+'><summary>'+esc(failed?'Open obligation · '+failed.id:r.phase)+'</summary><pre>'+esc(block)+'</pre></details>':'')+
         (r.auditRounds?'<p>'+r.auditRounds.length+' of '+r.limit+' rounds · '+esc(r.stopReason||r.stage)+'</p>':'')+
         (r.reviews||[]).flatMap(role=>role.findings.map(f=>'<article><strong>'+esc(f.issue)+'</strong><p>'+esc(f.correction)+'</p><small>'+esc(role.role+' · '+f.source+' → '+f.affected)+'</small></article>')).join('')+

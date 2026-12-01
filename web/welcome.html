@@ -5,101 +5,61 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="light">
-<title>AutoVISA · Proof workspace for real-time systems</title>
+<title>AutoVISA · Scheduling proofs</title>
+<link rel="stylesheet" href="/proof-canvas.css">
 <style>
-  :root{--ink:#182c3f;--muted:#546475;--line:#d8dfe3;--paper:#fafbf8;--blue:#254f6c;font:16px/1.5 "Segoe UI",Arial,sans-serif;color:var(--ink);background:var(--paper)}
-  *{box-sizing:border-box}
-  body{margin:0}a{color:inherit;text-decoration:none}button{font:inherit;color:inherit}
-  a:focus-visible,button:focus-visible{outline:3px solid #497897;outline-offset:4px}
-  ::selection{background:#c6e1e2}
-  .wrap{width:min(90%,1560px);margin:auto}.mast{border-bottom:1px solid var(--line)}
-  .mast .wrap{height:75px;display:flex;align-items:center;justify-content:space-between}
-  .wordmark,.projects,.start,.resume,.replay,.figure-title{display:inline-flex;align-items:center;gap:9px}
-  .wordmark{font-weight:650;letter-spacing:-.6px;font-size:20px}.mark{background:var(--ink);color:white;border-radius:7px;padding:6px;width:33px;height:33px}
-  .projects,.resume{font-size:14px;color:var(--blue)}.projects:hover,.resume:hover{text-decoration:underline;text-underline-offset:4px}
-  .icon{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
-  .hero{min-height:calc(100svh - 75px);display:grid;grid-template-columns:minmax(0,.82fr) minmax(0,1.18fr);gap:clamp(36px,5.6vw,104px);align-items:center;padding-block:clamp(42px,7vh,85px)}
-  h1{font-size:clamp(62px,6.1vw,106px);line-height:1.02;margin:0 0 19px;letter-spacing:-.04em;font-weight:600}
-  .lead{margin:0;font:400 clamp(29px,2.75vw,50px)/1.15 Georgia,Cambria,serif;letter-spacing:-.025em;text-wrap:balance}
-  .intro{max-width:43ch;margin:23px 0 27px;font-size:clamp(16px,1.2vw,19px);line-height:1.65;color:var(--muted)}
-  .actions{display:flex;flex-wrap:wrap;align-items:center;gap:18px}
-  .start{background:var(--ink);color:white;border-radius:5px;padding:13px 19px;font-weight:600;gap:19px;transition:background .15s}.start:hover{background:#2d4b64}
-  .resume[hidden]{display:none}
-  figure{margin:0;border:1px solid #cbd5d9;border-radius:10px;overflow:hidden;background:white;box-shadow:0 9px 25px #20384a0b}
-  .figure-head,figcaption{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 19px}
-  .figure-head{border-bottom:1px solid var(--line)}.figure-title{font-size:13px;font-weight:600}.figure-title svg{color:var(--blue)}
-  .case{font:12px/1.4 Consolas,monospace;color:var(--muted)}
-  .diagram{width:100%;height:auto;display:block;background:#f7faf9}
-  .diagram text{font-family:"Segoe UI",Arial,sans-serif;fill:var(--ink)}.diagram .kind{font-size:12px;font-weight:650;letter-spacing:.45px}.diagram .node-id{font:11px Consolas,monospace;fill:#596671}
-  .diagram .name{font-size:19px;font-weight:600;letter-spacing:-.4px}
-  .diagram .formula{font:italic 22px Cambria,Georgia,serif}.diagram .note{font:14px Georgia,serif}
-  .diagram .violet{fill:#665779}.diagram .blue{fill:#42627a}.diagram .ochre{fill:#835724}
-  figcaption{font-size:13px;color:var(--muted);border-top:1px solid var(--line)}
-  .replay{background:none;border:0;cursor:pointer;font-size:12px;color:var(--blue);padding:5px 2px}.replay:hover{text-decoration:underline}
-  @keyframes reveal{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:none}}
-  @keyframes connect{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
-  .playing .goal,.playing .service,.playing .bridge{animation:reveal .65s ease-out both}
-  .playing .service{animation-delay:1s}.playing .bridge{animation-delay:2.45s}
-  .playing .edge{stroke-dasharray:1;animation:connect .85s ease-out both}.playing .incoming{animation-delay:2.9s}.playing .outgoing{animation-delay:3.65s}
-  @media(min-width:1700px){.hero{gap:100px}}
-  @media(max-width:840px){.hero{display:flex;flex-direction:column;align-items:stretch;justify-content:center;gap:30px;min-height:0}.lead{font-size:31px}.intro{max-width:56ch;margin:15px 0 20px}.wrap{max-width:690px}.mast .wrap{height:61px}}
-  @media(max-width:480px){.wrap{width:91%}.hero{padding-block:31px}.lead{font-size:27px}.figure-head,figcaption{padding:9px 11px}.intro{font-size:15px}.case,figcaption{font-size:11px}.diagram .name{font-size:20px}}
-  @media(prefers-reduced-motion:reduce){.playing .goal,.playing .service,.playing .bridge,.playing .edge{animation:none}.replay{display:none}}
+:root{--paper:#f8f6f0;--ink:#252826;--muted:#555d57;--line:#d5d5c9;--rust:#a84427;--orange:#ee916b;font:16px/1.5 "Segoe UI",Arial,sans-serif;color:var(--ink);background:var(--paper)}
+*{box-sizing:border-box}body,figure,h1,h2,h3,p{margin:0}a{color:inherit;text-decoration:none}button{font:inherit}a:focus-visible,button:focus-visible{outline:3px solid #a4482d;outline-offset:4px}::selection{background:#ffceb5}
+.wrap{width:min(1280px,90%);margin-inline:auto}.mast{border-bottom:1px solid var(--line)}.mast .wrap,.mast nav,.wordmark,.actions,.start,.plate-head,figcaption,.replay{display:flex;align-items:center}.mast .wrap{height:74px;justify-content:space-between}.mast nav{gap:30px;font-size:14px;font-weight:550}.mast nav a:hover,.resume:hover{text-decoration:underline;text-underline-offset:4px}.wordmark{gap:10px;font-size:22px;font-weight:700;letter-spacing:-.045em}.icon{width:17px;height:17px;vertical-align:middle;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.hero{display:grid;grid-template-columns:minmax(0,.94fr) minmax(0,1fr);gap:clamp(36px,5vw,82px);align-items:center;padding-block:clamp(48px,7.8vw,118px)}
+h1,h2{font-family:"Iowan Old Style",Georgia,serif;font-weight:400}h1{font-size:clamp(55px,5.55vw,89px);line-height:1.005;letter-spacing:-.058em;text-wrap:balance}h1 em{color:var(--rust);font-weight:400} .intro{max-width:45ch;color:var(--muted);font-size:clamp(16px,1.28vw,20px);line-height:1.62;margin-block:25px 29px}.actions{flex-wrap:wrap;gap:18px}.start{gap:22px;background:var(--ink);color:white;padding:13px 19px;border-radius:6px;font-weight:600;font-size:15px}.start:hover{background:#41473e}.resume{font-size:14px;color:var(--muted)}
+.plate{color:#f6f2e9;background:#202a29;border:1px solid #26312f;border-radius:12px;overflow:hidden;box-shadow:0 12px 25px #202a2910}.plate-head,figcaption{justify-content:space-between;gap:10px;padding:13px 20px;font-size:13px}.plate-head{border-bottom:1px solid #43504c;font-weight:600}.plate-head span:first-child{display:flex;align-items:center;gap:9px}.plate-head .icon{color:var(--orange)}.plate-head small{font:12px Consolas,monospace;color:#c1cbc2}
+.diagram{display:block;width:100%;height:auto}.diagram text{fill:#f8f4eb;font-family:"Segoe UI",Arial,sans-serif}.diagram .kind{font:13px Consolas,monospace;fill:#c1cbc2}.diagram .formula{font:italic 24px Georgia,serif}.diagram .name{font-size:19px;font-weight:600}.diagram .ink{fill:#222923}.diagram .rust{fill:#904123}
+figcaption{border-top:1px solid #43504c;color:#cfd8cc;font-size:12px}.replay{gap:6px;background:none;border:0;color:#f4c7af;cursor:pointer;padding:3px 0}.replay:hover{text-decoration:underline}
+@keyframes appear{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:none}}@keyframes trace{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
+.playing .premises,.playing .target{animation:appear .55s both}.playing .edge{stroke-dasharray:1;animation:trace .8s .35s both}.playing .target{animation-delay:1s}
+.workflow{border-top:1px solid var(--line);padding:40px 0 60px}.workflow h2{font-size:clamp(30px,3.1vw,46px);letter-spacing:-.045em;line-height:1.12}.stages{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin-top:26px;gap:clamp(22px,3vw,48px)}.stages article+article{border-left:1px solid var(--line);padding-left:clamp(22px,3vw,48px)}.stages h3{display:flex;align-items:center;gap:10px;font-weight:620;font-size:17px;letter-spacing:-.02em}.stages .icon{color:var(--rust);width:19px;height:19px}.stages p{color:var(--muted);font-size:15px;margin-top:8px;max-width:40ch}.replay:focus-visible{outline-color:#ffd8be}
+@media(max-width:840px){.hero{grid-template-columns:1fr;padding-block:44px;gap:34px}.wrap{width:min(90%,680px)}.mast .wrap{height:62px}.mast nav{gap:18px}.intro{margin-block:16px 22px}.stages{grid-template-columns:1fr;gap:18px}.stages article+article{border:0;padding:0}.stages p{max-width:60ch}}
+@media(max-width:480px){h1{font-size:clamp(45px,12vw,56px)}.wordmark{font-size:20px}.av-brand-mark{width:31px;height:31px}.mast nav{font-size:13px;gap:14px}.wrap{width:91%}.plate-head,figcaption{padding:10px 12px}.plate-head small{font-size:10px}.workflow{padding-top:27px}.actions{gap:12px}}
+@media(prefers-reduced-motion:reduce){.playing .premises,.playing .target,.playing .edge{animation:none}.replay{display:none}}
 </style>
 </head>
 <body>
-<svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" style="position:absolute" aria-hidden="true">
-  <symbol id="network" viewBox="0 0 24 24"><path d="M7 6h5q2 0 2 2v8q0 2 2 2h2M7 18h3q4 0 4-4"/><rect x="2" y="3" width="5" height="5" rx="1"/><rect x="2" y="15" width="5" height="5" rx="1"/><rect x="17" y="15" width="5" height="5" rx="1"/></symbol>
-  <symbol id="arrow" viewBox="0 0 24 24"><path d="M4 12h15m-6-6 6 6-6 6"/></symbol>
-  <symbol id="folder" viewBox="0 0 24 24"><path d="M3 7V5h6l2 2h10v12H3V7z"/></symbol>
-  <symbol id="replay" viewBox="0 0 24 24"><path d="M4 10a8 8 0 1 1 1 8M4 4v6h6"/></symbol>
+<svg width="0" height="0" aria-hidden="true" style="position:absolute" xmlns="http://www.w3.org/2000/svg">
+<symbol viewBox="0 0 24 24" id="arrow"><path d="M4 12h15m-6-6 6 6-6 6"/></symbol>
+<symbol viewBox="0 0 24 24" id="graph"><path d="m5 17 7-10 7 10"/><circle cx="5" cy="18" r="2.5"/><circle cx="12" cy="5.5" r="2.5"/><circle cx="19" cy="18" r="2.5"/></symbol>
+<symbol viewBox="0 0 24 24" id="replay"><path d="M4 10a8 8 0 1 1 1 8M4 4v6h6"/></symbol>
+<symbol viewBox="0 0 24 24" id="input"><path d="M5 3h9l5 5v13H5zM14 3v6h5M8 13h8m-8 4h6"/></symbol>
+<symbol viewBox="0 0 24 24" id="review"><path d="m4 6 2 2 3-4M12 6h8M4 14l2 2 3-4m3 2h8M5 21h15"/></symbol>
 </svg>
-<header class="mast"><div class="wrap">
-  <a class="wordmark" href="/" aria-label="AutoVISA home"><svg class="mark" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><use href="#network"/></svg>AutoVISA</a>
-  <a class="projects" href="/?view=projects"><svg class="icon" aria-hidden="true"><use href="#folder"/></svg>Projects</a>
-</div></header>
-<main class="hero wrap">
-  <section aria-labelledby="title">
-    <h1 id="title">AutoVISA</h1>
-    <p class="lead">A proof workspace for real-time systems.</p>
-    <p class="intro">Turn a scheduling claim into a graph of theorems and lemmas. Inspect each statement, develop its proof, and track the evidence.</p>
-    <div class="actions"><a class="start" href="/?start=new">Start a project <svg class="icon" aria-hidden="true"><use href="#arrow"/></svg></a>
-    <a class="resume" id="resume" hidden>Continue last project</a></div>
-  </section>
-  <figure aria-labelledby="figure-title caption">
-    <div class="figure-head"><span class="figure-title" id="figure-title"><svg class="icon" aria-hidden="true"><use href="#network"/></svg>Proof canvas</span><span class="case">case_11</span></div>
-    <svg class="diagram playing" viewBox="0 0 630 430" role="img" aria-labelledby="graph-title graph-desc">
-      <title id="graph-title">From available service to a deadline guarantee</title>
-      <desc id="graph-desc">The available service lemma supports an open scheduling bridge. The deadline guarantee depends on proving that bridge.</desc>
-      <defs>
-        <pattern id="dots" width="15" height="15" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r=".9" fill="#cad5d5"/></pattern>
-      </defs>
-      <rect width="630" height="430" fill="url(#dots)"/>
-      <g fill="none" stroke="#618297" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
-        <path class="edge incoming" pathLength="1" d="M148 300v-63q0-9 9-9h50m-7-5 7 5-7 5"/>
-        <path class="edge outgoing" pathLength="1" d="M426 210h61q9 0 9-9v-70m-5 7 5-7 5 7"/>
-      </g>
-      <g class="goal"><rect x="369" y="29" width="232" height="100" rx="7" fill="white" stroke="#b4aabd"/>
-        <path d="m387 49 5-5 5 5-5 5z" fill="none" stroke="#756583" stroke-width="1.5"/>
-        <text class="kind violet" x="404" y="54">Theorem</text><text class="node-id" x="585" y="54" text-anchor="end">THM-01</text>
-        <text class="name" x="385" y="81">Deadline guarantee</text>
-        <text class="formula" x="385" y="110">f<tspan dy="4" font-size="14">j</tspan><tspan dy="-4"> ≤ d</tspan><tspan dy="4" font-size="14">j</tspan></text>
-      </g>
-      <g class="service"><rect x="28" y="300" width="238" height="103" rx="7" fill="white" stroke="#9cb3c3"/>
-        <path d="M45 320h10m-10 3h10" fill="none" stroke="#42627a" stroke-width="1.6"/>
-        <text class="kind blue" x="63" y="326">Lemma</text><text class="node-id" x="250" y="326" text-anchor="end">LEM-02</text>
-        <text class="name" x="44" y="355">Available service</text>
-        <text class="formula" x="44" y="384">A<tspan dy="4" font-size="14">j</tspan><tspan dy="-4">(r</tspan><tspan dy="4" font-size="14">j</tspan><tspan dy="-4">, d</tspan><tspan dy="4" font-size="14">j</tspan><tspan dy="-4">) ≥ C</tspan><tspan dy="4" font-size="14">j</tspan></text>
-      </g>
-      <g class="bridge"><rect x="209" y="167" width="216" height="101" rx="7" fill="#fff8e9" stroke="#bd9354" stroke-width="1.5"/>
-        <circle cx="226" cy="188" r="5.2" stroke="#986626" fill="none" stroke-width="1.5" stroke-dasharray="3 2"/>
-        <text class="kind ochre" x="237" y="192">Open obligation</text><text class="node-id" x="412" y="192" text-anchor="end">OBL-01</text>
-        <text class="name" x="223" y="221">Scheduling bridge</text><text class="note" x="223" y="247">From service to completion</text>
-      </g>
-    </svg>
-    <figcaption><span id="caption">Deadline guarantee under DM scheduling</span><button class="replay" type="button" aria-label="Replay proof graph animation"><svg class="icon" aria-hidden="true"><use href="#replay"/></svg>Replay</button></figcaption>
-  </figure>
-</main>
+<header class="mast"><div class="wrap"><a class="wordmark" href="/" aria-label="AutoVISA home"><span class="av-brand-mark" aria-hidden="true"></span>AutoVISA</a>
+<nav aria-label="Home navigation"><a href="#workflow">Workflow</a><a href="/?view=projects">Projects ↗</a></nav></div></header>
+<main>
+<section class="hero wrap" aria-labelledby="hero-title"><div>
+<h1 id="hero-title">Make scheduling claims <em>checkable.</em></h1>
+<p class="intro">AutoVISA turns a paper or a hand-written system model into a scheduling proof. Trace its dependencies, check the proof with Rocq, and review the assumptions behind the result.</p>
+<div class="actions"><a class="start" href="/?start=new">Start a project <svg class="icon" aria-hidden="true"><use href="#arrow"/></svg></a><a class="resume" id="resume" hidden>Continue last project</a></div>
+</div>
+<figure class="plate"><div class="plate-head"><span><svg class="icon" aria-hidden="true"><use href="#graph"/></svg> Proof canvas</span><small>Uniprocessor EDF</small></div>
+<svg class="diagram playing" viewBox="0 0 568 320" role="img" aria-labelledby="fig-title fig-desc">
+<title id="fig-title">Proving the EDF utilization bound</title><desc id="fig-desc">For independent implicit-deadline sporadic tasks on one fully preemptive unit-speed processor, the interval demand bound and the EDF demand criterion together establish schedulability when utilization is at most one.</desc>
+<defs><pattern id="grid" width="17" height="17" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r=".85" fill="#69756b" opacity=".7"/></pattern></defs>
+<rect width="568" height="320" fill="url(#grid)"/>
+<g stroke="#edaa85" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round">
+<path class="edge" pathLength="1" d="M146 207v-15q0-12 12-12h72q12 0 12-12v-24m-5 6 5-6 5 6"/>
+<path class="edge" pathLength="1" d="M422 207v-15q0-12-12-12h-72q-12 0-12-12v-24m-5 6 5-6 5 6"/></g>
+<g class="premises">
+<rect x="20" y="208" width="251" height="88" rx="6" fill="#2a3732" stroke="#718075"/><text class="kind" x="36" y="232">LEMMA</text><text class="name" x="36" y="257">Interval demand</text><text class="formula" x="36" y="283">W(I) ≤ |I| · U</text>
+<rect x="297" y="208" width="251" height="88" rx="6" fill="#2a3732" stroke="#718075"/><text class="kind" x="313" y="232">GIVEN RESULT</text><text class="name" x="313" y="257">EDF demand criterion</text><text x="313" y="280" font-size="15">Applies to every interval</text></g>
+<g class="target"><rect x="117" y="28" width="334" height="111" rx="7" fill="#fbecd8"/><path d="m139 52 5-5 5 5-5 5z" fill="none" stroke="#904123" stroke-width="1.5"/><text class="kind rust" x="157" y="57">THEOREM</text><text class="name ink" x="137" y="88">EDF meets every deadline</text><text class="formula ink" x="137" y="119">U ≤ 1</text></g>
+</svg><figcaption><span>Implicit deadlines · preemptive EDF</span><button class="replay" type="button" aria-label="Replay proof animation"><svg class="icon" aria-hidden="true"><use href="#replay"/></svg>Replay</button></figcaption></figure>
+</section>
+<section class="workflow wrap" id="workflow" aria-labelledby="workflow-title"><h2 id="workflow-title">How the workspace works</h2><div class="stages">
+<article><h3><svg class="icon" aria-hidden="true"><use href="#input"/></svg>Define the inputs</h3><p>Extract a claim from a PDF or enter a model by hand. Choose the assumptions your proof may use.</p></article>
+<article><h3><svg class="icon" aria-hidden="true"><use href="#graph"/></svg>Build the proof</h3><p>Follow the theorem and its premises on the canvas. Inspect the Rocq check for each verified obligation.</p></article>
+<article><h3><svg class="icon" aria-hidden="true"><use href="#review"/></svg>Audit the result</h3><p>Read the agents’ findings on model fidelity, semantics, and coverage. Approve the proof or return it for revision.</p></article>
+</div></section></main>
+
 <script>
   const graph=document.querySelector('.diagram');
   document.querySelector('.replay').addEventListener('click',()=>{

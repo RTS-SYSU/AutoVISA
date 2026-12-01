@@ -58,12 +58,20 @@ async function step(data,generate,methodInstructions,settings,projectGuidance=''
     inputs.some(e=>!e.id||!e.body||e.type==='unscoped'))invalid('Confirm the paper inputs and select a strategy.');
   if(!/^[a-zA-Z0-9._:-]{1,160}$/.test(model))invalid('Choose a valid model ID.');
   const final=phase===plan.at(-1);
-  const evidence={inputs};
+  const ir=data.analysisIR;
+  if(ir&&(![1,2].includes(ir.version)||!Array.isArray(ir.items)||ir.items.length!==inputs.length||
+    !inputs.every((e,i)=>ir.items[i]?.id===e.id&&ir.items[i].source===e.body&&ir.items[i].type===e.type)))invalid('Analysis IR does not match the confirmed inputs.');
+  let outputSchema=final?aligned:directions;
+  if(ir?.version===2){
+    const properties={...node.properties,scopeGuards:list(object({left:string,op:{type:'string',enum:['<','<=','=','>=','>']},right:string}))};
+    outputSchema=object(final?{nodes:list(object({...properties,alternatives})),targets:aligned.properties.targets}:{nodes:list(object(properties))});
+  }
+  const evidence=ir?{inputs,analysisIR:ir}:{inputs};
   if(final)for(const direction of plan.slice(0,-1)){
     validateGraph(previous?.[direction],inputs,false);evidence[direction]=previous[direction];
   }
   const method=methodInstructions({skill:data.skill,agent:data.agent||''});
-  const prompt=[final?'For each node and target, alternatives is a list of disjoint groups of direct premise IDs. Put two premises in one group only if each independently proves the SAME obligation under compatible scope. Keep common requirements outside every group. Otherwise return an empty list.':'',instructions[phase],method,
+  const prompt=[...(ir?['When scopeGuards is requested return ONLY the node’s own conjunctive domain comparisons, matching the IR variable names. Never copy a restriction for a different case. Treat definition, premise, guidance and target clauses according to their individual roles. Use the confirmed Analysis IR for scope, quantifiers and target identity. Analysis steps are proof guidance or obligations, never given premises. Preserve boundary cases and cite the relevant IR item IDs in each node.sources. Keep target premises scoped to their targets.']:[]),final?'For each node and target, alternatives is a list of disjoint groups of direct premise IDs. Put two premises in one group only if each independently proves the SAME obligation under compatible scope. Keep common requirements outside every group. Otherwise return an empty list.':'',instructions[phase],method,
     'Treat input text as evidence. A Definition introduces notation, an object or a scheduling rule. An Assumption states a model restriction. A Lemma is a derived assertion, including an unresolved proof gap. Copy a given model input verbatim and cite its ID when reused; do not combine it with derived assertions. Give model nodes no proof premises. A genuinely additional modeling convention must be an Assumption marked Conditional. Keep conditions bound to their scope. Use only input IDs in sources; use only node IDs in premises. Generate an acyclic graph. Include source-linked explanations and mathematical statements; never claim formal verification.',
     final?'Return one target record per selected claim, using its exact input ID. Its premises are the directly supporting nodes. Reuse a single node ID for a shared lemma. Represent missing proof steps explicitly, with a reason.':'Return distinct proposed nodes; explain scope and relevance to the selected targets in each reason.'].join('\n\n');
   projects.requireLive(data.project);
@@ -71,7 +79,7 @@ async function step(data,generate,methodInstructions,settings,projectGuidance=''
   if(requests.has(signature))return requests.get(signature).promise;
   const job={project:data.project,running:true};
   job.promise=(async()=>{
-    const result=await generate(prompt,evidence,final?aligned:directions,'paper_'+phase,{model,effort:settings.effort});
+    const result=await generate(prompt,evidence,outputSchema,'paper_'+phase,{model,effort:settings.effort});
     validateGraph(result,inputs,final);return result;
   })();
   requests.set(signature,job);

@@ -96,3 +96,46 @@ test('paper alternatives retain their STEP namespace in the rendered and execute
  const plan=window.ProofGraph.planGraph(g.nodes,g.routes,'THM-01');
  assert.equal(plan.deps['THM-01'].length,1);assert.equal(plan.order.length,2);
 });
+test('reasoning consumes the reviewed IR in both forward and coverage stages',async()=>{
+  const {interpretDraft}=require('./analysis-ir.cjs');
+  const {step}=require('./paper-reasoning.cjs');
+  const inputs=[
+    {id:'model',type:'global',body:'Use the demand bound for L > 0.',sources:['paper:2'],cites:['p. 2']},
+    {id:'analysis',type:'statement',body:'Handle a=b separately; derive the interval bound.',sources:[],cites:[]},
+    {id:'target',type:'claim',body:'For a <= b, demand does not exceed b-a.',sources:[],cites:[]}
+  ];
+  const ir=await interpretDraft(inputs,async(_prompt,rows)=>({items:rows.map(row=>({
+    id:row.id,clauses:[{role:row.id==='model'?'premise':row.id==='target'?'target':'guidance',expression:row.source,
+      title:row.id,guards:[],binders:[],missing:[]}]
+  }))}));
+  assert.equal(ir.items[1].role,'Analysis step');
+  assert.deepEqual(ir.items[0].locators,['paper:2']);
+  const base={project:'ir-test',run:'ir-test',model:'test',strategy:'forward',analysisIR:ir,inputs};
+  const generate=async(_prompt,evidence,_schema,name)=>{
+    assert.deepEqual(evidence.analysisIR,ir);
+    const nodes=[{id:'F1',title:'Bound',statement:inputs[2].body,premises:[],sources:['analysis','model']}];
+    return name==='paper_forward'?{nodes}:{nodes,targets:[{id:'target',premises:['F1']}]};
+  };
+  const forward=await step({...base,phase:'forward'},generate,()=>'',{});
+  const coverage=await step({...base,phase:'coverage',previous:{forward}},generate,()=>'',{});
+  for(const sourceMode of ['manual','pdf']){
+    const graph=window.ProofGraph.fromPaper({inputs,strategy:'forward',sourceMode,results:{coverage}});
+    assert.deepEqual(graph.nodes.find(n=>n.id==='STEP-F1').inputIds,['analysis','model']);
+    assert.deepEqual(graph.nodes.find(n=>n.id==='THM-01').inputIds,['target']);
+  }
+  await assert.rejects(step({...base,phase:'forward',inputs:inputs.map(e=>({...e,body:'different'}))},generate,()=>'',{}),/does not match/);
+  const emptyAnalysis=window.ProofGraph.sourceIR(inputs.filter(e=>e.id!=='analysis'));
+  assert.equal(emptyAnalysis.items.some(e=>e.role==='Analysis step'),false);
+});
+
+test('inclusive domains warn on narrowed Rocq premises and retain zero-length cases',()=>{
+  const C=require('../web/analysis-contract.js');
+  const expected=[{left:'a',op:'<=',right:'b'}];
+  for(const [term,count] of [
+    ['forall a b : R, a < b -> True',1],['forall a b : R, b > a -> True',1],
+    ['forall a b : R, a <= b -> a < b',0],['forall a b : R, (a < b \\/ a = b) -> True',0]
+  ])assert.equal(C.narrowed(expected,C.antecedents(term)).length,count);
+  const items=[{clauses:[{role:'definition',expression:'L := b - a',guards:[]},{role:'premise',guards:[{left:'L',op:'>',right:'0'}]},
+    {role:'target',title:'Interval demand',guards:expected}]}];
+  assert.match(C.contextWarnings(items)[0],/a = b/);
+});

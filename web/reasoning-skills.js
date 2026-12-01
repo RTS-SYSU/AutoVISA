@@ -95,7 +95,7 @@ function createReasoningSkills({skillUsage,request,esc,render,context,openRecord
   function button(action,label,id=''){return '<button type="button" class="control" data-skill-action="'+action+'" data-skill-id="'+esc(id)+'">'+esc(label)+'</button>';}
   /** Stage labels and icons used to browse execution skills in Resources. */
   const cardStages={
-    proof:['Proof','shield-check'],fidelity:['Expert audit · model','scan'],semantics:['Expert audit · semantics','network'],coverage:['Expert audit · coverage','list-checks'],
+    proof:['Proof','shield-check'],fidelity:['Audit · model','scan'],semantics:['Audit · semantics','network'],coverage:['Audit · coverage','list-checks'],
     agent:['General agent','sparkles'],extraction:['PDF extraction','file-text'],
     forward:['Forward reasoning','git-branch'],
     backward:['Backward reasoning','network'],
@@ -121,7 +121,7 @@ function createReasoningSkills({skillUsage,request,esc,render,context,openRecord
   function details(skill){
     const extraction=skill.stage==='extraction';
     const execution=!extraction&&!stages.includes(skill.stage);
-    const where=skill.stage==='agent'?'Project → AI setup':execution?(skill.stage==='proof'?'Proof → Proof settings':'Expert audit → Audit settings'):extraction?'Read & extract → Extraction AI setup':'Derivation → Reasoning setup';
+    const where=skill.stage==='agent'?'Project → AI setup':execution?(skill.stage==='proof'?'Proof → Proof settings':'Audit → Audit settings'):extraction?'Read & extract → Extraction AI setup':'Derivation → Reasoning setup';
     const actions='<footer><button type="button" data-open-editor>'+((execution||extraction)?(skill.builtin?'View instructions':'Edit skill'):skill.builtin?'Try skill':'Edit or try skill')+'</button><button type="button" data-copy>Make a copy</button>'+(skill.builtin?'':'<button type="button" data-delete-skill>Delete skill…</button>')+'</footer>';
     const d=dialog(skill.name,'<p class="skill-location">'+esc(where)+' · '+(skill.builtin?'Built-in':'Custom')+' · v'+esc(String(skill.version))+'</p><div class="skill-reading"></div>'+actions);
     if(!skill.builtin)d.querySelector('h2').setAttribute('data-i18n-ignore','');

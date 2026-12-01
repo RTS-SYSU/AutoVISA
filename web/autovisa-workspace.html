@@ -7,7 +7,7 @@
 <meta name="color-scheme" content="light dark">
 <title>AutoVISA Workspace</title>
 <link rel="stylesheet" href="/read-extract.css"><script src="/read-extract.js"></script>
-<link rel="stylesheet" href="/paper-reasoning.css"><script src="/paper-reasoning.js"></script><link rel="stylesheet" href="/proof-canvas.css"><script src="/proof-graph.js"></script><script src="/proof-canvas.js"></script>
+<link rel="stylesheet" href="/paper-reasoning.css"><script src="/analysis-contract.js"></script><script src="/paper-reasoning.js"></script><link rel="stylesheet" href="/proof-canvas.css"><script src="/proof-graph.js"></script><script src="/proof-canvas.js"></script>
 <script defer src="/vendor/ui/lucide.js" crossorigin="anonymous"></script>
 <style>body{margin:0}#rt-workspace{min-height:100vh}#rt-workspace .proof-tree{margin:12px 0;min-width:0;text-align:left}
 #rt-workspace .proof-tree ul{list-style:none;margin:0;padding:0}
@@ -492,6 +492,18 @@
   #rt-workspace .certificate-report[data-paper-pane="source"] > #certificate-evidence { display:none; }
 }
 /* Keep project setup aligned with the leading edge of the workspace at every width. */
+#rt-workspace .workspace-records > :is(.pagehead,.page-content){max-width:1160px;margin-inline:0}
+#rt-workspace .workspace-records .pagehead{display:grid;justify-content:start;gap:6px;padding-bottom:18px}
+#rt-workspace .workspace-records .record-context{color:var(--rt-muted);font-size:14px}
+#rt-workspace .record-section{background:var(--rt-panel);border:1px solid var(--rt-line);border-radius:8px;margin:0 0 16px;min-width:0}
+#rt-workspace .record-section>h2{margin:0;padding:12px 16px;border-bottom:1px solid var(--rt-line);font-size:15px}
+#rt-workspace .record-section>div{padding:14px 16px;overflow-wrap:anywhere}
+#rt-workspace .record-section .pr-history{width:100%;max-width:none;margin:0;border:0;border-radius:0;text-align:left}
+#rt-workspace .record-section .pr-history+.pr-history{border-top:1px solid var(--rt-line)}
+#rt-workspace .workspace-records .module-tabs{display:flex;flex-wrap:wrap;gap:16px;border-bottom:1px solid var(--rt-line);margin:0 0 18px}
+#rt-workspace .workspace-records .module-tabs .viewtab{padding:8px 0;border-radius:0;background:transparent}
+#rt-workspace .workspace-records .module-tabs [aria-pressed=true]{border-bottom:2px solid var(--rt-blue);color:var(--rt-blue)}
+#rt-workspace .workspace-records .skill-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,275px),1fr))}
 #rt-workspace #av-module-page:has(.new-project-form) :is(.pagehead,.page-content){max-width:none;margin-inline:0;text-align:left}
 #rt-workspace #av-module-page:has(.new-project-form) .pagehead{justify-content:flex-start;padding-block:34px 25px}
 #rt-workspace .new-project-form{width:min(100%,720px);display:grid;gap:24px;margin:0;text-align:left}
@@ -521,16 +533,16 @@
 @media(max-width:520px){#rt-workspace .start-choices{gap:8px}#rt-workspace .project-choice{padding:13px 10px}#rt-workspace .project-choice strong{font-size:15px}#rt-workspace .paper-drop{padding:16px 10px;gap:8px}#rt-workspace .drop-icon{display:none}}
 </style></head>
 <body>
-<div id="proof-studio" hidden></div>
 <div id="rt-workspace" aria-label="AutoVISA research workspace">
   <div class="shell">
     <aside class="rail" aria-label="Main navigation">
-      <div class="brand"><span class="brand-mark"><i data-lucide="shield-check" aria-hidden="true"></i></span>AutoVISA</div>
+      <a class="brand" href="/" aria-label="AutoVISA home"><span class="av-brand-mark" aria-hidden="true"></span>AutoVISA</a>
       <nav id="av-navigation" class="navgroup" aria-label="Workspace navigation"></nav>
       <nav id="av-utilities" class="railfoot" aria-label="Utilities"></nav>
     </aside>
     <main class="main">
-      <div class="topbar"><div class="breadcrumb"><button type="button" class="control quiet icon-only sidebar-toggle" data-action="sidebar" aria-label="Collapse navigation" aria-expanded="true"><span class="rail-chevron" aria-hidden="true">‹</span></button><span id="av-breadcrumb" class="breadcrumb"></span></div><button type="button" class="control quiet" data-ai-setup hidden>AI setup</button><details class="mobile-nav"><summary>Navigation</summary><nav id="av-mobile-links" aria-label="Mobile navigation"></nav></details></div>
+      <div class="topbar"><div class="breadcrumb"><a class="av-compact-home" href="/" aria-label="AutoVISA home"><span class="av-brand-mark" aria-hidden="true"></span></a><button type="button" class="control quiet icon-only sidebar-toggle" data-action="sidebar" aria-label="Collapse navigation" aria-expanded="true"><span class="rail-chevron" aria-hidden="true">‹</span></button><span id="av-breadcrumb" class="breadcrumb"></span></div><button type="button" class="control quiet" data-ai-setup hidden>AI setup</button><details class="mobile-nav"><summary>Navigation</summary><nav id="av-mobile-links" aria-label="Mobile navigation"></nav></details></div>
+      <div id="proof-studio" hidden></div>
       <section id="av-module-page" aria-label="Current module"></section>
       <section id="av-derivation-page" hidden>
       <div class="pagehead"><div class="headinggroup"><h1>Derivation</h1></div><div class="toolbar route-control"><label class="small muted">Explore route <select id="rt-route" aria-label="Proof route"><option value="independent">Independent</option><option value="prosa">Prosa reuse</option></select></label><button type="button" class="control primary" data-action="gap"><i data-lucide="git-merge" aria-hidden="true"></i>Review gap</button></div></div>
@@ -577,7 +589,7 @@
     reasoning:['Reasoning','git-branch'],
     derivation:['Derivation','workflow'],
     verification:['Proof','shield-check'],
-    'expert-audit':['Expert audit','shield-check'],
+    'expert-audit':['Audit','shield-check'],
     runs:['Runs','history'],
     resources:['Resources','library'],
     settings:['Settings','settings'],
@@ -667,7 +679,7 @@
   }
   /** @returns {string} Project list or the project metadata form. */
   function versionLinks(item){
-    return Object.entries(item.targetReviews||{}).map(([key,r])=>'<p><a href="?view=projects&amp;completion='+encodeURIComponent(key)+'" target="_blank" rel="noopener">'+esc(r.title)+' · v'+esc(r.version)+' · '+esc(r.state)+'</a></p>').join('');
+    return Object.entries(item.targetReviews||{}).map(([key,r])=>'<p><a href="?view=audit&amp;completion='+encodeURIComponent(key)+'" target="_blank" rel="noopener">'+esc(r.title)+' · v'+esc(r.version)+' · '+esc(r.state)+'</a></p>').join('');
   }
   function projectDirectory(){
     if(creating)return newProjectForm();
@@ -1531,9 +1543,9 @@
       manual,initial,name:project.name,owner:project.id,docs:project.documents||[],save:remember,
       markdown:markdownView,math:renderMath,review:reader=>paperFlow.confirm(reader,project),
       changeMode:()=>{const doc=project.documents.find(d=>d.id===project.selectedDocument&&d.unit==='Page')||project.documents.find(d=>d.unit==='Page');project.selectedDocument=doc.id;state.documentTab='pdf';render();remember();},
-      direct:(rows,formal)=>{
+      direct:(rows,formal,analysisIR)=>{
         const text=types=>rows.filter(e=>types.includes(e.type)).map(e=>e.body).join('\n\n');
-        const inputs={model:text(['model','scheduler']),assumptions:text(['global','premise']),analysis:text(['statement','equation','algorithm','condition']),goal:text(['claim']),formal};
+        const inputs={model:text(['model','scheduler']),assumptions:text(['global','premise']),analysis:text(['statement','equation','algorithm','condition']),goal:text(['claim']),formal,analysisIR};
         ProofCanvas.startManual(project,inputs);project.manualGoal=inputs.goal;project.manualFormal=formal;
         navigate('canvas');render();remember();
       }
@@ -1825,6 +1837,7 @@
   }
   function moduleBody(){
     /** @type {Object} Run selected across project modules. */
+    if(state.page==='canvas')return '';
     const active=recordFor(state.activeId);
     /** @type {boolean} Only the seeded example contains derivation artifacts. */
     const hasArtifacts=isExample()&&active.id===exampleRun.id;
@@ -1835,16 +1848,18 @@
     const argumentStatus=argument?.graph?'Argument available':argument?.stage==='running'?'Deriving…':argument?.stage==='failed'?'Retry available':'Awaiting derivation';
     if(state.page==='reasoning')return paperFlow.page(project);
     if(state.page==='runs'&&!active.id){
-      const paper=project.paperRuns?.length?'<h2>Reasoning runs</h2>'+paperFlow.history(project):'';
+      const paper=project.paperRuns?.length?recordSection('Reasoning runs',paperFlow.history(project)):'';
       const saved=(isExample()?[exampleRun,...state.records]:state.records).slice().reverse();
-      const previous=saved.length?'<h2>Saved runs</h2><div class="action-row">'+saved.map(r=>recordLink(r.id,runName(r.id))).join('')+'</div>':'';
-      return versionLinks(project)+paper+previous+paperReports()||'<p>No runs recorded yet.</p>';
+      const previous=saved.length?recordSection('Saved runs','<div class="action-row">'+saved.map(r=>recordLink(r.id,runName(r.id))).join('')+'</div>'):'';
+      const reviews=versionLinks(project);
+      return paper+previous+(reviews?recordSection('Submitted versions',reviews):'')+paperReports()||recordSection('Reasoning runs','<p class="muted">No runs recorded yet.</p>');
     }
     if(state.page==='projects')return projectDirectory();
     if(state.page==='verification'&&selectedDocument()?.paperVerification&&!active.id)return paperCertificateReport(selectedDocument());
-    if(state.page==='expert-audit'&&(project.manualCanvasId||project.paperCanvasId)){
-      const records=versionLinks(project);
-      return '<section class="surface stack"><h2>Target review</h2>'+actionButton('review-current-target','Review current target',true)+(records?'<h3>Submitted versions</h3>'+records:'')+'</section>';
+    if(state.page==='expert-audit'&&(auditRecord||project.manualCanvasId||project.paperCanvasId)){
+      const records=auditRecord?'':versionLinks(project);
+      return '<section class="pc-target-review audit-page" id="av-target-audit" aria-label="Target audit">Loading audit…</section>'+
+        (records?recordSection('Saved audit records',records):'');
     }
     if(state.page==='overview'&&(project.paperCanvasId||project.manualCanvasId)){
       return '<section class="surface stack"><h2>'+esc(project.name)+'</h2><p>'+esc(project.paperCanvasId?(project.paperRuns||[]).find(r=>r.id===project.paperCanvasId)?.paper:(project.manualGoal||state.inputDraft?.goal))+'</p>'+pageLink('canvas','Open proof canvas',true)+versionLinks(project)+'</section>';
@@ -1862,7 +1877,7 @@
       const title=report?.reviews?.length?'Inspect reviews and remaining work':report?.stage==='running'?report.phase:graph?'Construct and review the argument':ir?.error?'Input preparation needs attention':ir?.ir?'Ready for derivation':'Preparing confirmed inputs';
       const destination=graph?'verification':ir?.ir?'derivation':'modeling';
       const label=graph?'Open proof':ir?.ir?'Open derivation':'Inspect inputs';
-      const flow=[['Analysis IR','runs',graph?.formalContext?.typecheck?.checked?'Type-checked':ir?.ir?'Readable IR ready':'Preparing'],['Bidirectional reasoning','derivation',graph?'Two DAGs':'From model & goal'],['Proof','verification',proofStatus],['Expert audit','expert-audit',reviewStatus]];
+      const flow=[['Analysis IR','runs',graph?.formalContext?.typecheck?.checked?'Type-checked':ir?.ir?'Readable IR ready':'Preparing'],['Bidirectional reasoning','derivation',graph?'Two DAGs':'From model & goal'],['Proof','verification',proofStatus],['Audit','expert-audit',reviewStatus]];
       return '<div class="stack"><h2>'+esc(runName(active.id))+'</h2><div class="paper-flow">'+flow.map(([name,dest,status],i)=>'<button type="button" data-page="'+dest+'" '+(i===0?'data-tab-field="runTab" data-tab-value="ir"':'')+'><span>'+esc(name)+'</span><small>'+esc(status)+'</small></button>').join('')+'</div><div class="av-next"><h3>'+title+'</h3>'+pageLink(destination,label,true)+'</div><details><summary>Confirmed target</summary>'+markdownView(active.goal,active.goalRef)+'</details></div>';
 
     }
@@ -1919,13 +1934,17 @@
       owner.aiMethods=previous;return false;
     },connectionDialog);
   }
+  function recordSection(title,body){
+    return '<section class="record-section"><h2>'+esc(title)+'</h2><div>'+body+'</div></section>';
+  }
   function renderModule(){
     /** @type {boolean} Whether the current page belongs to the example project. */
-    const projectOpen=projectPages.includes(state.page);
+    const sharedRecord=state.page==='expert-audit'&&auditRecord&&!Object.hasOwn(project.targetReviews||{},auditRecord);
+    const projectOpen=projectPages.includes(state.page)&&!sharedRecord;
     root.querySelector('[data-ai-setup]').hidden=!projectOpen;
     /** @type {string} Keep workspace destinations above the contextual project links. */
     const navigation=workspaceNavigation.map(navButton).join('')+
-      (projectOpen?`<div class="project-nav" role="group" aria-label="Project navigation">${projectNavigation.map(navButton).join('')}</div>`:'');
+      (projectOpen||sharedRecord?`<div class="project-nav" role="group" aria-label="Project navigation">${projectNavigation.map(id=>sharedRecord&&id!=='expert-audit'?navButton(id).replace('<button ','<button disabled title="Open this project in your workspace to navigate its pages" '):navButton(id)).join('')}</div>`:'');
     root.querySelector('#av-navigation').innerHTML=navigation;
     root.querySelector('#av-utilities').innerHTML=navButton('settings')+navButton('help');
     root.querySelector('#av-mobile-links').innerHTML=navigation+navButton('settings')+navButton('help');
@@ -1934,28 +1953,37 @@
     const showGraph=state.page==='derivation'&&isExample()&&state.activeId===exampleRun.id;
     root.querySelector('#av-derivation-page').hidden=!showGraph;
     root.querySelector('#av-module-page').hidden=showGraph;
-    const title=creating?'New project':(readingPaper()||manualInputPage())?'Proof inputs':state.page==='documents'?({pdf:'Import paper',manual:'Enter analysis inputs',extract:'Review paper inputs'})[state.documentTab]:state.page==='runs'?'Run details':pages[state.page][0];
-    root.querySelector('#av-module-page').innerHTML=showGraph?'':`<div class="pagehead"><h1>${title}</h1></div><div class="page-content">${state.page==='runs'&&recordFor(state.activeId).id&&project.paperRuns?.length?'<h2>Reasoning runs</h2>'+paperFlow.history(project):''}${moduleBody()}<p class="local-feedback" id="av-feedback" role="status">${esc(feedback)}</p></div>`;
+    const title=creating?'New project':(readingPaper()||manualInputPage())?'Proof inputs':state.page==='documents'?({pdf:'Import paper',manual:'Enter analysis inputs',extract:'Review paper inputs'})[state.documentTab]:pages[state.page][0];
+    const recordsPage=['expert-audit','runs','resources'].includes(state.page);
+    const panel=root.querySelector('#av-module-page');
+    panel.classList.toggle('workspace-records',recordsPage);
+    const scope=recordsPage?(state.page==='resources'?'Shared across projects':sharedRecord?'Saved review record':project.name):'';
+    const history=state.page==='runs'&&recordFor(state.activeId).id&&project.paperRuns?.length?recordSection('Reasoning runs',paperFlow.history(project)):'';
+    panel.innerHTML=showGraph?'':`<div class="pagehead"><h1>${title}</h1>${scope?'<p class="record-context">'+esc(scope)+'</p>':''}</div><div class="page-content">${history}${moduleBody()}<p class="local-feedback" id="av-feedback" role="status">${esc(feedback)}</p></div>`;
     root.style.colorScheme=state.appearance==='system'?'light dark':state.appearance;
   }
   /** Navigate without discarding the previously inspected derivation artifact.
    * @param {string} page Valid destination page.
    * @returns {void}
    */
+  let auditRecord=null,leaveAudit=null;
   function navigate(page){
     if(!pages[page])return;
+    if(page!=='expert-audit')auditRecord=null;
     if(creating && new URLSearchParams(location.search).get('start')==='new'){
       history.replaceState(null,'','?view=projects');
     }
     if(['canvas','documents','reasoning'].includes(page) && project.id)history.replaceState(null,'','?'+new URLSearchParams({view:page,project:project.id}));
     else if(['canvas','documents','reasoning'].includes(new URLSearchParams(location.search).get('view')))history.replaceState(null,'',location.pathname);
+    if(page==='expert-audit'){const url=new URLSearchParams({view:'audit'});if(project.id&&!auditRecord)url.set('project',project.id);if(auditRecord)url.set('completion',auditRecord);history.replaceState(null,'','?'+url);}
+    else if(['audit','expert-audit'].includes(new URLSearchParams(location.search).get('view')))history.replaceState(null,'',location.pathname);
     paperPane='report';
     reportCitation='';
     if(creating)projectDraft=blankProjectDraft();
     creating=false;state.page=page;
     if(page==='verification'&&!state.activeId&&selectedDocument()?.paperVerification){
       history.replaceState(null,'','?'+new URLSearchParams({view:page,project:project.id,paper:selectedDocument().id}));
-    }else if(['verification','expert-audit'].includes(page)&&state.activeId){
+    }else if(['verification','expert-audit'].includes(page)&&state.activeId&&!auditRecord&&!(page==='expert-audit'&&(project.manualCanvasId||project.paperCanvasId))){
       const query=new URLSearchParams({view:page,project:project.id,run:state.activeId});
       const version=argumentVersions.get(project.irKeys?.[state.activeId]);
       if(version)query.set('version',version);
@@ -2087,19 +2115,26 @@
   /** Refresh the output list, artifact preview and selected state.
    * @returns {void}
    */
+  function rememberTargetReview(record){
+    (project.targetReviews||={})[record.key]={title:record.versions.at(-1).snapshot.nodes.find(n=>n.id===record.target).title,version:record.versions.length,state:record.versions.at(-1).state};remember();
+  }
+
   function render(){
     const studio=document.getElementById('proof-studio');
     const canvas=state.page==='canvas' && Boolean(project.id);
     studio.hidden=!canvas;
-    root.hidden=canvas;
+    leaveAudit?.();leaveAudit=null;
+    root.classList.toggle('canvas-workspace',canvas);
     if(!readingPaper()&&!manualInputPage())ReadExtract.leave();
     if(canvas){
-      const navEntries=ids=>ids.map(id=>[id,pages[id][1],pages[id][0]]);
+      renderModule();root.querySelector('#av-module-page').hidden=true;
+      root.classList.remove('focused');root.classList.toggle('no-navigation',state.navHidden);
+      root.querySelector('[data-action=sidebar]').setAttribute('aria-expanded',String(!state.navHidden));
+      root.querySelector('[data-action=sidebar]').setAttribute('aria-label',state.navHidden?'Expand navigation':'Collapse navigation');
+      root.querySelector('.rail-chevron').textContent=state.navHidden?'›':'‹';
       ProofCanvas.mount(studio,project,recordFor(state.activeId),page=>{navigate(page);render();remember();},modelRequest,configureAI,{
-        navigation:{workspace:navEntries(workspaceNavigation),project:navEntries(projectNavigation),utilities:navEntries(['settings','help'])},
-        rememberReview:record=>{
-          (project.targetReviews||={})[record.key]={title:record.versions.at(-1).snapshot.nodes.find(n=>n.id===record.target).title,version:record.versions.length,state:record.versions.at(-1).state};remember();
-        },
+
+        rememberReview:rememberTargetReview,
         saveManual:v=>{
           const input={model:v.variables,assumptions:v.assumptions,goal:v.statement};
           if(project.manualDraft?.entries){
@@ -2122,6 +2157,8 @@
     /** @type {Array<string>} Selected artifact descriptor. */
     const artifact=stage.outputs[state.artifact]||stage.outputs[0];
     renderModule();
+    const auditBody=root.querySelector('#av-target-audit');
+    if(auditBody)leaveAudit=ProofCanvas.mountAudit(auditBody,project,recordFor(state.activeId),page=>{navigate(page);render();remember();},{rememberReview:rememberTargetReview},auditRecord);
     if(state.page==='reasoning')paperFlow.restore(project);
     if(manualInputPage()){mountManualInputs();}else if(readingPaper()){
       const doc=selectedDocument();
@@ -2386,6 +2423,7 @@
     if(event.target.matches?.('.pdf-sheet')&&event.target.querySelector('[data-pdf-regions]'))readingOriginals.add(selectedDocument());
   },true);
   root.addEventListener('click',async event=>{
+    if(event.target.closest('#proof-studio,#av-target-audit'))return;
     const flowButton=event.target.closest('[data-pr],[data-pr-run]');
     if(flowButton){await paperFlow.action(flowButton,project);return;}
     if(event.target.closest('[data-ai-setup]')){
@@ -2613,8 +2651,6 @@
       case 'example-input':
         startInput();state.paperReview=null;state.inputDraft=Object.fromEntries(Object.keys(inputFields).map(key=>[key,exampleRun[key]||'']));state.draftSource=exampleRun.source;state.draftRefs={};break;
       case 'discard':clearDraft();editFields();break;
-      case 'review-current-target':
-        navigate('canvas');render();remember();ProofCanvas.review();return;
       case 'freeze':{
         /** @type {Object} Restore the review if storage cannot commit its input snapshot. */
         if(!reviewInputs())return;
@@ -2737,6 +2773,7 @@
   /** Optional deep link to a locally stored project and immutable run. */
   let argumentStart=null;
   const targetParams=new URLSearchParams(location.search);
+  if(targetParams.get('view')==='audit')targetParams.set('view','expert-audit');
   if(targetParams.get('view')==='documents'){
     const target=projects.find(p=>p.id===targetParams.get('project'));
     if(target){
@@ -2766,6 +2803,18 @@
   }
   if(targetParams.get('view')==='projects'||(targetParams.has('project')&&!projects.some(item=>item.id===targetParams.get('project')||item.name===targetParams.get('project'))))navigate('projects');
   if(targetParams.get('view')==='skills'){navigate('resources');state.resourceTab='skills';}
+  if(['expert-audit','runs','resources'].includes(targetParams.get('view'))&&!targetParams.has('run')){
+    const owner=projects.find(p=>p.id===targetParams.get('project'));
+    if(owner)openProject(owner);
+    if(owner||targetParams.get('view')==='resources')navigate(targetParams.get('view'));
+  }
+  if(targetParams.has('completion')){
+    const key=targetParams.get('completion');
+    const owner=projects.find(p=>Object.hasOwn(p.targetReviews||{},key));
+    if(owner)openProject(owner);
+    auditRecord=key;
+    navigate('expert-audit');
+  }
   if(new URLSearchParams(location.search).get('start')==='new'){navigate('projects');creating=true;}
   root.querySelector('#rt-search').value=state.query;
   render();

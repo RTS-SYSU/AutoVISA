@@ -29,6 +29,15 @@ function createPaperReasoning({esc,request,refresh,save,go,current,connection}){
         '<article><small>'+label[e.type]+'</small><p>'+esc(e.body)+'</p><small>'+esc(e.cites.join(' · '))+'</small></article>').join('')+'</details>';
     }).join('');
   }
+  function irHtml(ir,editable=false){
+    if(!ir)return '';
+    const contract=window.AnalysisContract;
+    const warnings=contract.contextWarnings(ir.items).map(msg=>'<p class="pr-warning">'+esc(msg)+'</p>').join('');
+    return '<details class="pr-inputs" data-analysis-ir><summary>Analysis IR</summary>'+warnings+ir.items.map(row=>
+      '<article>'+contract.render(row,esc)+'<details><summary>Source wording</summary><p>'+esc(row.source)+'</p><small>'+esc(row.cites.join(' · '))+'</small></details>'+
+      (editable?'<button type="button" class="control" data-ir-edit="'+esc(row.id)+'">Edit draft entry</button>':'')+'</article>'
+    ).join('')+'</details>';
+  }
   function confirm(reader,owner){
     const entries=reader.notes.entries.map(e=>{
       const passages=e.sources.map(loc=>reader.location(loc));
@@ -51,22 +60,48 @@ function createPaperReasoning({esc,request,refresh,save,go,current,connection}){
         return e.type!=='unscoped';
       });
     }
-    function update(){
-      const rows=snapshot(),unlinked=entries.filter(e=>e.type==='premise'&&!e.targets.length).length;
-      d.querySelector('[data-summary]').innerHTML=inputsHtml(rows)+(unlinked?'<p class="pr-warning">'+unlinked+' unlinked target premise'+(unlinked===1?'':'s')+' will be excluded.</p>':'');
+    let revision=0,confirmedIR=null;
+    function showIR(ir){
+      confirmedIR=ir;
+      d.querySelector('[data-ir-slot]').innerHTML=irHtml(ir,true);
       d.querySelector('[data-next]').disabled=!selected().length;
-      if(reader.a.direct)d.querySelector('[data-direct]').disabled=selected().length!==1||!rows.some(e=>e.type==='model');
+      if(reader.a.direct)d.querySelector('[data-direct]').disabled=selected().length!==1||!snapshot().some(e=>e.type==='model');
     }
-    d.onchange=update;update();
+    async function update(){
+      const rows=snapshot(),unlinked=entries.filter(e=>e.type==='premise'&&!e.targets.length).length;
+      d.querySelector('[data-summary]').innerHTML=inputsHtml(rows)+'<div data-ir-slot role="status"></div>'+(unlinked?'<p class="pr-warning">'+unlinked+' unlinked target premise'+(unlinked===1?'':'s')+' will be excluded.</p>':'');
+      const ticket=++revision;
+      confirmedIR=null;d.querySelector('[data-next]').disabled=true;
+      if(reader.a.direct)d.querySelector('[data-direct]').disabled=true;
+      if(!selected().length)return;
+      const slot=d.querySelector('[data-ir-slot]');slot.textContent='Preparing Analysis IR…';
+      try{
+        const ir=await request('build-ir',{project:owner.id,entries:rows});
+        if(ticket!==revision||!d.open)return;
+        if(ir?.mode!=='interpreted'||ir.items?.length!==rows.length)throw Error('Incomplete interpretation.');
+        showIR(ir);
+      }catch(err){
+        if(ticket!==revision||!d.open)return;
+        slot.innerHTML='<p>Analysis IR interpretation unavailable. '+esc(err.message)+'</p><button class="control" data-ir-retry>Retry</button> <button class="control" data-ir-source>Use exact source wording</button>';
+        slot.querySelector('[data-ir-retry]').onclick=update;
+        slot.querySelector('[data-ir-source]').onclick=()=>showIR(window.ProofGraph.sourceIR(rows));
+      }
+    }
+    d.onchange=update;
+    d.addEventListener('click',event=>{
+      const id=event.target.closest('[data-ir-edit]')?.dataset.irEdit;
+      if(id){d.close();reader.editEntry(reader.notes.entries.find(e=>e.id===id));}
+    });
+    update();
     if(reader.a.direct){
       d.querySelector('[data-direct]').onclick=()=>{
-        reader.a.direct(snapshot(),d.querySelector('#av-manual-formal').value.trim());d.close();
+        reader.a.direct(snapshot(),d.querySelector('#av-manual-formal').value.trim(),confirmedIR);d.close();
       };
     }
     if(unscoped.length)d.querySelector('[data-scope]').onclick=()=>{d.close();reader.folded.delete('unscoped');reader.view='draft';reader.side();reader.host.querySelector('[data-section=unscoped]').scrollIntoView({block:'center'});};
     d.querySelector('[data-next]').onclick=()=>{
       const runs=owner.paperRuns??=[];
-      const run={id:crypto.randomUUID(),number:runs.length+1,paper,doc:reader.doc?.id||null,sourceMode:reader.a.manual?'manual':'pdf',inputs:snapshot(),created:new Date().toISOString(),strategy:'bidirectional',screen:'strategy',skills:{},agent:'',model:'',results:{}};
+      const run={id:crypto.randomUUID(),number:runs.length+1,paper,doc:reader.doc?.id||null,sourceMode:reader.a.manual?'manual':'pdf',inputs:snapshot(),analysisIR:confirmedIR,created:new Date().toISOString(),strategy:'bidirectional',screen:'strategy',skills:{},agent:'',model:'',results:{}};
       owner.paperRunId=run.id;runs.push(run);go('reasoning');d.close();
     };
   }
@@ -121,7 +156,7 @@ function createPaperReasoning({esc,request,refresh,save,go,current,connection}){
       if(!save())throw Error('The run could not be saved in this browser.');
       for(const phase of plans[r.strategy]){
         if(r.results[phase])continue;
-        const result=await request('paper-reasoning-step',{project:owner.id,run:r.id,inputs:r.inputs,strategy:r.strategy,phase,previous:r.results,model:r.model,agent:r.agent,skill:r.skills[phase]});
+        const result=await request('paper-reasoning-step',{project:owner.id,run:r.id,inputs:r.inputs,analysisIR:r.analysisIR,strategy:r.strategy,phase,previous:r.results,model:r.model,agent:r.agent,skill:r.skills[phase]});
         r.results[phase]=result;
         if(!save())throw Error('Browser storage is full. Free space and resume.');
         refresh();
@@ -148,7 +183,7 @@ function createPaperReasoning({esc,request,refresh,save,go,current,connection}){
     if(b.dataset.prRun){owner.paperRunId=b.dataset.prRun;go('reasoning');if(runOf(owner)?.screen==='config')await loadLibrary();return;}
     const r=runOf(owner),key=b.dataset.pr;
     if(key==='documents'){go('documents');return;}
-    if(key==='inputs'){modal('Run inputs','<p class="pr-paper">'+esc(r.paper)+'</p><h3>Proof targets</h3>'+r.inputs.filter(e=>e.type==='claim').map(e=>'<p>'+esc(title(e))+'</p>').join('')+inputsHtml(r.inputs));return;}
+    if(key==='inputs'){modal('Run inputs','<p class="pr-paper">'+esc(r.paper)+'</p><h3>Proof targets</h3>'+r.inputs.filter(e=>e.type==='claim').map(e=>'<p>'+esc(title(e))+'</p>').join('')+inputsHtml(r.inputs)+irHtml(r.analysisIR));return;}
     if(key==='connection'){await connection();return;}
     if(key==='models'){try{catalogState.models=(await request('models',{})).models;r.message='Choose a model from the AI model field.';}catch(e){r.message=e.message;}refresh();return;}
     if(key==='configure'||key==='load'){r.screen='config';r.message='';save();refresh();await loadLibrary();return;}

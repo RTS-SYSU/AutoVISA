@@ -15,3 +15,13 @@
 .pr-history{display:flex;gap:12px;align-items:center;width:100%;text-align:left;border:0;border-bottom:1px solid var(--rt-line);background:transparent;padding:10px 0;font:inherit;cursor:pointer}.pr-history span{flex:1}.pr-previous{margin-top:22px}.pr-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .proof-studio .pc-target-select{display:flex;align-items:center;gap:8px;color:#42596e;font-weight:600;font-size:13px}.pc-target-select select,.pc-run-select{min-width:0;max-width:clamp(125px,23vw,340px);padding:5px;border:1px solid #c6d2dd;border-radius:4px;color:#23394b;background:white}.pc-target-select select{width:100%}
 .proof-studio .pc-top select[data-mobile-page]{display:none}@media(max-width:780px){.proof-studio .pc-top select[data-mobile-page]{display:block;max-width:110px}.pc-tools .pc-target-select{flex-wrap:wrap}.pc-title{flex-wrap:wrap}.pr-meta{overflow-wrap:anywhere}}
+
+.pr-inputs[data-analysis-ir] article{padding:10px 0;border-bottom:1px solid var(--rt-line)}
+.pr-inputs[data-analysis-ir] article>small:first-child{display:block;margin-bottom:3px}
+.pr-inputs[data-analysis-ir] article>.control{margin-left:8px}
+
+.ir-clause{padding:6px 0}
+.ir-clause>small,.ir-clause>strong{display:block}
+.ir-clause pre,.pc-content pre{white-space:pre-wrap;overflow-wrap:anywhere}
+.ir-clause pre{margin:5px 0;padding:8px 10px;background:#f3f6fa;border-radius:4px;font:13px/1.5 Consolas,monospace}
+.ir-clause .ir-binding{color:#795420}

@@ -25,12 +25,13 @@
   const entry=new URLSearchParams(location.search);
   const manualFields={variables:'System model',assumptions:'Assumptions',statement:'Target',formal:'Formal statement (Rocq)',code:'Proof script'};
   function startManual(project,inputs){
-    const run=project.manualCanvasId||crypto.randomUUID(),storage=key(project.id)+'.manual.'+run;
+    const run=(inputs.analysisIR?null:project.manualCanvasId)||crypto.randomUUID(),storage=key(project.id)+'.manual.'+run;
     const raw=localStorage.getItem(storage);
     let graph=raw?JSON.parse(raw):G.create({}, {id:run,goal:inputs.goal});
     const target=graph.nodes.find(n=>n.id==='THM-01');
     const values={variables:inputs.model,statement:inputs.goal,assumptions:inputs.assumptions,formal:inputs.formal,source:'Manual input'};
     if(Object.entries(values).some(([k,v])=>target[k]!==v))graph=G.apply(graph,{base:graph.revision,action:'edit',id:target.id,values});
+    if(inputs.analysisIR)graph.analysisIR=structuredClone(inputs.analysisIR);
     graph.inputAnalysis=inputs.analysis;graph.layout.target=target.id;graph.layout.selected=target.id;
     G.classifyInputs(graph);
     localStorage.setItem(storage,JSON.stringify(graph));
@@ -45,8 +46,18 @@
         (event.action==='submit'?'<details><summary>Checked target · kernel exit '+version.kernel+'</summary><pre>'+esc(version.snapshot.nodes.find(n=>n.id===record.target)?.formal)+'</pre><small>'+esc(version.receipt)+'</small></details>':'')+'</li>';
     }).join('')+'</ol>':'<p>No submissions yet.</p>';
   }
+  function auditHtml(reports){
+    const labels={fidelity:'Model fidelity',semantics:'Mathematical semantics',coverage:'Target coverage'};
+    if(!reports||!Object.keys(reports).length)return '';
+    return '<h4>Agent reviews · '+Object.keys(reports).length+' / 3</h4>'+Object.entries(labels).filter(([key])=>reports[key]).map(([key,label])=>{
+      const r=reports[key];
+      return '<details class="pc-agent-report" '+(r.verdict==='clear'?'':'open')+'><summary><b>'+esc(label)+'</b><span>'+esc(r.verdict)+'</span></summary><p>'+prose(r.summary)+'</p>'+r.findings.map(f=>'<p><b>'+esc(f.node)+'</b> '+prose(f.issue)+'<br>'+prose(f.source)+'<br>'+prose(f.correction)+'</p>').join('')+'</details>';
+    }).join('');
+  }
+  const proofActions=['Formalize','Generate proof','Repair proof'];
+  const activeRequests=new Set();
   class Canvas {
-    constructor(host,project,run,go,request,configureAI,workspace) {
+    constructor(host,project,run,go,request,configureAI,workspace,auditOnly=false) {
       this.configureAI=configureAI;this.host=host; this.project=project; this.go=go; this.request=request;
       this.workspace=workspace;this.paperRun=project.paperRuns?.find(r=>r.id===project.paperCanvasId&&r.screen==='done');
       this.manualRun=!this.paperRun&&project.manualCanvasId;
@@ -72,6 +83,7 @@
       this.openReceiptOnLoad=requested===this.id&&entry.get('panel')==='rocq';
       this.controller=new AbortController();
       this.controller.signal.addEventListener('abort',()=>{clearTimeout(this.proofTimer);},{once:true});
+      if(auditOnly)return;
       this.draw();
       if(requested===this.id&&entry.has('reviewTicket')){
         const ticket=entry.get('reviewTicket');entry.delete('reviewTicket');
@@ -105,7 +117,7 @@
           this.multi.clear();this.drawer='';this.tab='Statement';this.camera=null;this.draw();this.fit();this.save();return;
         }
         if(e.target.matches('[data-canvas-run]')){workspace.chooseRun(e.target.value);return;}
-        if(e.target.matches('[data-mobile-page]')){go(e.target.value);return;}
+
         if(e.target.matches('[data-strategy]')){this.g.strategy=e.target.value;this.save();}},{signal});
       window.addEventListener('storage',e=>{if(e.key===this.storage&&e.newValue){this.raw=e.newValue;this.g=JSON.parse(e.newValue);this.undo=[];this.redo=[];this.edit=null;this.draw();}},{signal});
     }
@@ -137,6 +149,17 @@
       if(n.givenStatement===n.statement&&n.statement)return 'Given';
       return this.decisions(n).includes(n.statement)?'Confirmed':'Needs confirmation';
     }
+    statusLabel(n){
+      if(G.isModel(n))return 'System model';
+      if(this.flow?.stage==='done'&&this.flow.target===n.id)return 'Agents reviewed';
+      return n.alignment;
+    }
+    displayedInputState(n){
+      const decision=this.flow?.decisions?.findLast(d=>d.node===n.id);
+      if(decision)return decision.mode==='derive'?'To be proved':'Confirmed';
+      if(this.flow?.accepted?.some(g=>g.id===n.id))return 'Given';
+      return this.inputState(n);
+    }
     confirmCondition(n,condition){
       const target=this.g.layout.target;
       if(!target||!condition||!this.plan?.order.includes(n.id)||this.decisions(n).includes(condition))return false;
@@ -149,11 +172,50 @@
       if(!this.save()){this.g=previous;return false;}
       this.draw();return true;
     }
+    irContext(n){
+      const ir=this.paperRun?.analysisIR||this.g.analysisIR;
+      if(!ir)return null;
+      const inputs=new Set(),seen=new Set(),nodes=new Map(this.g.nodes.map(v=>[v.id,v]));
+      const visit=id=>{
+        if(seen.has(id))return;
+        seen.add(id);
+        const v=nodes.get(id);
+        for(const input of v?.inputIds||[])inputs.add(input);
+        if(id.startsWith('INPUT-'))inputs.add(id.slice(6));
+        for(const premise of this.plan?.deps?.[id]||this.premises(id))visit(premise);
+      };
+      visit(n.id);
+      const items=ir.items.filter(row=>inputs.has(row.id)||(!this.paperRun&&(
+        n.kind==='Theorem'||n.id==='INPUT-variables'&&['model','scheduler'].includes(row.type)||
+        n.id==='INPUT-assumptions'&&['global','premise'].includes(row.type))));
+      const symbols=new Set(items.flatMap(row=>row.statement?.uses||[]));
+      return {version:ir.version,mode:ir.mode,obligation:n.statement,items,symbols:(ir.symbols||[]).filter(s=>symbols.has(s.id))};
+    }
+    irPanel(n,proof){
+      const context=this.irContext(n);
+      if(!context)return '';
+      const body=context.items.map(row=>{
+        return '<article>'+window.AnalysisContract.render(row,esc)+
+          '<details><summary>Source wording</summary><p>'+prose(row.source)+'</p><small>'+esc(row.cites.join(' · '))+'</small></details></article>';
+      }).join('')||'<p>No input entry is linked to this node.</p>';
+      return '<details class="pc-ir-context" '+(proof?'':'open')+'><summary>'+(proof?'Formalization context · View IR':'Analysis IR · Node context')+'</summary>'+body+'</details>';
+    }
+    scopeWarning(n,term){
+      if(!term||!n)return '';
+      const ir=this.irContext(n);
+      if(!ir||ir.version!==2)return '';
+      const contract=window.AnalysisContract;
+      const targets=ir.items.filter(row=>row.type==='claim'&&(n.inputIds?.includes(row.id)||this.manualRun&&n.kind==='Theorem')).flatMap(row=>row.clauses||[]);
+      // Distinct subclaims can have distinct domains. Compare a single target or the generated node's own guards.
+      const guards=n.scopeGuards||(targets.length===1?targets[0].guards:[]);
+      const warnings=contract.narrowed(guards,contract.antecedents(term));
+      return warnings.map(g=>'<p role="alert" class="pr-warning">Scope mismatch · This formal statement excludes '+esc(g.left+' = '+g.right)+', included in the reviewed domain.</p>').join('');
+    }
     supportContext(n){
       const target=this.g.nodes.find(v=>v.id===this.g.layout.target);
       const ids=new Set(this.plan?.deps[n.id]||this.premises(n.id));
       const scan=this.paperScan(n);
-      return {target:target?.statement,model:target?.variables,assumptions:target?.assumptions,confirmedModelConditions:this.batchSnapshot?.nodes.flatMap(v=>v.confirmedConditions||[])||[],
+      return {analysisIR:this.irContext(n),target:target?.statement,model:target?.variables,assumptions:target?.assumptions,confirmedModelConditions:this.batchSnapshot?.nodes.flatMap(v=>v.confirmedConditions||[])||[],
         ...(scan?.loc?{paperEvidence:{support:scan.support,loc:scan.loc,quote:scan.quote,finding:scan.finding}}:{}),
         inputs:this.paperRun?.inputs,analysis:this.g.inputAnalysis,
         premises:this.g.nodes.filter(v=>ids.has(v.id)).map(v=>({id:v.id,statement:v.statement,math:v.math,formal:v.formal,verified:this.passed(v.id)}))};
@@ -402,9 +464,9 @@
       }
       this.g.layout.target=id;this.path=[id];this.id=id;this.right=false;this.outlineTab='tree';this.save();this.draw();
     }
-    reviewPanel(n){
+    reviewPanel(n,showAI=true){
       const r=this.sourceReview(n);
-      const actions=(this.plan?.order.includes(n.id)?btn('ai-supplement','AI supplement','sparkles','primary'):'')+
+      const actions=(showAI&&this.plan?.order.includes(n.id)?btn('ai-supplement','AI supplement','sparkles','primary'):'')+
         (this.manualRun||this.paperRun?.sourceMode==='manual'?'':btn('source-review',this.reviewBusy?'Reviewing…':'Check against paper','book-open-check','secondary'))+btn('manual-source','Add evidence and resume','plus','secondary');
       return '<section class="pc-source-review"><h3>Source review</h3>'+
         ((r?.decision||r?.question)&&!this.decisions(n).includes(r?.modelCondition)?'<p class="pc-decision"><b>Parent certificate · scope decision</b><br>'+prose(r.decision||r.question)+'</p>':'')+
@@ -463,13 +525,16 @@
       const root=nodes.find(n=>n.id===target);
       if(this.manualRun)root.inputContext={mode:'manual',analysis:this.g.inputAnalysis||''};
       if(this.paperRun)root.inputContext={mode:this.paperRun.sourceMode||'pdf',document:this.paperRun.doc,inputs:this.paperRun.inputs};
+      const ir=this.paperRun?.analysisIR||this.g.analysisIR;
+      if(ir)root.inputContext={...root.inputContext,analysisIR:ir};
       return {project:this.project.id,run:String(this.paperRun?.id||this.manualRun||this.run?.id||'project'),target,nodes,routes:this.g.routes.filter(r=>ids.has(r.target))};
     }
     async proofRequest(data){
-      if(data.snapshot)data={...data,snapshot:G.checkerSnapshot(data.snapshot)};
+      if(data.snapshot&&!data.action.startsWith('flow-'))data={...data,snapshot:G.checkerSnapshot(data.snapshot)};
       const ask=url=>fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data),signal:this.controller.signal});
       let r=await ask(this.proofUrl||'/api/canvas-proof');
-      if(r.status===404&&!this.proofUrl&&['localhost','127.0.0.1'].includes(location.hostname)){
+      const oldService=r.status===422&&data.action.startsWith('flow-')&&(await r.clone().json()).error==='Unsupported proof operation.';
+      if((r.status===404||oldService)&&!this.proofUrl&&['localhost','127.0.0.1'].includes(location.hostname)){
         const url=new URL('/api/canvas-proof',location.href);url.port=Number(location.port)+10000;
         r=await ask(url);if(r.ok)this.proofUrl=url.href;
       }
@@ -479,7 +544,7 @@
     prepareBatch(){
       const s=this.snapshotForBatch(),signature=JSON.stringify(s);
       if(signature!==this.batchSignature){
-        this.batchSignature=signature;this.batchSnapshot=s;this.batch=null;this.batchError='';this.checkBusy=false;
+        this.batchSignature=signature;this.batchSnapshot=s;this.batch=null;this.flow=null;this.batchError='';this.checkBusy=false;
         this.batchTicket=(this.batchTicket||0)+1;clearTimeout(this.proofTimer);
         if(s)this.proofTimer=setTimeout(()=>this.syncBatch('status'),0);
       }
@@ -487,22 +552,31 @@
       this.plan=G.planGraph(s.nodes,s.routes,s.target,this.batch?.results);
       if(this.batch?.order?.length&&!s.nodes.some(G.isModel))this.plan={order:this.batch.order,deps:this.batch.deps,choices:this.batch.choices};
     }
-    async syncBatch(action){
+    async syncBatch(action,extra={}){
       if(!this.batchSnapshot)return;
       clearTimeout(this.proofTimer);
       const ticket=++this.batchTicket,signature=this.batchSignature;
-      this.checkBusy=action==='start';this.batchError='';
+      this.checkBusy=action!=='status';this.batchError='';
       if(this.checkBusy)this.draw();
       try{
-        const job=await this.proofRequest({action,snapshot:this.batchSnapshot});
+        const snapshot=this.batchSnapshot;
+        const flow=await this.proofRequest({action:action==='status'?'flow-status':action==='start'?'flow-start':action,snapshot,methods:this.project.aiMethods,...extra});
+        const job=flow.stage==='idle'?await this.proofRequest({action:'status',snapshot}):flow;
         if(ticket!==this.batchTicket||signature!==this.batchSignature||this.controller.signal.aborted)return;
         const changed=JSON.stringify(this.batch)!==JSON.stringify(job);
+        this.flow=flow.stage==='idle'?null:flow;
+        if(this.flow?.stage==='decision'&&this.displayedQuestion!==flow.questionId){this.displayedQuestion=flow.questionId;this.outlineTab='pending';this.left=true;}
         this.batch=job;this.checkBusy=false;
         if(changed&&!this.host.querySelector('dialog[open]'))this.draw();
         if(this.openReceiptOnLoad&&this.passed(this.id)){
           this.openReceiptOnLoad=false;this.host.querySelector('[data-act="proof-receipt"]')?.click();
         }
-        if(job.stage==='running')this.proofTimer=setTimeout(()=>this.syncBatch('status'),800);
+        if(['running','auditing'].includes(job.stage))this.proofTimer=setTimeout(()=>this.syncBatch('status'),1200);
+        if(flow.reviewKey&&this.recordSeen!==flow.reviewKey&&flow.stage==='done'){
+          this.recordSeen=flow.reviewKey;
+          const record=await this.proofRequest({action:'review-record',key:flow.reviewKey});
+          this.workspace.rememberReview?.(record);
+        }
       }catch(err){
         if(ticket!==this.batchTicket||this.controller.signal.aborted)return;
         this.checkBusy=false;this.batchError=err.message;this.draw();
@@ -510,6 +584,8 @@
     }
     passed(id){return this.batch?.results?.[id]?.state==='verified'&&!G.isModel(this.g.nodes.find(n=>n.id===id));}
     needs(){
+      if(this.flow)return this.flow.stage==='decision'?this.flow.questions.map(q=>this.g.nodes.find(n=>n.id===q.node)).filter(Boolean):[];
+      if(!this.batch||this.batch.stage==='idle')return [];
       const results=this.batch?.results||{};
       return (this.plan?this.plan.order.map(id=>this.g.nodes.find(n=>n.id===id)):this.g.nodes).filter(n=>{
         if(G.isModel(n))return this.inputState(n)==='Needs confirmation';
@@ -527,6 +603,17 @@
     }
     batchBar(){
       if(!this.plan)return '';
+      if(this.flow){
+        const f=this.flow,total=this.plan.order.filter(id=>!G.isModel(this.g.nodes.find(n=>n.id===id))).length;
+        const count=Object.values(f.results).filter(r=>r.state==='verified').length;
+        const busy=this.checkBusy||['running','auditing'].includes(f.stage),done=f.stage==='done';
+        const label=({decision:'Model decision required',incomplete:'Proof incomplete',interrupted:'Automatic proof interrupted',auditing:'Audit in progress','audit-error':'Audit interrupted',done:'Target verified · Audit complete'})[f.stage]||f.message;
+        return '<div class="pc-batch" aria-live="polite"><div><strong>'+esc(label)+'</strong><b data-proof-count>Proof obligations · '+count+' / '+total+' verified</b><progress value="'+count+'" max="'+(total||1)+'"></progress></div>'+
+          (f.error||this.batchError?'<small>'+esc(f.error||this.batchError)+'</small>':'')+
+          (f.stage==='auditing'?'<small>'+Object.keys(f.reports).length+' / 3 reviews complete</small>':'')+
+          '<button data-act="pending">Needs input ('+this.needs().length+')</button>'+
+          (done||f.stage==='auditing'?'<button class="primary" data-act="target-review" '+(done?'data-flow-audit-ready':'')+'>View audit</button>':'<button class="primary" data-act="prove-all" '+(busy||f.stage==='decision'?'disabled':'')+'>'+(busy?'Working…':f.stage==='audit-error'?'Retry audit':'Resume proof')+'</button>')+'</div>';
+      }
       const j=this.batch,done=this.plan.order.filter(id=>this.passed(id)).length,total=this.plan.order.length;
       const state=this.reviewBusy?'Reviewing sources':this.batchError?'Proof service unavailable':this.checkBusy?'Starting checks':({running:'Checking',verified:'Target verified',attention:this.needs().length?'Waiting for input':'Proof incomplete',interrupted:'Interrupted',error:'Checker error'})[j?.stage]||'Ready to check';
       const current=this.g.nodes.find(n=>n.id===j?.current)?.title;
@@ -541,34 +628,46 @@
       ${this.batchError||j?.error?`<small>${esc(this.batchError||j.error)}</small>`:current?`<small>${esc(current)}</small>`:''}
       ${this.paperScanSummary?`<small role="status">${esc(this.paperScanSummary)}</small>`:''}
       <button data-act="pending">Needs input (${this.needs().length})</button>
-      <button data-act="target-review">Target review</button>
-      <button class="primary" data-act="prove-all" ${busy||j?.stage==='verified'?'disabled':''}>${icon('play')}${busy?'Checking…':j?.stage==='verified'?'Target verified':j&&['attention','interrupted','error'].includes(j.stage)?'Resume proof':'Prove all'}</button></div>`;
+      <button data-act="target-review">View audit</button>
+      <button class="primary" data-act="prove-all" ${busy||j?.stage==='verified'?'disabled':''}>${icon('play')}${busy?'Checking…':j?.stage==='verified'?'Target verified':'Resume proof'}</button></div>`;
     }
-    async targetReview(){
-      const snapshot=this.snapshotForBatch();
-      if(!snapshot)return;
-      const dialog=this.modal('Target review','<section class="pc-target-review">Loading…</section>');
-      const body=dialog.querySelector('section');
+    async targetReview(body){
+      let snapshot=this.snapshotForBatch();
+      if(!snapshot){body.textContent='Choose a proof target on the canvas to review it.';return;}
       try{
+        const flow=await this.proofRequest({action:'flow-status',snapshot});
+        if(['running','auditing'].includes(flow.stage)){
+          body.innerHTML='<h2>'+esc(flow.stage==='auditing'?'Agent reviews in progress':'Proof in progress')+'</h2><p>'+prose(snapshot.nodes.find(n=>n.id===snapshot.target).statement)+'</p>'+
+            (flow.stage==='auditing'?auditHtml(flow.reports):'');
+          this.proofTimer=setTimeout(()=>this.targetReview(body),1500);return;
+        }
+        if(flow.stage==='audit-error'){
+          body.innerHTML='<h2>Audit interrupted</h2><p>'+esc(flow.error)+'</p>'+auditHtml(flow.reports)+'<button class="control" data-retry-audit>Retry audit</button>';
+          body.querySelector('button').onclick=async e=>{e.target.disabled=true;try{await this.proofRequest({action:'flow-start',snapshot,methods:this.project.aiMethods});await this.targetReview(body);}catch(err){body.textContent=err.message;}};return;
+        }
+        snapshot=flow.checkedSnapshot||snapshot;
         let record=await this.proofRequest({action:'review-state',snapshot});
         const job=await this.proofRequest({action:'status',snapshot});
         const verified=job.stage==='verified'&&!job.results[snapshot.target]?.scopePending;
         const root=snapshot.nodes.find(n=>n.id===snapshot.target);
+        const latest=record.versions.at(-1),indexed=this.project.targetReviews?.[record.key];
+        if(latest&&(!indexed||indexed.version!==latest.number||indexed.state!==latest.state))this.workspace.rememberReview?.(record);
         const refresh=()=>{
           const last=record.versions.at(-1),same=last&&last.job===job.key;
-          const status=same?({approved:'Approved',pending:'Awaiting review',returned:'Returned for revision'})[last.state]:verified?'Verified · ready to submit':'Verification required';
+          const status=same?({approved:'Approved',pending:last.agentReports?'Awaiting human review':'Awaiting review',returned:'Returned for revision'})[last.state]:verified?'Verified · ready to submit':'Verification required';
           body.innerHTML='<h3>'+esc(status)+'</h3><p>'+prose(root.statement)+'</p>'+
             '<details><summary>Model, assumptions and formal target</summary><p>'+prose(root.variables||root.inputContext?.inputs?.map(e=>e.text||e.body).join('\n')||'')+'</p><p>'+prose(root.assumptions)+'</p>'+snapshot.nodes.flatMap(v=>(v.confirmedConditions||[]).map(c=>'<p><b>Confirmed model assumption · '+esc(v.id)+'</b> '+prose(c)+'</p>')).join('')+'<pre>'+esc(root.formal)+'</pre></details>'+
-            '<h4>Review history</h4>'+historyHtml(record)+'<form class="pc-support-form">'+
-            (same&&last.state==='pending'?'<label>Reviewer<input name="reviewer" required maxlength="160"></label><label>Review note<textarea name="note"></textarea></label><label>Obligation<select name="node">'+job.order.map(id=>'<option value="'+esc(id)+'" '+(id===root.id?'selected':'')+'>'+esc(snapshot.nodes.find(n=>n.id===id).title)+'</option>').join('')+'</select></label><div><button type="submit" value="return">Return for revision</button> <button class="primary" type="submit" value="approve">Approve version</button></div>':
+            (root.inputContext?.scopeDecisions||[]).map(d=>'<p><b>Model decision</b> '+prose(d.value)+'</p>').join('')+
+            auditHtml(same&&last.agentReports)+'<form class="pc-support-form">'+
+            (same&&last.state==='pending'?'<h4>Human decision</h4><label>Reviewer<input name="reviewer" required maxlength="160"></label><label>Obligation<select name="node">'+job.order.map(id=>'<option value="'+esc(id)+'" '+(id===root.id?'selected':'')+'>'+esc(snapshot.nodes.find(n=>n.id===id).title)+'</option>').join('')+'</select></label><label>Review note<textarea name="note"></textarea></label><div><button class="control" type="submit" value="return">Return for revision</button> <button class="control primary" type="submit" value="approve">Approve version</button></div>':
              verified&&!same?'<button class="primary" type="submit" value="submit">Submit verified target</button>':'')+
             (last?.state==='returned'||this.manualRun&&!same?'<button type="button" data-revise>Revise and recheck</button>':'')+
             (!verified?'<small>Resolve the outstanding obligations on the canvas before submitting.</small>':'')+
-            '<small role="status"></small></form>'+
-            (record.events.length?'<a target="_blank" rel="noopener" href="?view=projects&amp;completion='+record.key+'">Open review record</a>':'');
+            '<small role="status"></small></form><h4>Review history</h4>'+historyHtml(record)+
+            (record.events.length?'<a target="_blank" rel="noopener" href="?view=audit&amp;completion='+record.key+'">Open review record</a>':'');
           body.querySelector('[data-revise]')?.addEventListener('click',()=>{
             const id=record.events.at(-1)?.node||root.id;
-            dialog.close();this.reviseTarget(this.g.nodes.find(n=>n.id===id)||this.g.nodes.find(n=>n.id===root.id));
+            this.go('canvas');if(mounted)mounted.reviseTarget(mounted.g.nodes.find(n=>n.id===id)||mounted.g.nodes.find(n=>n.id===root.id));
           });
           const form=body.querySelector('form');
           form.onsubmit=async e=>{
@@ -591,7 +690,7 @@
         e.preventDefault();
         try{
           const values=Object.fromEntries(new FormData(e.target));
-          if(!values.statement.trim()||!values.formal.trim())throw Error('Enter the target and formal statement.');
+          if(!values.statement.trim())throw Error('Enter the statement to recheck.');
           if(Object.entries(values).every(([k,v])=>node[k]===v))throw Error('Change the returned item before rechecking.');
           const previous=this.g;
           this.g=G.apply(previous,{base:previous.revision,id:node.id,action:'edit',values});
@@ -605,13 +704,30 @@
       const pending=this.needs(),nodes=new Map(this.g.nodes.map(n=>[n.id,n]));
       const tabs=`<div class="pc-outline-tabs"><button data-act="tree" aria-pressed="${this.outlineTab==='tree'}">Proof tree</button><button data-act="pending" aria-pressed="${this.outlineTab==='pending'}">Needs input · ${pending.length}</button></div>`;
       if(this.outlineTab==='pending'){
+        if(this.flow){
+          const q=this.flow.stage==='decision'&&this.flow.questions[0];
+          if(!q)return tabs+'<p>No model decisions pending.</p>';
+          return tabs+'<section class="pc-flow-question"><h3>Model decision</h3><b>'+prose(q.question)+'</b><details><summary>Proposed premise and source</summary><p>'+prose(q.proposal)+'</p><blockquote>'+prose(q.source)+'</blockquote><small>'+prose(q.impact)+'</small></details><button class="primary" data-flow-confirm>Adopt premise and resume</button><button data-flow-edit>Edit condition…</button><button data-flow-derive>Prove this condition</button></section>';
+        }
         const pendingProof=(this.plan?.order||[]).map(id=>nodes.get(id)).filter(n=>this.confirmedPendingProof(n)&&!pending.includes(n));
         const busy=this.reviewBusy||this.checkBusy||this.batch?.stage==='running';
         const scan=pending.length&&this.plan&&this.paperDocuments().length?`<button class="pc-paper-scan" data-act="recheck-paper" ${busy||pending.every(n=>this.paperScan(n)?.support==='direct')?'disabled':''}>${icon('book-open-check')}${this.reviewMessage==='Rechecking the paper for outstanding inputs'?'Rechecking paper…':'Recheck paper'}</button>`:'';
-        return tabs+scan+pending.map(n=>{
+        const conditions=[],obligations=[];
+        for(const n of pending){
+          const condition=this.modelCondition(n);
+          if(condition&&!this.decisions(n).includes(condition)&&!this.passed(n.id))conditions.push({n,condition});
+          else obligations.push(n);
+        }
+        const row=(n,detail)=>`<button class="pc-need ${n.id===this.id?'here':''}" data-locate="${esc(n.id)}"><strong>${prose(n.title)}</strong>${detail}</button>`;
+        const group=(name,count,items,empty)=>`<section class="pc-queue-group"><h3>${name}<span>${count}</span></h3>${count?items:'<p>'+empty+'</p>'}</section>`;
+        const modelRows=conditions.map(({n,condition})=>'<div class="pc-queue-condition">'+row(n,'<span>'+prose(condition)+'</span>')+
+          (this.plan?.order.includes(n.id)?`<button class="pc-confirm-input" data-confirm-input="${esc(n.id)}">${icon('check')}${n.kind==='Definition'?'Confirm definition':'Confirm assumption'}</button>`:'<small>Select a proof target to confirm.</small>')+'</div>').join('');
+        const proofRows=obligations.map(n=>{
           const paper=this.paperScan(n),evidence=paper?.loc?(paper.support==='partial'?'Partial paper evidence':'Paper excerpt linked'):paper?'No paper match · needs review':'';
-          return `<button class="pc-need ${n.id===this.id?'here':''}" data-locate="${esc(n.id)}"><strong>${prose(n.title)}</strong>${evidence?`<small>${esc(evidence)}</small>`:''}<small>${esc(this.needText(n))}</small></button>`;
-        }).join('')+(pending.length?'':'<p>No outstanding input requests.</p>')+
+          return row(n,(evidence?'<small>'+esc(evidence)+'</small>':'')+'<small>'+esc(this.needText(n))+'</small>');
+        }).join('');
+        return tabs+scan+group(conditions.some(({n})=>n.kind==='Definition')?'Model inputs to confirm':'Assumptions to confirm',conditions.length,modelRows,'No assumptions to confirm.')+
+          group(obligations.some(n=>n.kind!=='Lemma')?'Obligations to prove':'Lemmas to prove',obligations.length,proofRows,'No outstanding proof requests.')+
           (pendingProof.length?'<h4>Awaiting formal proof</h4>'+pendingProof.map(n=>'<button class="pc-need" data-locate="'+esc(n.id)+'">'+prose(n.title)+'</button>').join(''):'');
       }
       if(!nodes.size)return tabs+'<p>No proof nodes yet.</p>';
@@ -643,9 +759,9 @@
       const paper=this.paperScan(n);
       const evidence=paper?`<details class="pc-source-review" open><summary>${paper.loc?(paper.support==='partial'?'Partial paper evidence':'Paper evidence linked'):'No supporting excerpt in the pages searched'}</summary><p>${prose(paper.finding)}</p>${paper.loc?'<blockquote>'+esc(paper.quote)+'</blockquote>'+this.sourceLinks({locators:[paper.loc]}):''}</details>`:'';
       if(G.isModel(n)){
-        const pending=this.inputState(n)==='Needs confirmation';
+        const pending=this.displayedInputState(n)==='Needs confirmation'&&!this.flow;
         return evidence+'<section class="pc-model-review"><h3>System model</h3><p data-i18n-ignore>'+prose(n.statement)+'</p>'+
-          (pending?btn('confirm-condition',n.kind==='Assumption'?'Confirm model assumption':'Confirm definition','check','primary'):'<p>'+esc(this.inputState(n))+' · available to this target</p>')+'</section>';
+          (pending?btn('confirm-condition',n.kind==='Assumption'?'Confirm model assumption':'Confirm definition','check','primary'):'<p>'+esc(this.displayedInputState(n))+' · model input</p>')+'</section>';
       }
       const condition=this.modelCondition(n),confirmed=this.decisions(n);
       const decision=evidence+(confirmed.length?'<div class="pc-route-picked"><b>Confirmed model assumptions</b>'+confirmed.map(c=>'<p>'+prose(c)+'</p>').join('')+'</div>':'')+
@@ -654,8 +770,9 @@
       const choice=this.plan?.choices[n.id]?.flatMap(group=>group.chosen.map(k=>this.g.nodes.find(v=>v.id===k)?.title)).filter(Boolean)||[];
       const selected=choice.length?`<p class="pc-route-picked">Selected route · ${esc(choice.join(' / '))}</p>`:'';
       if(!issue(n)&&!['attention','failed'].includes(r?.state)&&!confirmed.length)return decision+selected;
-      return decision+selected+`<details class="pc-support" ${this.outlineTab==='pending'?'open':''}><summary>${issue(n)==='Gap'?'Resolve obligation':issue(n)==='Conditional'?'Review condition':'Prepare proof'}</summary><p><b>What is needed</b><br>${esc(this.needText(n))}</p>${r?.blocked?.length?`<p>Depends on ${r.blocked.length} open premise(s).</p>`:''}
-      ${this.reviewPanel(n)}${btn('supply','Add supporting lemma','plus','secondary')}${btn('edit','Edit formal claim','pencil','secondary')}${!n.formal?btn('draft-formal','Draft formalization','sparkles','secondary'):''}</details>`;
+      return decision+selected+`<details class="pc-support" ${this.outlineTab==='pending'?'open':''}><summary>What needs proof</summary><p>${prose(this.needText(n))}</p>${!n.formal?'<p><b>Missing formal statement</b><br>'+prose(n.statement)+'</p>':!n.code?'<p>A proof script is needed for the formal statement.</p>':''}${r?.blocked?.length?`<p>Depends on ${r.blocked.length} open premise(s).</p>`:''}
+      ${this.plan?.order.includes(n.id)?btn('ai-supplement','Ask AI for proof evidence','sparkles','primary')+'<p class="pc-ai-hint">Review the suggested evidence from the model and direct premises, then save it to resume checking.</p>':''}
+      ${this.reviewPanel(n,false)}${btn('supply','Add supporting lemma','plus','secondary')}${btn('edit','Edit formal claim','pencil','secondary')}${!n.formal?btn('draft-formal','Draft formalization','sparkles','secondary'):''}</details>`;
     }
     supplyLemma(){
       const parent=this.n,suggestion=parent.suggestedBridge;
@@ -785,18 +902,12 @@
       const g=this.visible,n=this.n,pending=this.g.proposals.filter(p=>p.status==='Pending').length;
       this.host.className='proof-studio pc-guided-mode'+(this.left?'':' pc-narrow')+(this.right?'':' pc-no-inspector');
       const hasAlternatives=g.routes.some(r=>r.premises.length&&(r.kind==='Alternative route'||r.alternatives?.some(group=>group.some(id=>r.premises.includes(id)))));
-      const {workspace,project,utilities}=this.workspace.navigation;
-      const option=([id,,label])=>`<option value="${id}" ${id==='canvas'?'selected':''}>${esc(label)}</option>`;
-      const navButton=([id,glyph,label])=>`<button data-go="${id}" title="${esc(label)}" ${id==='canvas'?'class="current" aria-current="page"':''}>${icon(glyph)}<span>${esc(label)}</span></button>`;
-      this.host.innerHTML=`<header class="pc-top"><button data-go="projects" class="pc-brand"><b>${icon('workflow')}</b>AutoVISA</button><span class="pc-divider"></span><button data-go="projects">Projects</button>${icon('chevron-right')}<strong>${esc(this.project.name)}</strong><span class="pc-space"></span><select data-mobile-page aria-label="Navigation">${workspace.map(option).join('')}<optgroup label="Project navigation">${project.map(option).join('')}</optgroup>${utilities.map(option).join('')}</select>${this.project.paperRuns?.some(r=>r.screen==='done')?`<select class="pc-run-select" aria-label="Canvas run" data-canvas-run><option value="">Project canvas</option>${this.project.paperRuns.filter(r=>r.screen==='done').map(r=>`<option value="${r.id}" ${this.paperRun===r?'selected':''}>${r.sourceMode==='manual'?'Manual':'Paper'} run ${r.number}</option>`).join('')}</select>`:''}<span class="pc-version">${icon('git-commit-horizontal')} Revision ${this.g.revision}</span>${tool('settings','Settings','settings')}</header>
-      <aside class="pc-nav"><div class="pc-navhead"><b>Workspace</b>${tool('left','Toggle navigation','panel-left-close')}</div>${workspace.map(navButton).join('')}
-      <div class="pc-project-nav" role="group" aria-label="Project navigation">${project.map(navButton).join('')}</div>
-      ${btn('issues','Proof tree and needs input','list-checks','pc-gap-shortcut')}<div class="pc-index">${this.reviewQueue()}</div><div class="pc-navfoot">${utilities.map(navButton).join('')}</div></aside>
-      <main class="pc-main"><header class="pc-title"><div><h1>Proof canvas</h1><p>${this.isolated?'Direct premises':'Full graph'} <span>·</span> ${g.nodes.length} nodes <span>·</span> ${g.routes.reduce((sum,r)=>sum+r.premises.length,0)} connections</p></div><span class="pc-space"></span>${this.isolated?btn('show-full','Show full graph','network','secondary'):''}${btn('add','Add node','plus','primary')}</header>
-      <div class="pc-tools">${this.g.nodes.some(n=>n.kind==='Theorem')?`<label class="pc-target-select">Proof target<select aria-label="Proof target" data-target-view><option value="">All nodes</option>${this.g.nodes.filter(n=>n.kind==='Theorem').map(n=>`<option value="${esc(n.id)}" ${this.g.layout.target===n.id?'selected':''}>${esc(n.title===n.statement?n.id+' · '+n.title.slice(0,65)+(n.title.length>65?'…':''):n.title)}</option>`).join('')}</select></label>`:'<b>Dependency graph</b>'}${hasAlternatives?'<span class="pc-edge-key" title="Dashed arrows are premises on alternative proof routes.">Alternative route</span>':''}<span class="pc-space"></span><label>${icon('search')}<input data-search aria-label="Find node by ID or title" placeholder="Find node…"></label>${tool('layout','Auto layout','network')}${!this.right?tool('right','Show inspector','panel-right-open'):''}</div>
+      this.host.innerHTML=`<aside class="pc-nav" aria-label="Proof outline"><div class="pc-navhead"><b>Proof outline</b>${tool('left','Toggle proof outline','panel-left-close')}</div>${btn('issues','Open proof outline','list-checks','pc-gap-shortcut')}<div class="pc-index">${this.reviewQueue()}</div></aside>
+      <section class="pc-main"><header class="pc-title"><div><h1>Proof canvas</h1><p>${this.isolated?'Direct premises':'Full graph'} <span>·</span> ${g.nodes.length} nodes <span>·</span> ${g.routes.reduce((sum,r)=>sum+r.premises.length,0)} connections</p></div><span class="pc-space"></span>${this.isolated?btn('show-full','Show full graph','network','secondary'):''}${btn('add','Add node','plus','primary')}</header>
+      <div class="pc-tools">${this.project.paperRuns?.some(r=>r.screen==='done')?`<select class="pc-run-select" aria-label="Canvas run" data-canvas-run><option value="">Project canvas</option>${this.project.paperRuns.filter(r=>r.screen==='done').map(r=>`<option value="${r.id}" ${this.paperRun===r?'selected':''}>${r.sourceMode==='manual'?'Manual':'Paper'} run ${r.number}</option>`).join('')}</select>`:''}${this.g.nodes.some(n=>n.kind==='Theorem')?`<label class="pc-target-select">Proof target<select aria-label="Proof target" data-target-view><option value="">All nodes</option>${this.g.nodes.filter(n=>n.kind==='Theorem').map(n=>`<option value="${esc(n.id)}" ${this.g.layout.target===n.id?'selected':''}>${esc(n.title===n.statement?n.id+' · '+n.title.slice(0,65)+(n.title.length>65?'…':''):n.title)}</option>`).join('')}</select></label>`:'<b>Dependency graph</b>'}${hasAlternatives?'<span class="pc-edge-key" title="Dashed arrows are premises on alternative proof routes.">Alternative route</span>':''}<span class="pc-space"></span><label>${icon('search')}<input data-search aria-label="Find node by ID or title" placeholder="Find node…"></label>${tool('layout','Auto layout','network')}${!this.right?tool('right','Show inspector','panel-right-open'):''}</div>
       ${this.g.layout.target?this.batchBar():''}${this.path.length?this.trail():''}<div class="pc-viewport"><div class="pc-world"></div><div class="pc-zoom">${tool('minus','Zoom out','minus')}<span data-percent></span>${tool('plus','Zoom in','plus')}<em></em>${tool('fit','Fit to view','maximize')}</div><button class="pc-map" data-act="fit" title="Fit visible nodes" aria-label="Fit visible nodes"></button></div>
-      <footer class="pc-bottom">${['Tasks','Proposals','History','Diagnostics'].map((d,i)=>btn('drawer-'+d,d+(i===1&&pending?' ('+pending+')':''),['list-checks','git-pull-request','history','activity'][i],this.drawer===d?'active':'')).join('')}<span class="pc-space"></span>${tool('undo','Undo accepted change','undo-2')}${tool('redo','Redo accepted change','redo-2')}</footer>${this.drawer?'<div class="pc-drawer">'+this.drawerHtml()+'</div>':''}</main>
-      <div class="pc-resize" role="separator" aria-label="Resize inspector"></div><aside class="pc-inspector"><div class="pc-inshead"><b>${icon('panel-right')} Node inspector</b><span class="pc-space"></span>${tool('focus','Toggle inspector focus','maximize-2')}${tool('right','Collapse inspector','panel-right-close')}</div>${n?`<section class="pc-identity"><span class="pc-type ${types[n.kind][1]}">${icon(types[n.kind][0])}${esc(n.kind)}</span><code>${esc(n.id)} · r${n.revision}</code><h2>${prose(n.title)}</h2><div class="pc-status"><span>${icon('circle-dashed')} ${esc(G.isModel(n)?this.inputState(n):this.passed(n.id)?'✓ Verified':n.proofStatus)}</span><span>${icon('git-compare-arrows')} ${esc(G.isModel(n)?'System model':n.alignment)}</span></div></section>${n.reason?`<p class="pc-reason">${prose(n.reason)}</p>`:''}${n.locators?.length?`<div class="pc-source-links">${n.locators.map((loc,i)=>`<button data-source-loc="${esc(loc)}">Open source ${i+1}</button>`).join('')}</div>`:''}<div class="pc-tabs">${tabs.map(t=>btn('tab-'+t,t,'',t===this.tab?'active':'')).join('')}</div><section class="pc-content">${this.tab==='Statement'&&this.isolated?this.dependentLinks(n.id):''}${this.plan?.order.includes(n.id)&&this.tab==='Statement'?this.nodeActions(n):''}${this.content()}</section>`:'<p class="pc-content">Select or add a node to inspect its statement.</p>'}</aside><div role="status" data-message>${esc(this.message)}</div>`;
+      <footer class="pc-bottom">${['Tasks','Proposals','History','Diagnostics'].map((d,i)=>btn('drawer-'+d,d+(i===1&&pending?' ('+pending+')':''),['list-checks','git-pull-request','history','activity'][i],this.drawer===d?'active':'')).join('')}<span class="pc-space"></span>${tool('undo','Undo accepted change','undo-2')}${tool('redo','Redo accepted change','redo-2')}</footer>${this.drawer?'<div class="pc-drawer">'+this.drawerHtml()+'</div>':''}</section>
+      <div class="pc-resize" role="separator" aria-label="Resize inspector"></div><aside class="pc-inspector"><div class="pc-inshead"><b>${icon('panel-right')} Node inspector</b><span class="pc-space"></span>${tool('focus','Toggle inspector focus','maximize-2')}${tool('right','Collapse inspector','panel-right-close')}</div>${n?`<section class="pc-identity"><span class="pc-type ${types[n.kind][1]}">${icon(types[n.kind][0])}${esc(n.kind)}</span><code>${esc(n.id)} · r${n.revision}</code><h2>${prose(n.title)}</h2><div class="pc-status"><span>${icon('circle-dashed')} ${esc(G.isModel(n)?this.displayedInputState(n):this.passed(n.id)?'✓ Verified':n.proofStatus)}</span><span>${icon('git-compare-arrows')} ${esc(this.statusLabel(n))}</span></div></section>${n.reason&&!(this.outlineTab==='pending'&&this.tab==='Statement'&&this.plan?.order.includes(n.id)&&this.needText(n)===n.reason)?`<p class="pc-reason">${prose(n.reason)}</p>`:''}${n.locators?.length?`<div class="pc-source-links">${n.locators.map((loc,i)=>`<button data-source-loc="${esc(loc)}">Open source ${i+1}</button>`).join('')}</div>`:''}<div class="pc-tabs">${tabs.map(t=>btn('tab-'+t,t,'',t===this.tab?'active':'')).join('')}</div><section class="pc-content">${this.plan?.order.includes(n.id)&&this.tab==='Statement'?this.nodeActions(n):''}${this.tab==='Statement'&&this.isolated?this.dependentLinks(n.id):''}${this.content()}</section>`:'<p class="pc-content">Select or add a node to inspect its statement.</p>'}</aside><div role="status" data-message>${esc(this.message)}</div>`;
       this.graph();this.graphics();
       this.host.querySelector('[data-act="undo"]').disabled=!this.undo.length;
       this.host.querySelector('[data-act="redo"]').disabled=!this.redo.length;
@@ -831,7 +942,7 @@
         return `<path data-from="${esc(from)}" data-to="${esc(to)}" d="${d}" class="${color}${optional?' pc-optional':''}" marker-end="url(#pc-${color})"/>`;
       }).join('');
       world.innerHTML=`<svg class="pc-lines"><defs>${['base','sel'].map(c=>`<marker id="pc-${c}" markerUnits="userSpaceOnUse" markerWidth="19" markerHeight="16" viewBox="0 0 19 16" refX="18" refY="8" orient="auto"><path class="${c}" d="M0 0 L19 8 L0 16 Z"/></marker>`).join('')}</defs>${wires}</svg>`+visible.nodes.map(n=>{
-        const [glyph,color]=types[n.kind],p=pos[n.id];return `<button data-node="${esc(n.id)}" aria-pressed="${n.id===active}" class="pc-card ${color} ${this.passed(n.id)?'pc-verified-card':''} ${n.id===active?'selected':incoming.has(n.id)?'pc-direct-premise':''} ${this.multi.has(n.id)?'pc-multi':''}" style="left:${p.x}px;top:${p.y}px"><span class="pc-cardhead"><b>${icon(glyph)}${esc(n.kind)}</b><code>${esc(n.id)}</code></span><strong>${prose(n.title)}</strong><span class="pc-formula">${n.math?latex(n.math):prose(n.statement||'Statement pending')}</span><span class="pc-cardfoot">${icon('circle-dashed')}${esc(G.isModel(n)?this.inputState(n):this.passed(n.id)?'✓ Verified':n.proofStatus)}<em></em>${esc(G.isModel(n)?'System model':n.alignment)}</span></button>`;
+        const [glyph,color]=types[n.kind],p=pos[n.id];return `<button data-node="${esc(n.id)}" aria-pressed="${n.id===active}" class="pc-card ${color} ${this.passed(n.id)?'pc-verified-card':''} ${n.id===active?'selected':incoming.has(n.id)?'pc-direct-premise':''} ${this.multi.has(n.id)?'pc-multi':''}" style="left:${p.x}px;top:${p.y}px"><span class="pc-cardhead"><b>${icon(glyph)}${esc(n.kind)}</b><code>${esc(n.id)}</code></span><strong>${prose(n.title)}</strong><span class="pc-formula">${n.math?latex(n.math):prose(n.statement||'Statement pending')}</span><span class="pc-cardfoot">${icon('circle-dashed')}${esc(G.isModel(n)?this.displayedInputState(n):this.passed(n.id)?'✓ Verified':n.proofStatus)}<em></em>${esc(this.statusLabel(n))}</span></button>`;
       }).join('');
       if(modelBox)world.insertAdjacentHTML('afterbegin',modelBox);
       if(!this.g.nodes.length)world.innerHTML+=btn('add','Add the first node','plus');
@@ -868,22 +979,25 @@
       capture.addEventListener('pointermove',move);capture.addEventListener('pointerup',end);capture.addEventListener('pointercancel',end);
     }
     content(){
-      const n=this.n,routes=this.g.routes.filter(r=>r.target===n.id);
+      const n={...this.n,...this.flow?.drafts?.[this.id]},routes=this.g.routes.filter(r=>r.target===n.id);
       const block=(name,body)=>'<section><h3>'+name+'</h3>'+body+'</section>';
       const text=(s,empty,preserve=false)=>s?'<p'+(preserve?' data-i18n-ignore':'')+'>'+prose(s)+'</p>':'<p class="pc-muted">'+empty+'</p>';
       const check=this.batch?.results?.[n.id];
       const evidence=this.passed(n.id)?'<span class="pc-pass-text">✓ Verified</span> '+btn('proof-receipt','View Rocq receipt','file-check','secondary'):text(check?.message||'',check?.state==='waiting'?'Waiting for direct premises.':'No kernel receipt for this node in the current target.');
-      if(this.tab==='Statement')return block('Natural language',text(n.statement,'No statement recorded.',true))+
-        block('Mathematical statement','<div class="pc-equation" '+(n.math?'data-i18n-ignore':'')+'>'+(latex(n.math)||'No formula recorded.')+'</div>')+
+      const ownTarget=this.irContext(n)?.items.filter(row=>row.type==='claim'&&(n.inputIds?.includes(row.id)||this.manualRun&&n.kind==='Theorem')).flatMap(row=>row.clauses||[])||[];
+      const reviewed=ownTarget.map(c=>esc(window.AnalysisContract.formula(c))).join('\n');
+      const formalBlock=block('Formal statement',n.formal?'<pre>'+rocq(n.formal)+'</pre>':reviewed?'<pre>'+reviewed+'</pre>':n.math?'<div class="pc-equation">'+(latex(n.math)||esc(n.math))+'</div>':'<p class="pc-muted">No formal statement recorded.</p>')+this.scopeWarning(n,n.formal);
+      if(this.tab==='Statement')return formalBlock+block('Natural language',text(n.statement,'No statement recorded.',true))+this.irPanel(n,false)+
+
         block('Dependencies',routes.length?routes.map(r=>'<small>'+esc(r.kind)+'</small>'+r.premises.map(id=>'<button class="pc-related" data-locate="'+esc(id)+'">'+icon('corner-down-right')+esc(this.g.nodes.find(v=>v.id===id)?.title)+'</button>').join('')).join(''):'<p class="pc-muted">No incoming dependencies.</p>')+
         block('Variables',text(n.variables,'No variables recorded.',true))+
-        '<details><summary>Formal statement & assumptions</summary><pre>'+rocq(n.formal||'No formal statement.')+'</pre>'+text(n.assumptions,'No additional assumptions.',true)+'</details>'+
+        '<details><summary>Assumptions</summary>'+text(n.assumptions,'No additional assumptions.',true)+'</details>'+
         btn('edit','Edit statement','pencil','secondary')+tool('delete','Propose deleting node','trash-2');
-      if(this.tab==='Proof')return block('Rocq proof code','<pre>'+rocq(n.code||'No proof attempt yet.')+'</pre>')+
+      if(this.tab==='Proof')return this.taskFeedback(n,true)+formalBlock+this.irPanel(n,true)+block('Rocq proof code','<pre>'+rocq(n.code||'No proof attempt yet.')+'</pre>')+
         ['Formalize','Generate proof','Repair proof'].map(v=>btn('agent-'+v,v,'sparkles','secondary')).join('')+
         block('Checker diagnostics',evidence+btn('verify','Open run proof tools','external-link','secondary'))+
         block('Proof attempts',this.tasks(n.id).filter(t=>/proof|formalize/i.test(t.action)).map(t=>text(t.action+' · '+t.status)).join('')||text('','No attempts recorded.'));
-      if(this.tab==='Agent')return btn('ai-setup','AI setup','settings-2','secondary')+block('Reasoning strategy','<select data-strategy>'+options(strategies,this.g.strategy)+'</select>')+
+      if(this.tab==='Agent')return this.taskFeedback(n,false)+btn('ai-setup','AI setup','settings-2','secondary')+block('Reasoning strategy','<select data-strategy>'+options(strategies,this.g.strategy)+'</select>')+
         block('Node conversation',this.tasks(n.id).map(t=>'<article><strong>'+esc(t.action)+'</strong> <code>r'+t.revision+'</code><p>'+esc(t.prompt)+'</p><p>'+esc(t.reply||t.error||t.status)+'</p></article>').join('')||text('','Start a task for this revision.'))+
         '<label>Task<select data-agent-action>'+options(['Reason about lemma','Construct statement','Find dependencies','Decompose lemma','Formalize','Generate proof','Repair proof','Review alignment'])+'</select></label><label>Message<textarea data-prompt placeholder="Ask about this lemma…"></textarea></label>'+btn('send','Send to agent','send','primary');
       return this.reviewPanel(n)+block('Source references',text(n.source,'No source linked.'))+
@@ -892,6 +1006,30 @@
         btn('runs','Open run history','history','secondary');
     }
     tasks(id){return [...this.g.tasks].reverse().filter(t=>!id||t.node===id);}
+    taskFeedback(n,proofOnly){
+      const tasks=this.tasks(n.id).filter(t=>!proofOnly||proofActions.includes(t.action));
+      if(!tasks.length)return '';
+      const t=tasks[0],proposals=this.g.proposals.filter(p=>p.id===n.id&&p.task);
+      const linked=proposals.find(p=>p.task===t.key);
+      let heading,detail='';
+      if(t.status==='Running'){
+        heading=activeRequests.has(t.key)?'Waiting for AI…':'Awaiting a saved response';
+        detail=activeRequests.has(t.key)?'<progress aria-label="Waiting for AI"></progress>':
+          '<p>If the tab that started this request was closed or refreshed, run the action again.</p>';
+      }else if(t.status==='Failed'){
+        heading='Request failed';detail='<p>'+esc(t.error||'The request could not finish.')+'</p>';
+      }else if(linked){
+        heading=linked.status==='Pending'?(linked.base===this.g.revision?'Proposal ready for review':'Proposal is out of date'):('Proposal '+linked.status.toLowerCase());
+        if(linked.status==='Pending'&&linked.base!==this.g.revision)detail='<p>Run the action again using the current graph revision.</p>';
+      }else{
+        heading='AI replied without a proposal';
+        const [first,...rest]=(t.reply||'No field change was returned.').split(/\n\s*\n/);
+        detail='<p>'+prose(first)+'</p>'+(rest.length?'<details><summary>Full response</summary><p>'+prose(rest.join('\n\n'))+'</p></details>':'');
+      }
+      const pending=proposals.filter(p=>p.status==='Pending'&&p.base===this.g.revision&&tasks.some(task=>task.key===p.task));
+      return '<section class="pc-model-review" role="status"><h3>'+esc(t.action)+' · '+esc(heading)+'</h3>'+detail+
+        pending.map(p=>btn('proposal-'+p.key,'Review proposal · '+Object.keys(p.values).join(', '),'git-pull-request','primary')).join('')+'</section>';
+    }
     drawerHtml(){
       const g=this.g;
       if(this.drawer==='Tasks')return this.tasks().map(t=>'<p><code>'+esc(t.node)+'</code> '+esc(t.action)+' · '+esc(t.status)+'</p>').join('')||'No tasks have been started.';
@@ -904,7 +1042,7 @@
       parent.append(d);d.onclose=()=>d.remove();d.showModal();return d;
     }
     editNode(add=false){
-      const n=add?{}:this.n;
+      const n=add?{}:{...this.n,...this.flow?.drafts?.[this.id]};
       const field=(k,label,short=false)=>'<label>'+label+(short?'<input name="'+k+'" value="'+esc(n[k])+'">':'<textarea name="'+k+'">'+esc(n[k])+'</textarea>')+'</label>';
       const deps=this.g.nodes.filter(v=>v.id!==n.id);
       const routes=this.g.routes.filter(r=>r.target===n.id);
@@ -939,7 +1077,7 @@
       const row=(k,old,value)=>'<section><h3>'+esc(k)+'</h3>'+(old?'<del>'+esc(old)+'</del>':'')+'<ins>'+esc(value||'(empty)')+'</ins></section>';
       const routes=rs=>rs.map(r=>r.kind+' · '+r.premises.join(' + ')).join('\n');
       const oldRoutes=this.g.routes.filter(r=>r.target===p.id);
-      const d=this.modal('Proposal diff','<div class="pc-fields"><code>'+esc(p.id)+' · based on r'+p.base+'</code>'+(p.kind&&n&&p.kind!==n.kind?row('Node role',n.kind,p.kind):'')+(p.contextTarget?row('Model scope','',p.contextTarget):'')+Object.entries(p.values||{}).map(([k,v])=>row(k,n?.[k],v)).join('')+(p.routes&&routes(oldRoutes)!==routes(p.routes)?row('Dependencies',routes(oldRoutes),routes(p.routes)):'')+(p.action==='delete'?row('Remove node and its dependencies',n?.title,'Removed'):'')+'</div><footer>'+ (p.status==='Pending'?btn('reject','Reject','','secondary')+btn('accept','Accept proposal','check','primary'):esc(p.status))+'</footer>');
+      const d=this.modal('Proposal diff','<div class="pc-fields"><code>'+esc(p.id)+' · based on r'+p.base+'</code>'+this.scopeWarning(n,p.values?.formal)+(p.kind&&n&&p.kind!==n.kind?row('Node role',n.kind,p.kind):'')+(p.contextTarget?row('Model scope','',p.contextTarget):'')+Object.entries(p.values||{}).map(([k,v])=>row(k,n?.[k],v)).join('')+(p.routes&&routes(oldRoutes)!==routes(p.routes)?row('Dependencies',routes(oldRoutes),routes(p.routes)):'')+(p.action==='delete'?row('Remove node and its dependencies',n?.title,'Removed'):'')+'</div><footer>'+ (p.status==='Pending'?btn('reject','Reject','','secondary')+btn('accept','Accept proposal','check','primary'):esc(p.status))+'</footer>');
       const accept=d.querySelector('[data-act=accept]'),reject=d.querySelector('[data-act=reject]');
       if(accept)accept.onclick=()=>{
         try{const next=G.apply(this.g,p);this.undo.push(this.snapshot());this.redo=[];this.g=next;this.g.proposals.find(x=>x.key===p.key).status='Accepted';
@@ -959,22 +1097,27 @@
     }
     async send(action){
       const n=this.n,graph=this.g;
-      const proofPrompts={Formalize:'Translate the complete node statement into a Rocq proposition using its model and assumptions. Suggest the formal field.',
+      const proofPrompts={Formalize:'Translate the complete node statement into a Rocq proposition using its model and assumptions. Preserve all quantifiers, scope and boundary cases in the supplied Analysis IR. Analysis steps still require proof. If necessary domain definitions lack Rocq bindings, report which are needed and return field none. Never replace the meaning with free predicates or axioms. Suggest the formal field only for a meaningful proposition.',
         'Generate proof':'Draft Rocq proof tactics for the existing formal proposition using its premises. Suggest the code field. If the proposition is missing, ask for formalization.',
         'Repair proof':'Diagnose the current Rocq script using the available checker result and direct premises. Preserve the proposition and suggest corrected proof tactics in the code field.'};
       const task={key:crypto.randomUUID(),node:n.id,revision:n.revision,base:graph.revision,action,strategy:graph.strategy,prompt:this.host.querySelector('[data-prompt]')?.value||proofPrompts[action]||action,
         context:{project:this.project.id,node:structuredClone(n),routes:structuredClone(graph.routes),claims:graph.nodes.map(({id,title,statement,revision})=>({id,title,statement,revision}))},status:'Running',at:new Date().toISOString()};
       if(proofPrompts[action])Object.assign(task.context,this.supportContext(n));
       if(action==='Repair proof'){const check=this.batch?.results[n.id];if(check)task.context.checker={state:check.state,message:check.message};}
-      graph.tasks.push(task);this.save();this.tab='Agent';this.draw();
+      if(this.tasks(n.id).some(t=>t.action===action&&activeRequests.has(t.key)))return;
+      graph.tasks.push(task);
+      if(!this.save()){graph.tasks.pop();return;}
+      activeRequests.add(task.key);
+      if(this.tab!=='Proof'||!proofActions.includes(action))this.tab='Agent';
+      this.right=true;this.draw();
       let result,error;
-      try{result=await this.request('canvas-agent',task);}catch(err){error=err.message;}
+      try{result=await this.request('canvas-agent',task);}catch(err){error=err.message;}finally{activeRequests.delete(task.key);}
       if(localStorage.getItem('autovisa.removed.'+this.project.id)==='1')return;
       // Re-read the owning project even if its inspector was closed during the call.
       const raw=localStorage.getItem(this.storage);if(!raw)return;
       const latest=JSON.parse(raw),record=latest.tasks.find(t=>t.key===task.key);if(!record)return;
       Object.assign(record,{status:error?'Failed':'Completed',reply:result?.reply,error});
-      if(result?.field&&result.field!=='none'&&['statement','math','formal','code'].includes(result.field))
+      if(result?.field&&['statement','math','formal','code'].includes(result.field)&&typeof result.value==='string'&&result.value.trim()&&result.value!==n[result.field])
         latest.proposals.push({id:task.node,action:'edit',base:task.base,values:{[result.field]:result.value},key:crypto.randomUUID(),task:task.key,status:'Pending'});
       this.raw=raw;this.g=latest;this.save();
       if(mounted?.storage===this.storage){mounted.raw=this.raw;mounted.g=latest;mounted.draw();}
@@ -1011,10 +1154,31 @@
     }
     click(e){
       const b=e.target.closest('button');if(!b)return;
+      if(b.matches('[data-flow-confirm],[data-flow-derive],[data-flow-edit]')){
+        if(this.checkBusy||this.flow?.stage!=='decision')return;
+        const q=this.flow.questions[0],questionId=this.flow.questionId;
+        const resolve=(mode,resolution)=>this.syncBatch('flow-decide',{questionId,mode,resolution});
+        if(b.matches('[data-flow-edit]')){
+          const d=this.modal('Edit model decision','<form class="pc-support-form"><p>'+prose(q.question)+'</p><label>Condition for this proof<textarea name="resolution" required maxlength="8000">'+esc(q.proposal)+'</textarea></label><button class="primary">Save and resume</button></form>');
+          d.querySelector('form').onsubmit=e=>{e.preventDefault();const value=new FormData(e.target).get('resolution').trim();if(value){d.close();void resolve('edit',value);}};
+        }else if(b.matches('[data-flow-derive]'))void resolve('derive','Derive this condition within the proof: '+q.proposal);
+        else void resolve('given',q.proposal);
+        return;
+      }
       if(b.dataset.toggleBranch){const key=b.dataset.toggleBranch;if(this.expanded.has(key))this.expanded.delete(key);else this.expanded.add(key);this.draw();return;}
       if(b.dataset.branchPath){b.closest('dialog')?.close();this.path=JSON.parse(b.dataset.branchPath);this.select(this.path.at(-1),true);return;}
       if(b.dataset.sourceLoc){this.showSource(b.dataset.sourceLoc);return;}
       if(b.dataset.go){if(b.dataset.go!=='canvas')this.go(b.dataset.go);return;}
+      if(b.dataset.confirmInput){
+        const inDialog=!!b.closest('dialog');
+        const node=this.needs().find(n=>n.id===b.dataset.confirmInput);
+        if(node&&!this.passed(node.id)&&this.confirmCondition(node,this.modelCondition(node))){
+          this.say('Confirmed for this target · '+node.title);
+          if(inDialog){this.modal('Needs input','<div class="pc-issue-list">'+this.reviewQueue()+'</div>');this.graphics();}
+          else this.host.querySelector('.pc-index [data-act="pending"]')?.focus({preventScroll:true});
+        }
+        return;
+      }
       if(b.dataset.locate){b.closest('dialog')?.close();this.select(b.dataset.locate,true);return;}
       if(b.dataset.node){if(e.detail===0)this.select(b.dataset.node);return;}
       const a=b.dataset.act;if(!a)return;
@@ -1026,8 +1190,8 @@
       if(a.startsWith('agent-')||a==='send'){void this.send(a==='send'?this.host.querySelector('[data-agent-action]').value:a.slice(6));return;}
       switch(a){
         case 'show-full':this.showFullGraph();break;
-        case 'target-review':void this.targetReview();break;
-        case 'prove-all':void this.reviewSources();break;
+        case 'target-review':this.go('expert-audit');break;
+        case 'prove-all':void this.syncBatch('flow-start');break;
         case 'recheck-paper':b.closest('dialog')?.close();void this.recheckPaper();break;
         case 'manual-source':this.manualSource(this.n);break;
         case 'confirm-condition':this.confirmCondition(this.n,this.modelCondition(this.n));break;
@@ -1085,16 +1249,24 @@
   window.ProofCanvas={mount(host,p,run,go,request,configureAI,workspace){
     if(mounted?.project===p&&(mounted.paperRun?.id||mounted.manualRun||'')===(p.paperCanvasId||p.manualCanvasId||''))return;
     mounted?.controller.abort();mounted=new Canvas(host,p,run,go,request,configureAI,workspace);
-  },startManual,review(){if(mounted)void mounted.targetReview();},leave(){if(mounted){mounted.controller.abort();mounted.host.querySelectorAll('dialog').forEach(d=>d.close());mounted.host.replaceChildren();mounted=null;}},key};
-  if(entry.has('completion'))document.addEventListener('DOMContentLoaded',async()=>{
-    const d=document.createElement('dialog');d.className='pc-dialog pc-record';document.body.append(d);d.showModal();
-    d.innerHTML='<header><h2>Target review record</h2><button type="button">Close</button></header><section class="pc-target-review">Loading…</section>';
-    d.querySelector('button').onclick=()=>d.close();
-    const body=d.querySelector('section');
+  },startManual,mountAudit(body,p,run,go,workspace,recordKey){
+    if(recordKey){
+      const reader={controller:new AbortController(),proofRequest:Canvas.prototype.proofRequest};
+      void readRecord(reader,body,recordKey);
+      return ()=>reader.controller.abort();
+    }
+    const audit=new Canvas(body,p,run,go,null,null,workspace,true);
+    void audit.targetReview(body);
+    return ()=>audit.controller.abort();
+  },leave(){if(mounted){mounted.controller.abort();mounted.host.querySelectorAll('dialog').forEach(d=>d.close());mounted.host.replaceChildren();mounted=null;}},key};
+  async function readRecord(audit,body,key){
     try{
-      const record=await Canvas.prototype.proofRequest.call({controller:new AbortController()},{action:'review-record',key:entry.get('completion')});
+      const record=await audit.proofRequest({action:'review-record',key});
       const version=record.versions.at(-1),node=version.snapshot.nodes.find(n=>n.id===record.target);
-      body.innerHTML='<h3>v'+version.number+' · '+esc(version.state)+'</h3><p>'+prose(node.statement)+'</p>'+historyHtml(record);
+      const state=version.agentReports&&version.state==='pending'?'Awaiting human review':version.state;
+      body.innerHTML='<h3>v'+version.number+' · '+esc(state)+'</h3><p>'+prose(node.statement)+'</p>'+
+        (node.inputContext?.scopeDecisions||[]).map(d=>'<p><b>Model decision</b> '+prose(d.value)+'</p>').join('')+
+        auditHtml(version.agentReports)+'<details><summary>Verified Rocq statement and proof</summary><pre>'+rocq(node.formal)+'</pre><pre>'+rocq(node.code)+'</pre></details>'+historyHtml(record);
     }catch(err){body.textContent=err.message;}
-  });
+  }
 })();

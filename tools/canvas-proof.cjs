@@ -29,12 +29,13 @@ async function check(source){
 }
 function proofText(n,names){
   const term=n.formal.trim().replace(/\.\s*$/,'');
-  if(!term||term.length>6000||!/^[A-Za-z0-9_ \s():,+*<>=~\\/\-]+$/.test(term)||(term.includes('(*')||/\b(?:ltac\d*|eval|external|native_compute|vm_compute)\b/i.test(term)))throw Error('Supply a Rocq proposition, without a declaration, in Formal statement.');
+  const forbidden=/\b(?:ltac\d*|eval|external|native_compute|vm_compute)\b/i;
+  if(!term||term.length>6000||!/^[A-Za-z0-9_'\s()[\]:,@%|+*<>=~\\/\-]+$/.test(term)||term.includes('(*')||forbidden.test(term))throw Error('Supply one Gallina proposition using local identifiers. Module qualification, commands and embedded tactics are unsupported.');
   const script=n.code.trim().replace(/^Proof\.\s*/,'').replace(/\s*Qed\.\s*$/,'');
   if(script){
     const tactics=script.split(/[.;]/).map(s=>s.trim()).filter(Boolean);
     if(script.length>5000||!script.endsWith('.')||!tactics.length||tactics.some(t=>
-      !/^(?:(?:intros?|destruct|specialize|apply|exact|rewrite|unfold|split|left|right|assumption|reflexivity|lra|nra|lia|tauto|auto|eauto|simpl|constructor)\b)[\w\s()[\],:<>=+*\-/]*$/.test(t)||t.includes('(*')||/\b(?:ltac|eval|external|abstract|native_compute|vm_compute)\b/i.test(t)))throw Error('This local runner supports simple introduction, application, case and arithmetic tactics. Supply a supported proof script or leave it blank for automatic search.');
+      !/^(?:(?:intros?|destruct|induction|assert|replace|change|specialize|apply|exact|rewrite|unfold|split|left|right|assumption|reflexivity|lra|nra|lia|ring|tauto|auto|eauto|simpl|constructor)\b)[\w'\s()[\],:@%|<>=+*\\\-/]*$/.test(t)||t.includes('(*')||forbidden.test(t)||/\babstract\b/i.test(t)))throw Error('Unsupported proof syntax. Use simple tactics with no bullets, module qualification, embedded tactics or declarations.');
   }
   const aliases=names.map((name,i)=>'pose proof '+name+' as premise_'+(i+1)+'.').join('\n');
   return {term,proof:aliases+'\n'+(script||'intros. first [ solve [eauto] | solve [tauto] | solve [lra] | solve [nra] ].')};
@@ -194,6 +195,10 @@ async function serve(req,res,port,workspacePort=port){
     if(req.method!=='POST'||req.headers['content-type']?.split(';')[0]!=='application/json')throw Error('Use the local canvas.');
     const chunks=[];let len=0;for await(const chunk of req){len+=chunk.length;if(len>4*1024*1024)throw Error('Proof snapshot too large.');chunks.push(chunk);}
     const data=JSON.parse(Buffer.concat(chunks));
+    if(['flow-start','flow-status','flow-decide'].includes(data.action)){
+      const flow=require('./canvas-workflow.cjs').runFlow(data,{hash,read,write,validate,handle,targetReview});
+      res.writeHead(200,headers);res.end(JSON.stringify(flow));return;
+    }
     if(['review-state','review-submit','review-return','review-approve','review-record'].includes(data.action)){
       const record=targetReview(data);
       res.writeHead(200,headers);res.end(JSON.stringify(record));return;
@@ -259,6 +264,9 @@ function targetReview(data){
     event.reviewer=String(data.reviewer||'').trim().slice(0,160);
     event.note=String(data.note||'').trim().slice(0,4000);
     if(!event.reviewer)throw Error('Enter the reviewer name.');
+    if(data.action==='review-approve'&&target.inputContext?.automaticFlow&&
+       !['coverage','fidelity','semantics'].every(role=>version.agentReports?.[role]?.verdict==='clear'))
+      throw Error('Resolve the outstanding expert findings and recheck before approving this version.');
     if(data.action==='review-return'){
       if(!job.order.includes(data.node)||!event.note)throw Error('Choose the affected obligation and explain the requested change.');
       event.node=data.node;version.state='returned';

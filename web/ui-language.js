@@ -35,6 +35,37 @@ Help|帮助
 Workspace|工作台
 AutoVISA Workspace|AutoVISA 工作台
 AutoVISA · Proof workspace for real-time systems|AutoVISA · 实时系统证明工作台
+AutoVISA · Scheduling proofs|AutoVISA · 调度证明
+Make scheduling claims|让调度命题
+checkable.|可验证。
+AutoVISA turns a paper or a hand-written system model into a scheduling proof. Trace its dependencies, check the proof with Rocq, and review the assumptions behind the result.|从论文或手动输入的系统模型开始，追踪调度命题的依赖，用 Rocq 检查证明，再审查结论所依赖的假设。
+Home navigation|首页导航
+Projects ↗|项目 ↗
+Uniprocessor EDF|单处理器 EDF
+Proving the EDF utilization bound|证明 EDF 利用率定理
+For independent implicit-deadline sporadic tasks on one fully preemptive unit-speed processor, the interval demand bound and the EDF demand criterion together establish schedulability when utilization is at most one.|对于单位速度单处理器上的独立、隐式截止期、可抢占偶发任务，区间需求界和 EDF 需求判据共同推出：利用率不超过一时，系统可调度。
+LEMMA|引理
+GIVEN RESULT|已知结论
+THEOREM|定理
+Interval demand|区间需求
+EDF demand criterion|EDF 需求判据
+Applies to every interval|适用于每个区间
+EDF meets every deadline|EDF 满足所有截止期
+Implicit deadlines · preemptive EDF|隐式截止期 · 可抢占 EDF
+Replay proof animation|重播证明动画
+How the workspace works|工作台的使用流程
+Define the inputs|定义证明输入
+Extract a claim from a PDF or enter a model by hand. Choose the assumptions your proof may use.|从 PDF 提取命题，或手动输入模型，并明确证明可使用的假设。
+Build the proof|构建证明
+Follow the theorem and its premises on the canvas. Inspect the Rocq check for each verified obligation.|在画布中追踪定理及其前提，查看每项已验证义务的 Rocq 检查结果。
+Audit the result|审查结果
+Read the agents’ findings on model fidelity, semantics, and coverage. Approve the proof or return it for revision.|查看各 Agent 对模型一致性、数学语义和目标覆盖的审查意见，再决定批准证明或退回修改。
+Audit|审查
+View audit|查看审查
+Awaiting human review|待人工评审
+Human decision|人工评审决定
+Audit in progress|审查进行中
+Target verified · Audit complete|目标已验证 · 审查完成
 AutoVISA home|AutoVISA 首页
 Navigation|导航
 Workspace navigation|工作台导航

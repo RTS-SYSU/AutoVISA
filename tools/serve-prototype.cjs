@@ -28,6 +28,7 @@ function serve(request, response) {
   /** @type {Object<string,string>} Only the workspace and its local document readers are served. */
   const assets = {
     "/ui-language.js":"ui-language.js", "/ui-language.css":"ui-language.css",
+    "/analysis-contract.js":"analysis-contract.js",
     "/paper-reasoning.js":"paper-reasoning.js", "/paper-reasoning.css":"paper-reasoning.css",
     "/read-extract.js":"read-extract.js", "/read-extract.css":"read-extract.css",
     "/proof-graph.js":"proof-graph.js", "/proof-canvas.js":"proof-canvas.js", "/proof-canvas.css":"proof-canvas.css",

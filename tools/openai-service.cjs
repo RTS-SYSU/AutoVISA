@@ -183,7 +183,7 @@ function withMethod(instructions, method) {
 async function translateIR(instructions,input,schema,name='analysis_ir',environment=saved){
   const payload={model:environment.model,store:false,instructions,input:JSON.stringify(input),
     text:{format:{type:'json_schema',name,strict:true,schema}}};
-  if(['forward_steps','backward_steps','skill_alignment'].includes(name)||name.startsWith('paper_'))payload.stream=true;
+  if(['forward_steps','backward_steps','skill_alignment'].includes(name)||/^(paper_|canvas_)/.test(name))payload.stream=true;
   if(environment.effort!=='default')payload.reasoning={effort:environment.effort};
   const result=await openai('/responses',payload);
   if(result.status!=='completed')throw Error('The model did not complete the requested analysis.');
@@ -299,7 +299,7 @@ async function serveOpenAI(request,response,route,port){
       else if(route==='/api/openai/step-reading')result=await derivation.explainStep(data,translate);
       else if(route==='/api/openai/start-derivation')result=derivation.forReader(derivation.start(data,translate,{model:saved.model,effort:saved.effort}));
       else if(route==='/api/openai/derivation-status')result=derivation.forReader(derivation.status(data.key,data.version));
-      else if(route==='/api/openai/build-ir')result=analysisIR.start(data,translate);
+      else if(route==='/api/openai/build-ir')result=Array.isArray(data.entries)?await analysisIR.interpretDraft(data.entries,translate):analysisIR.start(data,translate);
       else if(route==='/api/openai/ir-status')result=analysisIR.status(data.key);
       else if(route==='/api/openai/draft')result=await draft(data,method);
       else if(route==='/api/openai/extract-pdf-regions')result=await extractPdfRegions(data,method);
@@ -308,4 +308,7 @@ async function serveOpenAI(request,response,route,port){
   }catch(error){status=error.status||500;result={error:error.status?error.message:'Local service error. Check that the current user can save AutoVISA settings.'};}
   response.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});response.end(JSON.stringify(result));
 }
-module.exports={serveOpenAI};
+function canvasInference(instructions,input,schema,name,method){
+  return translateIR(withMethod(instructions,methodInstructions(method)),input,schema,name);
+}
+module.exports={serveOpenAI,canvasInference};
