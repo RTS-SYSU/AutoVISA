@@ -10,11 +10,13 @@
 
 GitHub 的[实时提交记录](https://github.com/RTS-SYSU/AutoVISA/commits/dev/)随推送更新。本页的提交清单由 `node tools/update-development-log.cjs` 生成，按提交去重。
 
-要启用自动写回，具有工作流写权限的维护者可将[已准备的工作流](.github/development-log.yml)移至 `.github/workflows/development-log.yml`。启用后，GitHub Actions 在推送时汇总各分支的提交，每日补录，并将清单写回 dev。
+[开发日志工作流](.github/workflows/development-log.yml)在分支推送后更新本页，每日补录，并将结果写回 `dev`。成员可以在提交正文写一行或多行 `Feature: ...`，说明用户现在可以做什么。例如 `Feature: 在证明画布点击“查看审查”可直接打开当前目标的三份审查报告。` 没有功能说明时，工作流会根据实际差异记录涉及的模块、文件操作，以及可识别的界面文字或函数变动。
 
 <!-- commit history -->
 
 - 2026-12-01 · ZH-Ther · Redesign the AutoVISA homepage and connect automatic proof and audit workflows ([221b036](https://github.com/RTS-SYSU/AutoVISA/commit/221b036c99038ca23e50afe026d85a116f4bab9b)) <!-- commit:221b036c99038ca23e50afe026d85a116f4bab9b -->
+  - 功能变更：工作台品牌图标可返回新首页，首页提供 EDF 证明动画、新建项目和继续上次项目的入口。
+  - 功能变更：画布可自动补证和调用 Rocq 复核。用户确认或修改有歧义的条件后自动继续，三个 Agent 的报告及人工签核集中在 Audit 页面。
 
 - 2026-12-01 · On0124 · Localize the workbench and refine project navigation ([0c54976](https://github.com/RTS-SYSU/AutoVISA/commit/0c54976e9a0d9ab55bb1b8401625bd7d7a613706)) <!-- commit:0c54976e9a0d9ab55bb1b8401625bd7d7a613706 -->
 
