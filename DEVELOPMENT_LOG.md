@@ -14,23 +14,66 @@ GitHub 的[实时提交记录](https://github.com/RTS-SYSU/AutoVISA/commits/dev/
 
 <!-- commit history -->
 
+- 2026-12-01 · ZH-Ther · Describe feature changes in the automated development log ([1ac539d](https://github.com/RTS-SYSU/AutoVISA/commit/1ac539dc7dcd241d54e64b01bbf50de7c3dac7fa)) <!-- commit:1ac539dc7dcd241d54e64b01bbf50de7c3dac7fa -->
+  - 功能变更：开发日志按成员和提交展示具体功能说明；未填写 Feature 的提交会依据实际差异列出文件操作及可识别的界面文字或函数改动。
+  - 功能变更：首次运行会补充旧条目，之后重复运行保持幂等，并保留已有的人工功能说明。
+- 2026-12-01 · ZH-Ther · Sync Prosa indexing and streaming proof requests ([6553e9b](https://github.com/RTS-SYSU/AutoVISA/commit/6553e9b9883bcc428cd820f693eeb17f4dbdeffe)) <!-- commit:6553e9b9883bcc428cd820f693eeb17f4dbdeffe -->
+  - 功能变更：Analysis IR 的 Prosa 声明索引现在可以用仓库内工具从已安装的 Prosa 0.6 源码重新生成，并记录声明位置和文件哈希。
+  - 功能变更：形式化上下文、引理和审查请求也使用流式响应，长任务可在等待最终结果时持续接收模型事件。
+
 - 2026-12-01 · ZH-Ther · Redesign the AutoVISA homepage and connect automatic proof and audit workflows ([221b036](https://github.com/RTS-SYSU/AutoVISA/commit/221b036c99038ca23e50afe026d85a116f4bab9b)) <!-- commit:221b036c99038ca23e50afe026d85a116f4bab9b -->
   - 功能变更：工作台品牌图标可返回新首页，首页提供 EDF 证明动画、新建项目和继续上次项目的入口。
   - 功能变更：画布可自动补证和调用 Rocq 复核。用户确认或修改有歧义的条件后自动继续，三个 Agent 的报告及人工签核集中在 Audit 页面。
 
 - 2026-12-01 · On0124 · Localize the workbench and refine project navigation ([0c54976](https://github.com/RTS-SYSU/AutoVISA/commit/0c54976e9a0d9ab55bb1b8401625bd7d7a613706)) <!-- commit:0c54976e9a0d9ab55bb1b8401625bd7d7a613706 -->
+  - 文件变更：文档（修改 README.md）、修改 src/platform\_core/review/http.py、修改 tools/serve-prototype.cjs、修改 web/app.js、工作台与导航（修改 web/autovisa-workspace.html），共涉及 16 个文件。
+  - 文件变更：tools/serve-prototype.cjs 的函数变动涉及 serve。
+  - 文件变更：web/app.js 的函数变动涉及 run、discard、render。
 
 - 2026-11-29 · Hui Zheng · Rename development-log.yml to development-log.yml ([55a316e](https://github.com/RTS-SYSU/AutoVISA/commit/55a316e4c2e21f46e52dd738066b6e56f0ee908f)) <!-- commit:55a316e4c2e21f46e52dd738066b6e56f0ee908f -->
+  - 文件变更：开发日志（重命名 .github/workslows/development-log.yml → .github/workflows/development-log.yml）。
 - 2026-11-29 · Hui Zheng · Rename development-log.yml to development-log.yml ([117077a](https://github.com/RTS-SYSU/AutoVISA/commit/117077a299902769ac8110fcb636371514eab1a9)) <!-- commit:117077a299902769ac8110fcb636371514eab1a9 -->
+  - 文件变更：开发日志（重命名 .github/development-log.yml → .github/workslows/development-log.yml）。
 - 2026-11-28 · ZH-Ther · Record the proof canvas release in the development log ([4beb7bb](https://github.com/RTS-SYSU/AutoVISA/commit/4beb7bbcde95433f6a73d19242a5b0a72add7e13)) <!-- commit:4beb7bbcde95433f6a73d19242a5b0a72add7e13 -->
+  - 文件变更：开发日志（修改 DEVELOPMENT\_LOG.md）。
 - 2026-11-25 · On0124 · Add paper verification workbench and POET reproducibility guide ([bebfb34](https://github.com/RTS-SYSU/AutoVISA/commit/bebfb348c3d635c0bb1b753809191315eac888b2)) <!-- commit:bebfb348c3d635c0bb1b753809191315eac888b2 -->
+  - 文件变更：修改 .gitattributes、文档（修改 README.md）、新增 proofs/papers/poet-2022/LICENSE、新增 proofs/papers/poet-2022/PaperClaim.v、文档（新增 proofs/papers/poet-2022/README.md），共涉及 11 个文件。
+  - 文件变更：tools/paper-verification.cjs 的函数变动涉及 replay、check、verifyPaper、servePaperVerification。
+  - 文件变更：tools/prepare-paper-prosa.py 的函数变动涉及 dependency\_graph、build、compile\_module。
+  - 文件变更：tools/serve-prototype.cjs 的函数变动涉及 serve。
 - 2026-11-25 · Hui Zheng · Organize proof stages and publish the built-in skill catalog ([3672131](https://github.com/RTS-SYSU/AutoVISA/commit/3672131f0ca5caae24b8f9dfa9995bf4fc95d1b9)) <!-- commit:3672131f0ca5caae24b8f9dfa9995bf4fc95d1b9 -->
+  - 文件变更：文档（修改 README.md）、推理与技能（新增 skills/builtin-reasoning.json）、推理与技能（修改 tools/reasoning-skills.cjs）、评审（修改 web/argument-audit.js）、工作台与导航（修改 web/autovisa-workspace.html）。
+  - 文件变更：tools/reasoning-skills.cjs 的函数变动涉及 library、fields。
+  - 文件变更：web/argument-audit.js 的界面文字变动涉及 Next step、Check connection、Revise inputs、Formal model。
 - 2026-11-25 · Hui Zheng · Show proof progress and final theorem status in the workbench ([0e54a57](https://github.com/RTS-SYSU/AutoVISA/commit/0e54a57ce321db7ffc566faf3096b28f7486a419)) <!-- commit:0e54a57ce321db7ffc566faf3096b28f7486a419 -->
+  - 文件变更：文档（修改 README.md）、评审（修改 tools/argument-review.cjs）、修改 tools/local-obligations.cjs、模型连接（修改 tools/openai-service.cjs）、评审（修改 web/argument-audit.js），共涉及 7 个文件。
+  - 文件变更：tools/argument-review.cjs 的函数变动涉及 tasks、construct、history、previousOutcome。
+  - 文件变更：tools/local-obligations.cjs 的函数变动涉及 ledger。
+  - 文件变更：tools/openai-service.cjs 的函数变动涉及 translateIR。
 - 2026-11-25 · Hui Zheng · Separate proof construction from configurable expert audits ([87db1ad](https://github.com/RTS-SYSU/AutoVISA/commit/87db1ad9f7b68b08b93fbf0b8c87a3a830f6c7c1)) <!-- commit:87db1ad9f7b68b08b93fbf0b8c87a3a830f6c7c1 -->
+  - 文件变更：修改 .gitignore、文档（修改 README.md）、分析模型与 Prosa 声明（新增 configs/prosa-ir-catalog.json）、新增 skills/extract-paper-contributions/SKILL.md、新增 skills/select-proof-targets/SKILL.md，共涉及 34 个文件。
+  - 文件变更：tools/analysis-ir.cjs 的函数变动涉及 snapshot、searchLibrary、statements、expressions。
+  - 文件变更：tools/argument-review.cjs 的函数变动涉及 term、encode、tasks、construct。
+  - 文件变更：tools/check\_argument.py 的函数变动涉及 check、run。
 - 2026-11-18 · Hui Zheng · Document and retain the verified runtime contract under docs ([4181e34](https://github.com/RTS-SYSU/AutoVISA/commit/4181e34328192c274121a8d963d3dc70001371ff)) <!-- commit:4181e34328192c274121a8d963d3dc70001371ff -->
+  - 文件变更：修改 .gitattributes、修改 .gitignore、文档（修改 README.md）、修改 configs/case11-ir-profile.json、修改 configs/case11-project-choices.json，共涉及 9 个文件。
 - 2026-11-18 · Hui Zheng · Keep dev focused on runtime sources and remove development-only assets ([ae28cf4](https://github.com/RTS-SYSU/AutoVISA/commit/ae28cf4b5f37aa81d7efb617cfe4e117b8a8bbd0)) <!-- commit:ae28cf4b5f37aa81d7efb617cfe4e117b8a8bbd0 -->
+  - 文件变更：修改 .gitattributes、修改 .gitignore、删除 .impeccable/design.json、删除 DESIGN.md、删除 GLOSSARY.md，共涉及 96 个文件。
+  - 文件变更：tools/check\_msa.py 的函数变动涉及 check。
 - 2026-11-18 · Hui Zheng · Initialize AutoVISA analysis platform and interactive workspace ([1d151fe](https://github.com/RTS-SYSU/AutoVISA/commit/1d151fe560ec4c839b844bb3ada934f0c2a24ae2)) <!-- commit:1d151fe560ec4c839b844bb3ada934f0c2a24ae2 -->
+  - 文件变更：新增 .gitattributes、新增 .gitignore、新增 .impeccable/design.json、新增 DESIGN.md、新增 GLOSSARY.md，共涉及 175 个文件。
+  - 文件变更：src/platform\_core/analysis\_ir/case11.py 的函数变动涉及 var、call、binary、quantify。
+  - 文件变更：src/platform\_core/analysis\_ir/language.py 的函数变动涉及 \_\_init\_\_、identifier、expression、shape。
+  - 文件变更：src/platform\_core/analysis\_ir/service.py 的函数变动涉及 \_\_init\_\_、install、prepare、\_differences。
 
 - 2026-11-28 · ZH-Ther · Unify model inputs and proof obligations in the proof canvas ([bad8ea4](https://github.com/RTS-SYSU/AutoVISA/commit/bad8ea4e4246b72ff4e564510f3d16b90288e510)) <!-- commit:bad8ea4e4246b72ff4e564510f3d16b90288e510 -->
+  - 文件变更：开发日志（新增 .github/development-log.yml）、修改 .gitignore、开发日志（新增 DEVELOPMENT\_LOG.md）、文档（修改 README.md）、证明画布与检查（新增 docs/proof-canvas.md），共涉及 26 个文件。
+  - 文件变更：tools/canvas-proof.cjs 的函数变动涉及 file、read、write、exec。
+  - 文件变更：tools/check\_canvas\_module.py 的函数变动涉及 run。
+  - 文件变更：tools/openai-service.cjs 的函数变动涉及 methodInstructions、withMethod、translateIR、draft。
 
 - 2026-11-26 · On0124 · Add visual PDF extraction and refine proof workflows ([00fd7e4](https://github.com/RTS-SYSU/AutoVISA/commit/00fd7e40edad15a55fe08b111ba7ba8f57354dce)) <!-- commit:00fd7e40edad15a55fe08b111ba7ba8f57354dce -->
+  - 文件变更：推理与技能（修改 skills/builtin-reasoning.json）、评审（修改 tools/argument-review.cjs）、修改 tools/check\_argument.py、修改 tools/derivation-graph.cjs、修改 tools/local-obligations.cjs，共涉及 14 个文件。
+  - 文件变更：tools/argument-review.cjs 的函数变动涉及 tasks、construct、history、previousOutcome。
+  - 文件变更：tools/check\_argument.py 的函数变动涉及 check。
+  - 文件变更：tools/derivation-graph.cjs 的函数变动涉及 validReasoningEvidence、expand、forReader。
