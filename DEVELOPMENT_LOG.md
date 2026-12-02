@@ -14,6 +14,10 @@ GitHub 的[实时提交记录](https://github.com/RTS-SYSU/AutoVISA/commits/dev/
 
 <!-- commit history -->
 
+- 2026-12-02 · On0124 · Clarify the project directory and proof status previews ([ec56bdd](https://github.com/RTS-SYSU/AutoVISA/commit/ec56bdd989a44385c48e4d334a54750858f267f3)) <!-- commit:ec56bdd989a44385c48e4d334a54750858f267f3 -->
+  - 文件变更：工作台与导航（修改 web/autovisa-workspace.html）、证明画布与检查（修改 web/proof-canvas.css）、界面语言（修改 web/ui-language.js）。
+  - 文件变更：web/autovisa-workspace.html 的界面文字变动涉及 Open record、Delete、Research projects、Start a project。
+
 - 2026-12-01 · ZH-Ther · Describe feature changes in the automated development log ([1ac539d](https://github.com/RTS-SYSU/AutoVISA/commit/1ac539dc7dcd241d54e64b01bbf50de7c3dac7fa)) <!-- commit:1ac539dc7dcd241d54e64b01bbf50de7c3dac7fa -->
   - 功能变更：开发日志按成员和提交展示具体功能说明；未填写 Feature 的提交会依据实际差异列出文件操作及可识别的界面文字或函数改动。
   - 功能变更：首次运行会补充旧条目，之后重复运行保持幂等，并保留已有的人工功能说明。
