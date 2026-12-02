@@ -41,6 +41,7 @@
 #rt-workspace .rail{gap:26px;min-height:690px}
 #rt-workspace .navrow{width:100%;border:0;background:transparent;text-align:left;min-height:37px}
 #rt-workspace .navrow:hover{background:var(--rt-soft);color:var(--rt-blue)}
+#rt-workspace a.navrow{text-decoration:none}
 #rt-workspace .navrow.active{background:var(--rt-panel);color:var(--rt-blue)}
 #rt-workspace .navrow.parent-active{color:var(--rt-ink);font-weight:500}
 #rt-workspace .project-nav{margin:3px 0 10px 16px;padding-left:7px;border-left:1px solid var(--rt-line);display:grid;gap:3px}
@@ -98,7 +99,7 @@
 #rt-workspace math{font-family:'Cambria Math',math,serif;color:var(--rt-ink)}#rt-workspace math[display="block"]{margin:0 auto}
 #rt-workspace .project-form{max-width:640px}#rt-workspace .project-form input{padding:10px 12px;border:1px solid var(--rt-line);border-radius:7px;background:var(--rt-panel)}#rt-workspace .project-entry h2,#rt-workspace .breadcrumb button{overflow-wrap:anywhere}
 </style>
-<script src="./vendor/jszip/jszip.min.js"></script><script src="./document-reader.js"></script><script src="./argument-audit.js"></script><script src="./evidence-ledger.js"></script><script src="./derivation-view.js"></script><script src="./reasoning-skills.js"></script>
+<script src="./vendor/jszip/jszip.min.js"></script><script src="/workspace-storage.js"></script><script src="./document-reader.js"></script><script src="./argument-audit.js"></script><script src="./evidence-ledger.js"></script><script src="./derivation-view.js"></script><script src="./reasoning-skills.js"></script>
 <style>
 #rt-workspace #av-input-form{align-content:start;gap:16px}.scope-dialog{max-width:min(480px,85vw);border:1px solid #a5aaba;border-radius:10px;padding:22px;font:15px/1.55 system-ui}#rt-workspace .reuse-note{font-size:13px;border-left:2px solid var(--rt-line);padding-left:10px;margin:.35em 0 .6em 1.4em;color:var(--rt-muted)}#rt-workspace .reuse-note summary{cursor:pointer}#rt-workspace .reuse-note code{overflow-wrap:anywhere}#rt-workspace .msa-entry+.msa-entry{margin-top:.7em}#rt-workspace .ir-page{max-width:1000px}#rt-workspace .ir-section{display:grid;gap:10px}#rt-workspace .ir-item{border:1px solid var(--rt-line);background:var(--rt-panel);border-radius:8px;padding:14px 18px;line-height:1.6}#rt-workspace .ir-item>div,#rt-workspace .ir-item>details{margin-top:6px}#rt-workspace .ir-item h3{font-size:15px}#rt-workspace .ir-item pre{white-space:pre-wrap}#rt-workspace .ir-declaration small{overflow-wrap:anywhere}#rt-workspace .ir-bound{border-left:3px solid var(--rt-blue);padding-left:10px}#rt-workspace .ir-item summary{cursor:pointer}#rt-workspace .source-editor{align-items:start}#rt-workspace .msa-field,#rt-workspace .msa-analysis{border:1px solid var(--rt-line);border-radius:9px;padding:16px;background:var(--rt-panel);min-width:0}#rt-workspace .msa-analysis>.msa-field{border:0;border-radius:0;padding:12px 0 0}#rt-workspace .msa-analysis>.msa-field+.msa-field{margin-top:14px;border-top:1px solid var(--rt-line)}#rt-workspace .msa-heading{display:flex;align-items:center;justify-content:space-between;gap:10px}#rt-workspace .msa-heading h3,#rt-workspace .msa-analysis h3{margin:0}#rt-workspace .msa-field .av-reading{max-width:84ch;font-size:15px;line-height:1.65}#rt-workspace .msa-field .av-reading ul{margin:.5em 0;padding-inline-start:1.4em}#rt-workspace .msa-field .av-reading li{margin:.35em 0}#rt-workspace .msa-field textarea{width:100%;min-height:12rem;margin-top:.6em;font:14px/1.55 ui-monospace,monospace;box-sizing:border-box}#rt-workspace .msa-sources{margin-top:.6em}#rt-workspace .inline-cite{font-size:.85em}#rt-workspace .latex-block{overflow-x:auto}#rt-workspace .source-editor{display:grid;gap:18px;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
 #openai-dialog{background:Canvas;color:CanvasText;border:1px solid #98a2b3;border-radius:12px;padding:22px;width:min(440px,90vw);max-height:88vh;overflow:auto;font:14px/1.45 system-ui}#openai-dialog::backdrop{background:#10182866}#openai-dialog h2{margin:0 0 16px}#openai-dialog [hidden]{display:none!important}#openai-dialog form,#openai-dialog label{display:grid;gap:6px}#openai-dialog form{gap:12px}#openai-dialog input:not([type=checkbox]),#openai-dialog select{font:inherit;padding:7px;border:1px solid #9ba3b0;border-radius:5px}#openai-dialog label.remember-key,.connection-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}#openai-dialog button{font:inherit;padding:6px 10px;cursor:pointer}#openai-dialog [role=status]{margin:0}#rt-workspace .pdf-sheet{max-height:65vh;overflow:auto;background:#f1f3f5;border:1px solid #d5dbe0;padding:8px}#rt-workspace .pdf-sheet canvas{width:100%;height:auto}#rt-workspace .pdf-preview{display:grid;gap:8px}#rt-workspace .av-reading{line-height:1.65;overflow-wrap:anywhere}#rt-workspace .av-reading p{margin:.45em 0}#rt-workspace .av-plain{white-space:pre-wrap}#rt-workspace .stack>section>.av-reading{max-height:60vh;overflow:auto}#rt-workspace .source-editor>*{min-width:0}#rt-workspace textarea.source-text{width:100%;height:340px;white-space:pre-wrap;font:inherit;color:inherit}
@@ -586,7 +587,9 @@
   </div>
 </div>
 <script>
-(() => {
+(async () => {
+  try { await WorkspaceStorage.ready(); }
+  catch (error) { WorkspaceStorage.status(error.message); return; }
   /** @type {HTMLElement} Root element for this interactive design, isolated from the product app. */
   const root = document.getElementById('rt-workspace');
   /** @type {Object<string, Object>} Stage definitions and artifact ownership for the example route. */
@@ -618,8 +621,7 @@
     'expert-audit':['Audit','shield-check'],
     runs:['Runs','history'],
     resources:['Resources','library'],
-    settings:['Settings','settings'],
-    help:['Help','circle-help']
+    settings:['Settings','settings']
   };
   /** @type {Array<string>} Modules scoped to the selected project, nested under Projects. */
   const workspaceNavigation=['projects','resources'];
@@ -770,7 +772,7 @@
       </div>`;
   }
   /** @param {string} id Immutable project ID. Deleted IDs keep stale tabs from restoring content. */
-  function wasDeleted(id){return localStorage.getItem('autovisa.removed.'+id)==='1';}
+  function wasDeleted(id){return WorkspaceStorage.getItem('autovisa.removed.'+id)==='1';}
 
   /** @param {Object} target Exact project selected in the directory. */
   function confirmProjectDeletion(target){
@@ -791,19 +793,19 @@
       try{
         const result=await modelRequest('delete-project',{project:target.id});
         if(result.deleted!==true)throw Error('Project deletion was not confirmed by the local service.');
-        const saved=JSON.parse(localStorage.getItem(storageKey));
+        const saved=JSON.parse(WorkspaceStorage.getItem(storageKey));
         const directory=saved?.projects||projects;
         const copies=new Set([...(target.documents||[]),...(directory.find(p=>p.id===target.id)?.documents||[])].map(doc=>doc.id));
         for(const other of directory)if(other.id!==target.id)for(const doc of other.documents||[])copies.delete(doc.id);
         await clearProjectPdfs(target.id,copies);
-        localStorage.setItem('autovisa.removed.'+target.id,'1');
-        if(target.manualCanvasId)localStorage.removeItem(ProofCanvas.key(target.id)+'.manual.'+target.manualCanvasId);
-        localStorage.removeItem(ProofCanvas.key(target.id));
-        for(const run of target.paperRuns||[])localStorage.removeItem(ProofCanvas.key(target.id)+'.'+run.id);
-        const latest=JSON.parse(localStorage.getItem(storageKey));
+        WorkspaceStorage.setItem('autovisa.removed.'+target.id,'1');
+        if(target.manualCanvasId)WorkspaceStorage.removeItem(ProofCanvas.key(target.id)+'.manual.'+target.manualCanvasId);
+        WorkspaceStorage.removeItem(ProofCanvas.key(target.id));
+        for(const run of target.paperRuns||[])WorkspaceStorage.removeItem(ProofCanvas.key(target.id)+'.'+run.id);
+        const latest=JSON.parse(WorkspaceStorage.getItem(storageKey));
         const remaining=(latest?.projects||projects).filter(item=>!wasDeleted(item.id));
         const current=remaining.find(item=>item.id===(latest?.current||project.id))||remaining[0];
-        localStorage.setItem(storageKey,JSON.stringify({projects:remaining,current:current?.id||null}));
+        WorkspaceStorage.setItem(storageKey,JSON.stringify({projects:remaining,current:current?.id||null}));
         location.replace(location.pathname+'?view=projects');
       }catch(error){
         status.textContent=error.message+' You can retry deletion.';
@@ -1045,7 +1047,7 @@
     paperChecks.set(doc,ticket);
     if(owner===project)render();
     try{
-      const response=await fetch('/api/paper-verification',{
+      const response=await WorkspaceStorage.request('/api/paper-verification',{
         method:'POST', headers:{'Content-Type':'application/pdf','Accept':'application/x-ndjson'}, body:file,
       });
       if(!response.ok)return;
@@ -1254,7 +1256,7 @@
     const taskKey=route==='canvas-agent'&&payload?.action?'canvas-agent/'+payload.action:route;
     const selected=methods[taskKey]||methods[route];
     if(payload&&selected)payload={...payload,aiMethod:selected};
-    const response=await fetch('/api/openai/'+route,{method:payload?'POST':'GET',headers:payload?{'Content-Type':'application/json'}:{},body:payload?JSON.stringify(payload):undefined});
+    const response=await WorkspaceStorage.request('/api/openai/'+route,{method:payload?'POST':'GET',headers:payload?{'Content-Type':'application/json'}:{},body:payload?JSON.stringify(payload):undefined});
     const result=await response.json().catch(()=>({error:'Restart the local AutoVISA service to enable OpenAI settings.'}));
     if(!response.ok||result.error)throw Error(result.error||'Local service unavailable.');
     return result;
@@ -1274,6 +1276,11 @@
       if(!dialog.isConnected)return;
       dialog.innerHTML=`<h2 id="connection-title">OpenAI connection</h2><form><label>API key<input type="password" name="key" autocomplete="off" spellcheck="false" placeholder="Enter your key"></label><span data-key-status></span>${config.canRemember?'<label class="remember-key"><input type="checkbox" name="keep"> Remember new key on this Windows account</label>':''}<label>Model ID<input name="model" list="api-models" required value="${esc(config.model)}"></label><datalist id="api-models"></datalist><label data-catalog hidden>Available models<select data-available></select></label><label>Reasoning effort<select name="effort">${['default','none','minimal','low','medium','high','xhigh'].map(e=>'<option '+(e===config.effort?'selected':'')+'>'+e+'</option>').join('')}</select></label><details><summary>Organization and project</summary><label>Organization ID (optional)<input name="org" value="${esc(config.organization)}"></label><label>OpenAI project ID (optional)<input name="projectId" value="${esc(config.project)}"></label></details><div class="connection-actions"><button type="submit">Save connection</button><button type="button" data-check>Test model access</button><button type="button" data-models>List models</button></div><p role="status" aria-live="polite"></p><div class="connection-actions"><button type="button" data-close>Done</button><button type="button" data-forget>Forget saved key</button></div></form>`;
       const form=dialog.querySelector('form'),controls=form.elements,status=form.querySelector('[role=status]');
+      if(config.hosted){
+        const note=document.createElement('p');
+        note.textContent='Use your own OpenAI API key. It is cleared when you sign out or your session expires.';
+        form.before(note);
+      }
       function keyStatus(){
         form.querySelector('[data-key-status]').textContent=({session:'Key available for this service session.',windows:'Key saved with Windows encryption.',environment:'Using the OPENAI_API_KEY environment variable.'})[config.keySource]||'No key configured.';
         form.querySelector('[data-forget]').hidden=!['session','windows'].includes(config.keySource);
@@ -1806,7 +1813,7 @@
     navigate(workspace?'derivation':'runs');state.runTab='derivation';syncArgumentLink(version,step);render();remember();
   }
   function skillUsage(id,operations){
-    const saved=JSON.parse(localStorage.getItem(storageKey))?.projects||[];
+    const saved=JSON.parse(WorkspaceStorage.getItem(storageKey))?.projects||[];
     const directory=new Map([...projects,...saved].map(p=>[p.id,p]));
     const uses=[];
     for(const owner of directory.values()){
@@ -1872,6 +1879,66 @@
     return '<section><h2>Verification reports</h2><div class="action-row">'+docs.map(doc=>
       `<button type="button" class="control" data-project-report="${esc(project.id)}" data-paper-report="${esc(doc.id)}">${esc(doc.title||doc.name)}</button>`).join('')+'</div></section>';
   }
+  let proofTools;
+  let readingProofTools = false;
+
+  function proofToolStatusBody(){
+    if(location.protocol==='file:')return '<p>Start the AutoVISA server to check proof tools.</p>';
+    if(!proofTools)return '<p>Checking proof tools…</p>';
+    if(proofTools.error)return '<p>Could not read proof tool status.</p>'+actionButton('retry-proof-tools','Retry');
+
+    const {rocq,prosa}=proofTools;
+    const statuses={
+      ready:'Minimal proof passed',
+      'not-configured':'Not configured',
+      'not-checked':'Not checked',
+      'check-failed':'Tool check failed',
+      'out-of-memory':'Prosa import exceeded the sandbox memory limit'
+    };
+    const pin=prosa.pinned===true?'Pinned':prosa.pinned===false?'Not pinned':'—';
+    return table(['Proof tool','Version','Version pin','Status'],[
+      ['Rocq',rocq.version||'—','—',statuses[rocq.status]||'Not checked'],
+      ['Prosa',prosa.version||'—',pin,prosa.status==='ready'?'Prosa import and proof passed':statuses[prosa.status]||'Not checked']
+    ]);
+  }
+
+  async function readProofTools(){
+    if(readingProofTools||location.protocol==='file:')return;
+    readingProofTools=true;
+    proofTools=undefined;
+    const update=()=>{
+      const panel=root.querySelector('[data-proof-tool-status]');
+      if(panel)panel.innerHTML=proofToolStatusBody();
+    };
+    update();
+    try{
+      const response=await WorkspaceStorage.request('/api/proof-tools/status');
+      if(!response.ok)throw Error('Could not read proof tool status.');
+      const result=await response.json();
+      if(!result?.rocq||!result?.prosa)throw Error('Missing proof tool status.');
+      proofTools=result;
+    }catch{
+      proofTools={error:true};
+    }finally{
+      readingProofTools=false;
+      update();
+    }
+  }
+
+  function settingsBody(){
+    const tabs=moduleTabs('settingsTab',[['general','General'],['models','Model service'],['proof','Proof tools']]);
+    let content;
+    if(state.settingsTab==='general'){
+      const options=[['system','Follow system'],['light','Light'],['dark','Dark']];
+      content=`<label class="field av-picker">Appearance<select id="av-appearance">${options.map(([value,label])=>`<option value="${value}" ${state.appearance===value?'selected':''}>${label}</option>`).join('')}</select></label>`;
+    }else if(state.settingsTab==='models'){
+      content=`<h2>OpenAI</h2><p>Draft analysis inputs from a source document.</p>${actionButton('openai-settings','Configure OpenAI',true)}`;
+    }else{
+      content=`<div data-proof-tool-status aria-live="polite">${proofToolStatusBody()}</div><div class="action-row">${pageLink('resources','View proof libraries')}</div>`;
+    }
+    return `${tabs}<div class="artifact-content">${content}</div>`;
+  }
+
   function moduleBody(){
     /** @type {Object} Run selected across project modules. */
     if(state.page==='canvas')return '';
@@ -1957,8 +2024,8 @@
     }
     if(state.page==='resources'&&state.resourceTab==='skills')return moduleTabs('resourceTab',[['skills','Skills'],['libraries','Proof libraries'],['models','Model templates']])+skillUI.libraryPage();
     if(state.page==='resources')return `${moduleTabs('resourceTab',[['skills','Skills'],['libraries','Proof libraries'],['models','Model templates']])}${state.resourceTab==='libraries'?`<div class="resource-row"><div><h2>Prosa</h2><p>Scheduling models, lemmas and analysis theorems</p></div>${projects.some(item=>item.id==='example')?actionButton('prosa','Explore example route',true):''}</div><details class="help-item"><summary>Reuse requirements</summary><p>Match the model, discharge the premises, then check the proof and its dependencies in Rocq.</p></details>`:`<div class="resource-row"><div><h2>Single-processor DM</h2><p>Integer time · Sporadic tasks · Preemptive scheduling</p></div>${projects.some(item=>item.id==='example')?recordLink(3,'Open example model','modeling'):''}</div>`}`;
-    if(state.page==='settings')return `${moduleTabs('settingsTab',[['general','General'],['models','Model service'],['proof','Proof tools']])}<div class="artifact-content">${state.settingsTab==='general'?`<label class="field av-picker">Appearance<select id="av-appearance">${[['system','Follow system'],['light','Light'],['dark','Dark']].map(([value,label])=>`<option value="${value}" ${state.appearance===value?'selected':''}>${label}</option>`).join('')}</select></label>`:state.settingsTab==='models'?`<h2>OpenAI</h2><p>Draft analysis inputs from a source document.</p>${actionButton('openai-settings','Configure OpenAI',true)}`:`${table(['Proof tool','Environment'],[['Rocq','Not configured'],['Prosa','Not pinned']])}<div class="action-row">${pageLink('resources','View proof libraries')}</div>`}</div>`;
-    return `<h2>Working with AutoVISA</h2>${[['How do I start?','Open a project, select Documents, review the model, assumptions and analysis, including the intended guarantee.'],['How do I revise a run?','Choose Revise inputs, review the differences, then freeze a new run. Compare it with its parent in Runs.'],['Where is the evidence?','Select a workflow stage and an output. Verification links open obligations to their original artifacts.'],['What does this prototype run?','Inputs, snapshots and comparisons work locally. Imported text, citations and snapshots stay in this browser. OpenAI can draft inputs from a selected document.']].map(([question,answer])=>`<details class="help-item"><summary>${question}</summary><p>${answer}</p></details>`).join('')}`;
+    if(state.page==='settings')return settingsBody();
+    return '';
   }
   /** Update shared navigation, breadcrumbs and the selected module.
    * @returns {void}
@@ -1983,8 +2050,9 @@
     const navigation=workspaceNavigation.map(navButton).join('')+
       (projectOpen||sharedRecord?`<div class="project-nav" role="group" aria-label="Project navigation">${projectNavigation.map(id=>sharedRecord&&id!=='expert-audit'?navButton(id).replace('<button ','<button disabled title="Open this project in your workspace to navigate its pages" '):navButton(id)).join('')}</div>`:'');
     root.querySelector('#av-navigation').innerHTML=navigation;
-    root.querySelector('#av-utilities').innerHTML=navButton('settings')+navButton('help');
-    root.querySelector('#av-mobile-links').innerHTML=navigation+navButton('settings')+navButton('help');
+    const utilities=navButton('settings')+`<a class="navrow" href="/login">${icon('user-round')}Account</a>`;
+    root.querySelector('#av-utilities').innerHTML=utilities;
+    root.querySelector('#av-mobile-links').innerHTML=navigation+utilities;
     root.querySelector('#av-breadcrumb').innerHTML=projectOpen?`<button type="button" data-page="projects">Projects</button><span>/</span><button type="button" data-page="overview">${esc(project.name)}</button><span>/</span>${Object.hasOwn(runPages,state.page)?`<button type="button" data-page="runs">Runs</button><span>/</span>`:''}<strong>${runPages[state.page]||pages[state.page][0]}</strong>`:`<strong>${pages[state.page][0]}</strong>`;
     /** @type {boolean} Only the example record has a graph to inspect. */
     const showGraph=state.page==='derivation'&&isExample()&&state.activeId===exampleRun.id;
@@ -2000,6 +2068,7 @@
     const history=state.page==='runs'&&recordFor(state.activeId).id&&project.paperRuns?.length?recordSection('Reasoning runs',paperFlow.history(project)):'';
     panel.innerHTML=showGraph?'':`<div class="pagehead"><h1>${title}</h1>${scope?'<p class="record-context">'+esc(scope)+'</p>':''}${directory?projectDirectoryActions():''}</div><div class="page-content">${history}${moduleBody()}<p class="local-feedback" id="av-feedback" role="status">${esc(feedback)}</p></div>`;
     root.style.colorScheme=state.appearance==='system'?'light dark':state.appearance;
+    try{localStorage.setItem('autovisa.appearance',state.appearance);}catch{/* Use the current theme without browser storage. */}
   }
   /** Navigate without discarding the previously inspected derivation artifact.
    * @param {string} page Valid destination page.
@@ -2196,6 +2265,7 @@
     /** @type {Array<string>} Selected artifact descriptor. */
     const artifact=stage.outputs[state.artifact]||stage.outputs[0];
     renderModule();
+    if(state.page==='settings'&&state.settingsTab==='proof'&&!proofTools)void readProofTools();
     const auditBody=root.querySelector('#av-target-audit');
     if(auditBody)leaveAudit=ProofCanvas.mountAudit(auditBody,project,recordFor(state.activeId),page=>{navigate(page);render();remember();},{rememberReview:rememberTargetReview},auditRecord);
     if(state.page==='reasoning')paperFlow.restore(project);
@@ -2274,10 +2344,10 @@
   function remember(announce=false){
     try{
       project.workspace=structuredClone(state);
-      const persisted=JSON.parse(localStorage.getItem(storageKey));
+      const persisted=JSON.parse(WorkspaceStorage.getItem(storageKey));
       const directory=new Map(projects.map(item=>[item.id,item]));
       for(const item of persisted?.projects||[])if(!directory.has(item.id))directory.set(item.id,item);
-      localStorage.setItem(storageKey,JSON.stringify({projects:[...directory.values()].filter(item=>!wasDeleted(item.id)),current:project.id}));
+      WorkspaceStorage.setItem(storageKey,JSON.stringify({projects:[...directory.values()].filter(item=>!wasDeleted(item.id)),current:project.id}));
       if(announce)root.querySelector('#av-feedback').textContent=runName(state.activeId)+' saved.';
       return true;
     }catch{
@@ -2585,6 +2655,7 @@
       return;
     }
     if(button.dataset.moduleAction==='openai-settings'){connectionDialog();return;}
+    if(button.dataset.moduleAction==='retry-proof-tools'){void readProofTools();return;}
     if(button.dataset.moduleAction==='retry-preparation'){loadIR(project,state.activeId,true);return;}
     if(button.dataset.moduleAction==='export-ir'){downloadIR();return;}
     if(button.dataset.moduleAction==='generate-msa'){
@@ -2802,16 +2873,20 @@
   const storageKey='autovisa.workspace.v4';
   try{
     /** @type {Object|null} Older single-project saves belong to the seeded case study. */
-    const saved=JSON.parse(localStorage.getItem(storageKey));
+    const saved=JSON.parse(WorkspaceStorage.getItem(storageKey));
     if(Array.isArray(saved?.projects)){
       projects=saved.projects.filter(item=>!wasDeleted(item.id));project=projects.find(item=>item.id===saved.current)||projects[0]||{id:null};
-      if(projects.length!==saved.projects.length)localStorage.setItem(storageKey,JSON.stringify({projects,current:project.id}));
+      if(projects.length!==saved.projects.length)WorkspaceStorage.setItem(storageKey,JSON.stringify({projects,current:project.id}));
       restore(project.workspace&&{...project.workspace,designVersion:4});
     }else restore(saved);
   }catch{/* A fresh tab can run without storage. */}
   /** Optional deep link to a locally stored project and immutable run. */
   let argumentStart=null;
   const targetParams=new URLSearchParams(location.search);
+  if(targetParams.get('view')==='help'){
+    targetParams.set('view','projects');
+    history.replaceState(null,'','?'+targetParams);
+  }
   if(targetParams.get('view')==='audit')targetParams.set('view','expert-audit');
   if(targetParams.get('view')==='documents'){
     const target=projects.find(p=>p.id===targetParams.get('project'));
@@ -2857,10 +2932,12 @@
   if(new URLSearchParams(location.search).get('start')==='new'){navigate('projects');creating=true;}
   root.querySelector('#rt-search').value=state.query;
   render();
-  window.addEventListener('DOMContentLoaded',()=>{
+  const drawOnLoad=()=>{
     if(window.lucide)window.lucide.createIcons({attrs:{width:16,height:16}});
     renderMath();requestAnimationFrame(drawGraphs);
-  });
+  };
+  if(document.readyState==='loading')window.addEventListener('DOMContentLoaded',drawOnLoad,{once:true});
+  else drawOnLoad();
   document.getElementById('av-katex').addEventListener('load',()=>{renderMath();requestAnimationFrame(drawGraphs);});
   if(window.ResizeObserver){diagramObserver=new ResizeObserver(drawGraphs);diagramObserver.observe(root);}else window.addEventListener('resize',drawGraphs);
 })();

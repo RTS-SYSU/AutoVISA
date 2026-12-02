@@ -26,7 +26,7 @@
   const manualFields={variables:'System model',assumptions:'Assumptions',statement:'Target',formal:'Formal statement (Rocq)',code:'Proof script'};
   function startManual(project,inputs){
     const run=(inputs.analysisIR?null:project.manualCanvasId)||crypto.randomUUID(),storage=key(project.id)+'.manual.'+run;
-    const raw=localStorage.getItem(storage);
+    const raw=WorkspaceStorage.getItem(storage);
     let graph=raw?JSON.parse(raw):G.create({}, {id:run,goal:inputs.goal});
     const target=graph.nodes.find(n=>n.id==='THM-01');
     const values={variables:inputs.model,statement:inputs.goal,assumptions:inputs.assumptions,formal:inputs.formal,source:'Manual input'};
@@ -34,7 +34,7 @@
     if(inputs.analysisIR)graph.analysisIR=structuredClone(inputs.analysisIR);
     graph.inputAnalysis=inputs.analysis;graph.layout.target=target.id;graph.layout.selected=target.id;
     G.classifyInputs(graph);
-    localStorage.setItem(storage,JSON.stringify(graph));
+    WorkspaceStorage.setItem(storage,JSON.stringify(graph));
     project.manualCanvasId=run;project.paperCanvasId=null;
   }
   function historyHtml(record){
@@ -62,7 +62,7 @@
       this.workspace=workspace;this.paperRun=project.paperRuns?.find(r=>r.id===project.paperCanvasId&&r.screen==='done');
       this.manualRun=!this.paperRun&&project.manualCanvasId;
       this.storage=key(project.id)+(this.paperRun?'.'+this.paperRun.id:this.manualRun?'.manual.'+this.manualRun:'');this.run=run;
-      this.raw=localStorage.getItem(this.storage);
+      this.raw=WorkspaceStorage.getItem(this.storage);
       this.g=this.raw?JSON.parse(this.raw):this.paperRun?G.fromPaper(this.paperRun):G.create(project,run);
       if(this.paperRun)G.preparePaperGraph(this.g);
       G.classifyInputs(this.g,this.paperRun);
@@ -318,7 +318,7 @@
       const saveReview=(item,values)=>{
         const n=this.g.nodes.find(n=>n.id===item.n.id);
         if(!n||this.reviewKey(n)!==item.key||this.controller.signal.aborted)return false;
-        if(localStorage.getItem(this.storage)!==this.raw)throw Error('Another tab updated this graph. Reload before retrying.');
+        if(WorkspaceStorage.getItem(this.storage)!==this.raw)throw Error('Another tab updated this graph. Reload before retrying.');
         n.sourceReview={...this.sourceReview(n),...values,key:item.key};
         if(!this.save())throw Error('Graph changed. Reload before retrying.');
         return true;
@@ -429,7 +429,7 @@
       if(assist)void generate();else if(candidate&&!n.formal)preview(candidate);
       form.onsubmit=e=>{
         e.preventDefault();const data=new FormData(form),note=String(data.get('note')).trim();if(!note)return;
-        if(this.g.revision!==base||this.g.layout.target!==target||localStorage.getItem(this.storage)!==this.raw){status.textContent='The proof has changed. Reopen this obligation to review its current premises.';return;}
+        if(this.g.revision!==base||this.g.layout.target!==target||WorkspaceStorage.getItem(this.storage)!==this.raw){status.textContent='The proof has changed. Reopen this obligation to review its current premises.';return;}
         if(this.reviewBusy){status.textContent='Source review is running. Save when it finishes.';return;}
         const before=this.g,bind=data.has('bind')&&draft;
         this.g=G.apply(before,{base,id:n.id,action:'edit',values:bind?{formal:draft.formal,code:draft.code}:{}});
@@ -531,10 +531,10 @@
     }
     async proofRequest(data){
       if(data.snapshot&&!data.action.startsWith('flow-'))data={...data,snapshot:G.checkerSnapshot(data.snapshot)};
-      const ask=url=>fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data),signal:this.controller.signal});
+      const ask=url=>WorkspaceStorage.request(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data),signal:this.controller.signal});
       let r=await ask(this.proofUrl||'/api/canvas-proof');
       const oldService=r.status===422&&data.action.startsWith('flow-')&&(await r.clone().json()).error==='Unsupported proof operation.';
-      if((r.status===404||oldService)&&!this.proofUrl&&['localhost','127.0.0.1'].includes(location.hostname)){
+      if(!WorkspaceStorage.hosted()&&(r.status===404||oldService)&&!this.proofUrl&&['localhost','127.0.0.1'].includes(location.hostname)){
         const url=new URL('/api/canvas-proof',location.href);url.port=Number(location.port)+10000;
         r=await ask(url);if(r.ok)this.proofUrl=url.href;
       }
@@ -674,7 +674,7 @@
             e.preventDefault();const button=e.submitter;if(!button||button.disabled)return;
             button.disabled=true;
             try{
-              if(localStorage.getItem(this.storage)!==this.raw)throw Error('Reload the changed graph before reviewing it.');
+              if(WorkspaceStorage.getItem(this.storage)!==this.raw)throw Error('Reload the changed graph before reviewing it.');
               record=await this.proofRequest({action:'review-'+button.value,snapshot,sequence:record.events.length,...Object.fromEntries(new FormData(form))});
               this.workspace.rememberReview?.(record);
               refresh();
@@ -842,8 +842,8 @@
     save(){
       try{
         this.g.layout.proofPath=this.path;
-        if(localStorage.getItem(this.storage)!==this.raw)throw Error('Another tab updated this graph. Reload before editing.');
-        const raw=JSON.stringify(this.g);localStorage.setItem(this.storage,raw);this.raw=raw;
+        if(WorkspaceStorage.getItem(this.storage)!==this.raw)throw Error('Another tab updated this graph. Reload before editing.');
+        const raw=JSON.stringify(this.g);WorkspaceStorage.setItem(this.storage,raw);this.raw=raw;
         return true;
       }catch(err){this.say('Unsaved · '+err.message);return false;}
     }
@@ -1112,9 +1112,9 @@
       this.right=true;this.draw();
       let result,error;
       try{result=await this.request('canvas-agent',task);}catch(err){error=err.message;}finally{activeRequests.delete(task.key);}
-      if(localStorage.getItem('autovisa.removed.'+this.project.id)==='1')return;
+      if(WorkspaceStorage.getItem('autovisa.removed.'+this.project.id)==='1')return;
       // Re-read the owning project even if its inspector was closed during the call.
-      const raw=localStorage.getItem(this.storage);if(!raw)return;
+      const raw=WorkspaceStorage.getItem(this.storage);if(!raw)return;
       const latest=JSON.parse(raw),record=latest.tasks.find(t=>t.key===task.key);if(!record)return;
       Object.assign(record,{status:error?'Failed':'Completed',reply:result?.reply,error});
       if(result?.field&&['statement','math','formal','code'].includes(result.field)&&typeof result.value==='string'&&result.value.trim()&&result.value!==n[result.field])

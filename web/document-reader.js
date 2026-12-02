@@ -64,6 +64,14 @@ function openPdfStore() {
 /** @param {string} id Document ID. @param {Blob} [original] New original to save.
  * @param {string} project Project owner. @returns {Promise<Blob|undefined>} Saved original on reads. */
 async function originalPdf(id, original, project) {
+  if (window.WorkspaceStorage?.hosted()) {
+    const response = await WorkspaceStorage.request(`/api/workspace/pdfs/${encodeURIComponent(project)}/${encodeURIComponent(id)}`, original ? {
+      method:'PUT', headers:{'Content-Type':'application/pdf'}, body:original
+    } : {});
+    if (!original && response.status === 404) return undefined;
+    if (!response.ok) throw Error((await response.json()).error);
+    return original || response.blob();
+  }
   const db = await openPdfStore();
   try {
     return await new Promise((resolve, reject) => {
@@ -83,6 +91,12 @@ async function originalPdf(id, original, project) {
 /** @param {string} project Project whose imported copies are being removed.
  * @param {Set<string>} legacyIds Unshared legacy originals referenced by the workspace. */
 async function clearProjectPdfs(project, legacyIds) {
+  if (window.WorkspaceStorage?.hosted()) {
+    if (project === 'example') return;
+    const response = await WorkspaceStorage.request(`/api/workspace/pdfs/${encodeURIComponent(project)}`, {method:'DELETE'});
+    if (!response.ok) throw Error((await response.json()).error);
+    return;
+  }
   const db = await openPdfStore();
   try {
     await new Promise((resolve, reject) => {

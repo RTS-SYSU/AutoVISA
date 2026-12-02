@@ -6,14 +6,15 @@ const irStore=require('./analysis-ir.cjs');
 const graphs=require('./derivation-graph.cjs');
 const argumentReview=require('./argument-review.cjs');
 const stages=['forward','backward','alignment'];
-const skillFile=path.resolve(__dirname,'../artifacts/reasoning-skills/library.json');
-const tasks=new Map();
+const {workspacePath,workspaceMap}=require('./workspace-context.cjs');
+const skillFile=()=>workspacePath('reasoning-skills','library.json');
+const tasks=workspaceMap();
 require('./project-cleanup.cjs').track(tasks, job => job.stage === 'running');
 const digest=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const builtinSkills=require('../skills/builtin-reasoning.json');
 const proofStages=new Set(builtinSkills.filter(skill=>!stages.includes(skill.stage)).map(skill=>skill.stage));
 /** Return all revisions so saved runs can still use their selected skills. */
-function library(){return builtinSkills.concat(fs.existsSync(skillFile)?JSON.parse(fs.readFileSync(skillFile,'utf8')):[]);}
+function library(){return builtinSkills.concat(fs.existsSync(skillFile())?JSON.parse(fs.readFileSync(skillFile(),'utf8')):[]);}
 function defaultSkill(stage){return builtinSkills.findLast(skill=>skill.stage===stage);}
 function problem(message){throw Object.assign(new Error(message),{status:400});}
 /** @param {object} draft Editable Markdown method. @returns {object} Validated fields. */
@@ -30,9 +31,10 @@ function save(draft){
   return skill;
 }
 function writeCustom(entries){
-  fs.mkdirSync(path.dirname(skillFile),{recursive:true});
-  const tmp=skillFile+'.'+randomUUID()+'.tmp';
-  fs.writeFileSync(tmp,JSON.stringify(entries));fs.renameSync(tmp,skillFile);
+  const file=skillFile();
+  fs.mkdirSync(path.dirname(file),{recursive:true});
+  const tmp=file+'.'+randomUUID()+'.tmp';
+  fs.writeFileSync(tmp,JSON.stringify(entries));fs.renameSync(tmp,file);
 }
 // Keep pinned revisions executable for projects in any browser and for saved runs.
 function removeSkill({id,version}){

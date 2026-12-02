@@ -2,7 +2,8 @@
 const fs=require('node:fs'),path=require('node:path'),{randomUUID}=require('node:crypto');
 const irStore=require('./analysis-ir.cjs'),graphs=require('./derivation-graph.cjs');
 const {runChecker}=require('./local-obligations.cjs');
-const store=path.resolve(__dirname,'../artifacts/argument-reviews'),active=new Map();
+const {workspacePath,workspaceMap}=require('./workspace-context.cjs');
+const store=()=>workspacePath('argument-reviews'),active=workspaceMap();
 require('./project-cleanup.cjs').track(active, job => job.stage === 'running');
 const str={type:'string'},array=items=>({type:'array',items}),obj=properties=>({type:'object',additionalProperties:false,properties,required:Object.keys(properties)});
 const contextSchema=obj({parameters:array(obj({name:str,type:str,source:str})),definitions:array(obj({name:str,type:str,value:str,source:str})),assumptions:array(obj({proposition:str,source:str})),goals:array(obj({proposition:str,source:str})),unresolved:array(str)});
@@ -77,15 +78,15 @@ function binding(data){
 }
 /** @param {object} report Append-only attempt, with progress checkpointed in its own file. */
 function save(report){
-  fs.mkdirSync(store,{recursive:true});const file=path.join(store,report.id+'-'+report.attempt+'.json'),tmp=file+'.tmp';
+  fs.mkdirSync(store(),{recursive:true});const file=path.join(store(),report.id+'-'+report.attempt+'.json'),tmp=file+'.tmp';
   fs.writeFileSync(tmp,JSON.stringify(report));fs.renameSync(tmp,file);
 }
 /** @param {object} data Run identity. @returns {object} Latest report for the selected edition. */
 /** @param {string} id Exact edition prefix. @returns {object[]} Attempts in creation order. */
 function history(id){
-  if(!fs.existsSync(store))return [];
-  return fs.readdirSync(store).filter(f=>f.startsWith(id+'-')&&f.endsWith('.json')).sort().map(file=>{
-    const report=JSON.parse(fs.readFileSync(path.join(store,file),'utf8'));
+  if(!fs.existsSync(store()))return [];
+  return fs.readdirSync(store()).filter(f=>f.startsWith(id+'-')&&f.endsWith('.json')).sort().map(file=>{
+    const report=JSON.parse(fs.readFileSync(path.join(store(),file),'utf8'));
     if(report.rounds){
       report.rounds=report.rounds.map(round=>round.map(step=>step.checked&&!step.assumptionAudit?{
         ...step,kernelChecked:true,checked:false,

@@ -8,7 +8,7 @@ import sys
 import tempfile
 
 cfg = json.loads((Path(__file__).resolve().parents[1] / "configs/toolchain.json").read_text())
-prefix = ["opam", "exec", "--root=" + cfg["opam_root"], "--switch=" + cfg["switch"], "--"]
+prefix = [] if os.environ.get("AUTOVISA_ISOLATED_CHECKER") else ["opam", "exec", "--root=" + cfg["opam_root"], "--switch=" + cfg["switch"], "--"]
 env = {k: v for k, v in os.environ.items() if k not in ("COQPATH", "ROCQPATH", "COQFLAGS", "ROCQFLAGS")}
 env["LC_ALL"] = "C"
 source = json.load(sys.stdin)["source"]

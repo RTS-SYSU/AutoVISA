@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>AutoVISA · Account</title>
+<link rel="stylesheet" href="/ui-language.css">
+<script defer src="/ui-language.js"></script>
+<script defer src="/login.js"></script>
+<style>
+:root {
+  color-scheme: light;
+  --page: light-dark(#f4f6fa, #131923);
+  --panel: light-dark(#ffffff, #1c2532);
+  --field: light-dark(#fafbfe, #171f2b);
+  --ink: light-dark(#18243a, #edf2fb);
+  --muted: light-dark(#56647a, #b0bed2);
+  --line: light-dark(#dce2eb, #3d495b);
+  --accent: light-dark(#344eb8, #adc0ff);
+  --soft: light-dark(#edf0ff, #283858);
+  --button: light-dark(#354bc2, #adbfff);
+  --button-hover: light-dark(#2a3fae, #c4d1ff);
+  --button-ink: light-dark(#fff, #18213a);
+  --preview-wash: light-dark(#dfe7ff, #253855);
+  --preview-line: light-dark(#a9b8df, #52678e);
+  --preview-grid: light-dark(#617bad37, #99b0df38);
+  --error-bg: light-dark(#fff5e2, #383021);
+  --error-ink: light-dark(#80530e, #f1ca7d);
+  --shadow: light-dark(#18243a10, #080e1a4d);
+  background: var(--page);
+  color: var(--ink);
+  font: 16px/1.55 Inter, "Segoe UI", "Microsoft YaHei UI", sans-serif;
+}
+* { box-sizing: border-box; }
+body, h1, h2, p, ol { margin: 0; }
+[hidden] { display: none !important; }
+.header-inner { width: min(calc(100% - 48px), 1104px); margin-inline: auto; min-height: 74px; display: flex; align-items: center; }
+.brand { display: inline-flex; align-items: center; gap: 10px; color: var(--ink); font-size: 23px; font-weight: 720; letter-spacing: -.05em; text-decoration: none; }
+.brand-mark { width: 34px; height: 34px; flex: none; }
+main { width: min(calc(100% - 48px), 1104px); margin: clamp(14px, 4vh, 58px) auto 76px; }
+.account-layout { display: grid; grid-template-columns: minmax(0, 1.08fr) minmax(0, .92fr); min-height: 570px; border: 1px solid var(--line); border-radius: 20px; background: var(--panel); box-shadow: 0 16px 44px var(--shadow); overflow: clip; }
+.preview { display: grid; align-content: center; gap: 32px; min-width: 0; padding: clamp(24px, 4.7vw, 62px); border-inline-end: 1px solid var(--line); color: var(--ink); background: radial-gradient(ellipse at 80% 95%, var(--preview-wash), var(--field) 80%); }
+.preview h2 { max-inline-size: 13ch; font-size: clamp(33px, 4.25vw, 55px); font-weight: 730; line-height: 1.08; letter-spacing: -.045em; text-wrap: balance; }
+.preview h2:lang(zh) { letter-spacing: -.024em; }
+.preview p { max-width: 36ch; color: var(--muted); font-size: 15px; margin-top: 16px; }
+.workflow {
+  --branch-gap: 34px;
+  --node-gap: 12px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--branch-gap) var(--node-gap);
+  list-style: none;
+  padding: clamp(13px, 2vw, 22px);
+  border: 1px solid var(--line);
+  border-radius: 15px;
+  background: radial-gradient(var(--preview-grid) 1px, transparent 1px) center / 14px 14px, color-mix(in srgb, var(--panel) 55%, transparent);
+}
+.workflow li { position: relative; display: flex; align-items: center; gap: 9px; min-width: 0; min-height: 65px; padding: 9px 10px; border: 1px solid var(--preview-line); border-radius: 10px; background: var(--panel); box-shadow: 0 2px 5px var(--shadow); }
+.workflow li:last-child { grid-column: 1 / -1; justify-self: center; width: min(100%, 212px); border-color: var(--accent); background: var(--soft); }
+.workflow li::after, .workflow li:first-child::before { content: ""; position: absolute; pointer-events: none; }
+.workflow li::after { top: 100%; inset-inline-start: 50%; block-size: calc(var(--branch-gap) / 2 + 1px); border-inline-start: 1px solid var(--preview-line); }
+.workflow li:first-child::before { top: calc(100% + var(--branch-gap) / 2); inset-inline-start: 50%; inline-size: calc(100% + var(--node-gap) + 2px); border-block-start: 1px solid var(--preview-line); }
+.workflow li:last-child::after { top: auto; bottom: 100%; }
+.step-icon { display: grid; place-items: center; flex: 0 0 31px; height: 31px; border-radius: 7px; background: var(--soft); color: var(--accent); }
+.step-icon svg, .password-toggle svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.workflow li:last-child .step-icon { background: var(--button); color: var(--button-ink); }
+.workflow strong, .workflow small { display: block; }
+.workflow strong { font-size: 13px; font-weight: 700; line-height: 1.25; }
+.workflow small { margin-top: 3px; color: var(--muted); font-size: 11px; line-height: 1.3; }
+.account { display: grid; align-content: center; justify-items: stretch; padding: clamp(28px, 5vw, 64px); }
+.account-inner { width: min(100%, 354px); margin-inline: auto; }
+.account h1 { margin-bottom: 24px; font-size: clamp(29px, 3.2vw, 40px); font-weight: 680; line-height: 1.15; letter-spacing: -.035em; text-wrap: balance; }
+.account p { color: var(--muted); }
+.auth-mode { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin-bottom: 22px; padding: 4px; background: var(--page); border: 1px solid var(--line); border-radius: 10px; }
+.auth-mode button { min-height: 39px; border: 1px solid transparent; border-radius: 7px; color: var(--muted); background: transparent; font-weight: 600; }
+.auth-mode button[aria-pressed="true"] { background: var(--panel); border-color: var(--line); color: var(--accent); box-shadow: 0 1px 3px var(--shadow); }
+#account-form { display: grid; gap: 16px; }
+.field { display: grid; gap: 6px; min-width: 0; }
+.field label { font-weight: 650; font-size: 14px; }
+input, button, .primary { font: inherit; }
+input { width: 100%; min-width: 0; min-height: 48px; border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; background: var(--field); color: var(--ink); }
+.password-control { display: grid; gap: 4px; grid-template-columns: minmax(0, 1fr) auto; align-items: center; padding: 0 4px 0 0; border: 1px solid var(--line); border-radius: 8px; background: var(--field); }
+.password-control input { min-height: 46px; border: 0; background: transparent; }
+.password-control input:focus-visible { outline-offset: -2px; }
+.password-control input::-ms-reveal { display: none; }
+.password-toggle { display: grid; place-items: center; min-width: 44px; min-height: 44px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--muted); }
+.password-toggle:hover:not(:disabled) { background: var(--soft); color: var(--accent); }
+.password-toggle:not([data-password-visible]) .eye-off, .password-toggle[data-password-visible] .eye { display: none; }
+.form-hint { color: var(--muted); font-size: 12px; }
+button, .primary { cursor: pointer; }
+.primary { display: grid; place-items: center; width: 100%; min-height: 48px; margin-top: 3px; padding: 8px 14px; border: 0; border-radius: 8px; background: var(--button); color: var(--button-ink); font-weight: 650; text-decoration: none; }
+.primary:hover:not(:disabled) { background: var(--button-hover); }
+button:disabled { cursor: default; opacity: .55; }
+.secondary-actions { display: flex; flex-wrap: wrap; margin-top: 10px; }
+.secondary-actions button { min-height: 44px; background: transparent; border: 0; padding: 0 3px; color: var(--accent); }
+.secondary-actions button:hover:not(:disabled) { text-decoration: underline; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.account .username { overflow-wrap: anywhere; color: var(--ink); font-weight: 650; margin-bottom: 14px; }
+#auth-status { margin-top: 15px; padding: 10px 12px; border-inline-start: 3px solid var(--error-ink); border-radius: 5px; background: var(--error-bg); color: var(--error-ink); font-size: 14px; overflow-wrap: anywhere; }
+#auth-status:empty { display: none; }
+@media (max-width: 760px) {
+  .header-inner { width: min(calc(100% - 32px), 440px); min-height: 66px; }
+  main { width: min(calc(100% - 32px), 440px); margin-top: 12px; }
+  .account-layout { grid-template-columns: minmax(0, 1fr); min-height: 0; border-radius: 14px; }
+  .preview { display: none; }
+  .account { padding: clamp(22px, 6vw, 38px); }
+}
+</style>
+</head>
+<body>
+<header><div class="header-inner"><a class="brand" href="/" aria-label="AutoVISA home">
+  <svg class="brand-mark" viewBox="0 0 48 48" aria-hidden="true">
+    <rect width="48" height="48" rx="11" fill="#ea744a"/>
+    <path d="M9 35 24 9l15 26M16 25l8 5 8-5" fill="none" stroke="#241f20" stroke-width="3.8" stroke-linecap="round" stroke-linejoin="round"/>
+    <g fill="#ffead5" stroke="#241f20" stroke-width="2.4"><circle cx="24" cy="10" r="3.5"/><circle cx="10" cy="34" r="3.5"/><circle cx="38" cy="34" r="3.5"/></g>
+  </svg>AutoVISA
+</a></div></header>
+<main>
+<div class="account-layout">
+  <section class="preview" aria-labelledby="preview-heading">
+    <div>
+      <h2 id="preview-heading">From paper to formal proof</h2>
+      <p>Turn a scheduling claim into a proof you can inspect and check with Rocq.</p>
+    </div>
+    <ol class="workflow" aria-label="Verification workflow">
+      <li>
+        <span class="step-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9Zm0 0v6h6M8 13h8m-8 4h5"/></svg></span>
+        <div><strong>Source paper</strong><small>Claims and assumptions</small></div>
+      </li>
+      <li>
+        <span class="step-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="5" rx="1"/><rect x="3" y="16" width="6" height="5" rx="1"/><rect x="15" y="16" width="6" height="5" rx="1"/><path d="M12 8v4M6 16v-4h12v4"/></svg></span>
+        <div><strong>System model</strong><small>Terms and proof obligations</small></div>
+      </li>
+      <li>
+        <span class="step-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 22s7-3 7-10V5l-7-3-7 3v7c0 7 7 10 7 10Z"/><path d="m9 12 2 2 4-4"/></svg></span>
+        <div><strong>Rocq verification</strong><small>Proof and checker log</small></div>
+      </li>
+    </ol>
+  </section>
+  <section class="account" aria-labelledby="auth-heading">
+    <div class="account-inner">
+    <h1 id="auth-heading">Sign in or register</h1>
+    <p id="auth-loading" role="status">Checking sign-in status…</p>
+    <div id="auth-entry" hidden>
+      <div class="auth-mode" role="group" aria-label="Account action">
+        <button type="button" data-mode="sign-in" aria-pressed="true">Sign in</button>
+        <button type="button" data-mode="register" aria-pressed="false">Register</button>
+      </div>
+      <form id="account-form" method="post">
+        <div class="field">
+          <label for="username">Username</label>
+          <input id="username" name="username" autocomplete="username" maxlength="64" spellcheck="false" autocapitalize="none" required>
+          <small id="username-hint" class="form-hint" hidden>Use 3–32 letters, numbers, underscores or hyphens for the username.</small>
+        </div>
+        <div class="field">
+          <label for="password">Password</label>
+          <div class="password-control">
+            <input id="password" name="password" type="password" autocomplete="current-password" maxlength="256" required>
+            <button id="password-toggle" class="password-toggle" type="button" aria-label="Show password" aria-controls="password">
+              <svg class="eye" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6S2 12 2 12Z"/><circle cx="12" cy="12" r="2.5"/></svg>
+              <svg class="eye-off" viewBox="0 0 24 24" aria-hidden="true"><path d="m3 3 18 18M10.6 6.1A10 10 0 0 1 12 6c6.4 0 10 6 10 6a14 14 0 0 1-3 3.2M6.4 7.7A14.2 14.2 0 0 0 2 12s3.6 6 10 6a10 10 0 0 0 3.5-.6M10.2 10.2a2.5 2.5 0 0 0 3.6 3.6"/></svg>
+            </button>
+          </div>
+          <small id="password-hint" class="form-hint" hidden>Use a password with 15–128 characters.</small>
+        </div>
+        <button id="submit-account" class="primary" type="submit">Sign in</button>
+      </form>
+    </div>
+    <div id="signed-in" hidden>
+      <p id="account-username" class="username" data-i18n-ignore></p>
+      <a id="account-projects" class="primary" href="/?view=projects" hidden>Open workspace</a>
+      <p id="account-local-notice" hidden>This account is ready. The local workspace is reserved for its owner.</p>
+      <div class="secondary-actions"><button id="sign-out" type="button">Sign out</button></div>
+    </div>
+    <p id="auth-status" role="status" aria-live="polite"></p>
+    </div>
+  </section>
+</div>
+</main>
+</body>
+</html>

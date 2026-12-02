@@ -1,7 +1,7 @@
 const string={type:'string'};
 const {createHash}=require('node:crypto');
 const projects=require('./project-cleanup.cjs');
-const requests=new Map();
+const requests=require('./workspace-context.cjs').workspaceMap();
 projects.track(requests,job=>job.running);
 const list=items=>({type:'array',items});
 const object=properties=>({type:'object',properties,additionalProperties:false,required:Object.keys(properties)});

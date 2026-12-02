@@ -1,10 +1,11 @@
 /** Delete one workspace's server-side records, including legacy key-bound audit logs. */
 const fs = require('node:fs');
 const path = require('node:path');
+const {workspacePath, workspaceMap} = require('./workspace-context.cjs');
 /** In-flight registries owned by the IR, graph, proof, skill and audit services. */
 const registries = [];
 /** Prevent delayed requests from rebuilding a deleted UUID in this service session. */
-const retired = new Set();
+const retired = workspaceMap();
 
 /** @param {Map} jobs Records with an immutable project owner.
  * @param {Function} running Whether this job can still publish data. */
@@ -20,7 +21,7 @@ function requireLive(project) {
 /** @param {string} project Workspace ID, never a file path.
  * @param {string} root Managed artifacts directory, replaceable by an isolated test fixture.
  * @returns {{deleted:boolean}} Success is idempotent, including after partial cleanup. */
-function clearProject(project, root = path.resolve(__dirname, '../artifacts')) {
+function clearProject(project, root = workspacePath()) {
   if (project !== 'example' && (typeof project !== 'string' || !/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(project)))
     throw Object.assign(Error('Choose a saved project.'), {status:400});
   for (const {jobs, running} of registries) {
@@ -54,7 +55,7 @@ function clearProject(project, root = path.resolve(__dirname, '../artifacts')) {
   for (const file of owned.reverse()) fs.unlinkSync(file);
   for (const {jobs} of registries)
     for (const [id, job] of jobs) if (job.project === project) jobs.delete(id);
-  if (project !== 'example') retired.add(project);
+  if (project !== 'example') retired.set(project, true);
   return {deleted:true};
 }
 module.exports = {clearProject, track, requireLive};

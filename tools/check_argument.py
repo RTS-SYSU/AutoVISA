@@ -13,7 +13,7 @@ def check(source, theorem=None):
     if theorem is not None and (not isinstance(theorem, str) or not re.fullmatch(r"[a-z][a-z_0-9]*", theorem)):
         raise ValueError("Expected a generated theorem name")
     config = json.loads((Path(__file__).resolve().parents[1] / "configs/toolchain.json").read_text())
-    prefix = ["opam", "exec", "--root=" + config["opam_root"], "--switch=" + config["switch"], "--"]
+    prefix = [] if os.environ.get("AUTOVISA_ISOLATED_CHECKER") else ["opam", "exec", "--root=" + config["opam_root"], "--switch=" + config["switch"], "--"]
     env = {k: v for k, v in os.environ.items() if k not in {"COQPATH", "ROCQPATH", "COQFLAGS", "ROCQFLAGS"}}
     with TemporaryDirectory(prefix="autovisa-argument-") as work:
         def run(args):

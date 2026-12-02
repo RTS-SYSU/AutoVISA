@@ -29,9 +29,49 @@ PARENT → CHILD · VERSIONED COMPARISON|父子运行 · 版本比较
 Expert audit|专家审计
 Runs|运行记录
 Resources|资源
+AutoVISA · Account|AutoVISA · 账号
+Account|账号
+Sign in or register|登录或注册
+From paper to formal proof|从论文到形式证明
+Turn a scheduling claim into a proof you can inspect and check with Rocq.|从调度声明出发，逐步构建可审查、可用 Rocq 检查的证明。
+Verification workflow|验证流程
+Source paper|论文原文
+Claims and assumptions|声明与假设
+Terms and proof obligations|术语与证明义务
+Rocq verification|Rocq 验证
+Proof and checker log|证明与检查日志
+Open your workspace|进入工作台
+Create your account|创建你的账号
+Show|显示
+Hide|隐藏
+Show password|显示密码
+Hide password|隐藏密码
+Signing in…|正在登录…
+Creating account…|正在创建账号…
+Checking sign-in status…|正在检查登录状态…
+Account action|账号操作
+Username|用户名
+Password|密码
+Register|注册
+Create account|创建账号
+Use 3–32 letters, numbers, underscores or hyphens for the username and 15–128 characters for the password.|用户名需为 3–32 个字母、数字、下划线或连字符。密码需为 15–128 个字符。
+Sign in|登录
+Your account|我的账号
+Open workspace|打开工作台
+This account is ready. The local workspace is reserved for its owner.|账号已开通。本机工作台仅供其所有者使用。
+Sign out|退出登录
+Use the AutoVISA login form.|请从 AutoVISA 登录页操作。
+The sign-in service is unavailable. Try again later.|登录服务暂时不可用，请稍后重试。
+Too many requests. Wait before trying again.|请求过于频繁，请稍后重试。
+Use 3–32 letters, numbers, underscores or hyphens for the username.|用户名需为 3–32 个字母、数字、下划线或连字符。
+Use a password with 15–128 characters.|密码需为 15–128 个字符。
+This username is already taken.|该用户名已被使用。
+The username or password is incorrect.|用户名或密码错误。
+Could not reach the sign-in service. Try again.|无法连接登录服务，请重试。
+This local workspace is reserved for its owner.|本机工作台仅供其所有者使用。
+Sign in to continue.|请先登录。
 Project navigation|项目内导航
 Settings|设置
-Help|帮助
 Workspace|工作台
 AutoVISA Workspace|AutoVISA 工作台
 AutoVISA · Proof workspace for real-time systems|AutoVISA · 实时系统证明工作台
@@ -254,6 +294,16 @@ Use defaults|使用默认值
 Model connection|模型连接
 Model service|模型服务
 OpenAI connection|OpenAI 连接
+Use your own OpenAI API key. It is cleared when you sign out or your session expires.|请填写你自己的 OpenAI API Key。退出登录或会话过期后，系统会清除密钥。
+Open the current AutoVISA workspace again to continue.|请重新打开当前的 AutoVISA 工作台后继续。
+The workspace could not load your account.|工作台无法加载你的账号。
+The workspace could not load your projects.|工作台无法加载你的项目。
+This workspace was updated in another tab. Reload before editing.|工作台已在另一个标签页更新，请刷新后再编辑。
+The workspace has reached its storage limit.|工作台已达到存储上限。
+The account has reached its PDF storage limit.|账号已达到 PDF 存储上限。
+The workspace is busy. Try again shortly.|工作台正忙，请稍后重试。
+The proof check waited too long in the queue. Try again shortly.|证明任务排队超时，请稍后重试。
+This proof batch exceeded its time limit. Check a smaller target.|此批证明任务已超时，请选择范围更小的目标。
 OpenAI settings|OpenAI 设置
 Configure OpenAI|配置 OpenAI
 API key|API 密钥
@@ -460,6 +510,16 @@ Proof tool|证明工具
 Environment|环境
 Not configured|未配置
 Not pinned|未固定版本
+Version|版本
+Version pin|版本固定
+Pinned|已固定
+Checking proof tools…|正在检查证明工具…
+Could not read proof tool status.|无法读取证明工具状态。
+Start the AutoVISA server to check proof tools.|启动 AutoVISA 服务后即可检查证明工具。
+Minimal proof passed|最小证明通过
+Tool check failed|工具检查失败
+Prosa import and proof passed|Prosa 导入及最小证明通过
+Prosa import exceeded the sandbox memory limit|Prosa 导入超出沙箱内存限制
 Proof libraries|证明库
 Model templates|模型模板
 View proof libraries|查看证明库
@@ -939,7 +999,6 @@ Derivation workflow|推导工作流
 Selected stage and its artifacts|所选阶段及其工件
 Artifact views|工件视图
 Name or stage|名称或阶段
-Working with AutoVISA|使用 AutoVISA
 Markdown|Markdown
 Natural language|自然语言陈述
 Mathematical statement|数学陈述

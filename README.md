@@ -4,7 +4,7 @@ AutoVISA 是面向实时系统研究者的本地证明工作台。给它一篇�
 
 ## 快速开始
 
-安装 Git 和 Node.js，然后在终端运行：
+安装 Git 和 Node.js 22.13 或更新版本，然后在终端运行：
 
 ```sh
 git clone --branch dev https://github.com/RTS-SYSU/AutoVISA.git
@@ -16,10 +16,73 @@ node tools/serve-prototype.cjs
 
 右下角可在 **EN** 和 **简体中文** 之间切换，浏览器会记住语言选择。左侧的 **项目** 和 **资源** 是全局入口。打开具体项目后，可从项目内导航进入 **证明画布**。资源页可查看内置技能的中文说明、证明库和模型模板。
 
+## 注册和登录
+
+首次打开工作台时，点 **登录或注册 → 注册**，填写用户名和密码。账号保存在本机 `artifacts/accounts.sqlite`，密码以带随机盐的 scrypt 哈希存储。登录会话最长八小时，服务重启后用原账号重新登录。
+
+在本地模式，第一个注册的账号是本机工作台所有者，可以访问已有项目和证明记录。其他注册用户可以登录、查看账号和退出。开放注册与独立工作台请启用下方的托管模式。
+
+### 将账号保存到云端 PostgreSQL
+
+在云端准备一个 PostgreSQL 数据库和专用数据库账号。账号需要能在目标数据库的默认 schema 创建和读写 `autovisa_accounts` 表。AutoVISA 用 TLS 校验数据库服务端证书。服务商提供专用 CA 时，将其保存为本地 PEM 文件并设置 `AUTOVISA_DATABASE_CA_FILE`。[node-postgres TLS 文档](https://node-postgres.com/features/ssl)
+
+停止当前 AutoVISA 服务后，在仓库目录的 PowerShell 7 中运行：
+
+```powershell
+npm.cmd ci
+$env:AUTOVISA_DATABASE_URL = Read-Host 'PostgreSQL connection URL' -MaskInput
+node tools/migrate-accounts.cjs
+node tools/serve-prototype.cjs
+```
+
+只想在空云库中注册新账号时，跳过迁移命令。迁移只向空的账号表复制数据，保留原用户名、密码哈希和工作台所有者身份。本机 SQLite 文件继续保留，旧账号可以用原密码登录。启动日志显示 `accounts: PostgreSQL` 时，注册和登录使用云库。未设置 `AUTOVISA_DATABASE_URL` 时使用本地 SQLite。本地模式的项目与 PDF 保留原有存储方式。
+
+### 使用 HTTPS 开放注册
+
+在 Linux 服务器上配置 `AUTOVISA_PUBLIC_ORIGIN=https://autovisa.example.com` 并继续使用已配置 TLS 的 PostgreSQL。托管模式下，访客打开首页会进入账号页，注册或登录后可以使用自己的工作台。项目、画布编辑和原始 PDF 写入 PostgreSQL，证明与推导记录保存在 `artifacts/accounts/`，可用 `AUTOVISA_ARTIFACTS_DIR` 指向持久目录。备份时同时包含 PostgreSQL 与该目录。既有本地项目和凭据存储于原位置，托管账号从空工作台开始。
+
+把实际域名的 DNS A 记录指向该 ECS，然后用下面的配置把 Caddy 接到 `node tools/serve-prototype.cjs --port 8873`。安全组对网站开放 TCP `80` 和 `443`。应用与 PostgreSQL 使用回环地址，登录 Cookie 使用 HTTPS。将示例域名在 DNS、Caddy 和 `AUTOVISA_PUBLIC_ORIGIN` 中改成同一个实际域名。
+
+```caddyfile
+autovisa.example.com {
+    header Strict-Transport-Security "max-age=31536000"
+    reverse_proxy 127.0.0.1:8873 {
+        header_up X-AutoVISA-Client-IP {remote_host}
+    }
+}
+```
+
+- 托管模式下，每位用户在 **设置 → 模型服务 → 配置 OpenAI** 输入自己的 API Key，并使用该密钥所属账号的额度。密钥仅保存在当前登录会话的服务端内存中，退出、会话过期或服务重启时清除。管理员可以用 `AUTOVISA_OPENAI_MODEL` 设置默认模型。每账号每小时最多 60 次模型请求，实例最多 240 次，计数保存在运行进程中。使用模型时，相关论文内容或项目输入会发送给 OpenAI。
+- 普通证明需要 Ubuntu 的 `bubblewrap`、`prlimit`、Python 3 和允许使用的用户命名空间。设置 `AUTOVISA_HOSTED_ROCQ_PREFIX` 为 `/opt` 下的 Rocq switch 根目录，其中包含 `bin/rocq`、`bin/rocqchk` 和库。工作台每次运行一个证明批次，同账号可排一个批次。用户生成的证明在无外部网络的沙箱中执行。
+- 复跑 POET 证书时，另设 `AUTOVISA_PAPER_ROCQ_BIN` 和 `AUTOVISA_PAPER_PROSA_ROOT`。发布前在目标服务器用下文的 POET 论文和证明画布各完成一次验证，再用两个独立账号检查项目、PDF 和证明结果的访问权限。
+
+[Caddy 自动 HTTPS](https://caddyserver.com/docs/automatic-https) · [Ubuntu bubblewrap 说明](https://manpages.ubuntu.com/manpages/jammy/man1/bwrap.1.html)
+
+没有域名时，可以让当前版 Caddy 为稳定的公网 IP 自动申请和续订 Let's Encrypt 短效证书。把下面的 `203.0.113.10` 换成实际 IP，并将 `AUTOVISA_PUBLIC_ORIGIN` 设为对应的 `https://` 地址。在浏览器里按 IP 打开站点时，`default_sni` 会让 Caddy 选用这个 IP 的证书。公网继续只开放网站的 `80` 和 `443`。
+
+```caddyfile
+{
+    default_sni 203.0.113.10
+}
+
+203.0.113.10 {
+    tls {
+        issuer acme https://acme-v02.api.letsencrypt.org/directory {
+            profile shortlived
+        }
+    }
+    reverse_proxy 127.0.0.1:8873 {
+        header_up X-AutoVISA-Client-IP {remote_host}
+    }
+}
+```
+
+证书有效期为 160 小时。上线时从服务器外部核实证书覆盖当前公网 IP，并保持 Caddy 的证书存储目录可写、可持久化。[Let's Encrypt 公网 IP 证书](https://letsencrypt.org/2026/01/15/6day-and-ip-general-availability) · [Caddy ACME 发行配置](https://caddyserver.com/docs/caddyfile/directives/tls)
+
 ## 从输入到评审
 
 1. 首页点 **Start a project**。选择导入 PDF 或手动输入，填写项目名。两条路径都在 **Proof inputs** 整理 System model、Analysis 和 Claims。PDF 可以选段或自动提取，手动项目可以直接添加条目。
-2. 确认输入和目标后进入 **Reasoning**，选择正向、反向或双向推理，在 **AI & skills** 配置模型和 Skill。外部推理需要在 **Model connection** 配置模型访问，或在启动前设置 `OPENAI_API_KEY`。
+2. 确认输入和目标后进入 **Reasoning**，选择正向、反向或双向推理，在 **AI & skills** 配置模型和 Skill。外部推理需要在 **Model connection** 填写 API Key。本地模式也可在启动前设置 `OPENAI_API_KEY`。
 3. 在 **Proof canvas** 中选择目标。**System model** 收纳定义和假设，**Lemma** 表示推导结论，**Theorem** 表示目标。点击节点可以单独查看直接前提；点击画布空白处恢复全图。旧项目中来源或含义不清的节点，可用 **Edit statement → Node role** 核对分类。
 4. 在 **Needs input**（待补充）查看当前目标的待办。已接受的模型条目标为 **Given**。新增的建模约定须点 **Confirm model assumption**，计入模型输入。打开有关联论文的证明目标时，可点 **Recheck paper**（回查论文），让已配置的模型查找待补充项对应的原文并关联摘录。仍有缺口时，可用 **AI supplement** 生成草稿，或手动核对和补充证据。关联摘录后，证明状态仍由后续 Rocq 检查决定。
 5. **Prove all** 启动当前目标的检查。证明进度统计当前路线上的引理和定理，通过 Rocq 检查后显示 **Verified**。在 **Target review** 提交已验证目标，记录评审通过、退回修改和重验结果。

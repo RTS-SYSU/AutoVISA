@@ -33,7 +33,7 @@ figcaption{border-top:1px solid #43504c;color:#cfd8cc;font-size:12px}.replay{gap
 <symbol viewBox="0 0 24 24" id="review"><path d="m4 6 2 2 3-4M12 6h8M4 14l2 2 3-4m3 2h8M5 21h15"/></symbol>
 </svg>
 <header class="mast"><div class="wrap"><a class="wordmark" href="/" aria-label="AutoVISA home"><span class="av-brand-mark" aria-hidden="true"></span>AutoVISA</a>
-<nav aria-label="Home navigation"><a href="#workflow">Workflow</a><a href="/?view=projects">Projects ↗</a></nav></div></header>
+<nav aria-label="Home navigation"><a href="#workflow">Workflow</a><a href="/?view=projects">Projects ↗</a><a href="/login">Sign in or register</a></nav></div></header>
 <main>
 <section class="hero wrap" aria-labelledby="hero-title"><div>
 <h1 id="hero-title">Make scheduling claims <em>checkable.</em></h1>
@@ -67,9 +67,11 @@ figcaption{border-top:1px solid #43504c;color:#cfd8cc;font-size:12px}.replay{gap
     graph.getBoundingClientRect();
     graph.classList.add('playing');
   });
+  let resumeAllowed=false;
   function updateResume(){
     const link=document.getElementById('resume');
     link.hidden=true;
+    if(!resumeAllowed)return;
     try{
       const directory=JSON.parse(localStorage.getItem('autovisa.workspace.v4'));
       const last=directory?.projects?.find(project=>project.id===directory.current);
@@ -79,8 +81,18 @@ figcaption{border-top:1px solid #43504c;color:#cfd8cc;font-size:12px}.replay{gap
       link.hidden=false;
     }catch{/* The new-project link also works without a saved directory. */}
   }
-  updateResume();
-  window.addEventListener('pageshow',updateResume);
+  async function checkResumeAccess(){
+    resumeAllowed=false;
+    updateResume();
+    try{
+      const response=await fetch('/api/auth/session');
+      if(!response.ok)return;
+      const {workspace}=await response.json();
+      resumeAllowed=workspace;
+      updateResume();
+    }catch{/* The new-project entry remains available. */}
+  }
+  window.addEventListener('pageshow',checkResumeAccess);
   window.addEventListener('storage',updateResume);
 </script>
 </body>

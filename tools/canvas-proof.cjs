@@ -4,28 +4,32 @@ const {execFile}=require('node:child_process');
 const {planGraph}=require('../web/proof-graph.js');
 const projects=require('./project-cleanup.cjs');
 const config=require('../configs/toolchain.json');
-const dir=path.resolve(__dirname,'../artifacts/canvas-proofs');
+const {workspace,workspacePath,workspaceMap}=require('./workspace-context.cjs');
+const {withProofLimit}=require('./hosted-limits.cjs');
+const {runHostedChecker}=require('./hosted-checker.cjs');
+const dir=()=>workspacePath('canvas-proofs');
 const hash=s=>createHash('sha256').update(JSON.stringify(s)).digest('hex');
-const jobs=new Map();
+const jobs=workspaceMap();
 projects.track(jobs,j=>j.stage==='running');
-function file(key){return path.join(dir,key+'.json');}
+function file(key){return path.join(dir(),key+'.json');}
 function read(key){try{return JSON.parse(fs.readFileSync(file(key),'utf8'));}catch(e){if(e.code!=='ENOENT')throw e;return null;}}
 function write(key,value){
-  fs.mkdirSync(dir,{recursive:true});
+  fs.mkdirSync(dir(),{recursive:true});
   const tmp=file(key)+'.'+randomUUID()+'.tmp';fs.writeFileSync(tmp,JSON.stringify(value));fs.renameSync(tmp,file(key));
 }
-function exec(exe,args,input=''){
+function exec(exe,args,input='',timeout=265000){
   return new Promise((resolve,reject)=>{
-    const p=execFile(exe,args,{windowsHide:true,timeout:265000,maxBuffer:1024*1024},(e,o,err)=>e?reject(Error((err.replace(/\0/g,'')||e.message).slice(-1400))):resolve(o.trim()));
+    const p=execFile(exe,args,{windowsHide:true,timeout,maxBuffer:1024*1024},(e,o,err)=>e?reject(Error((err.replace(/\0/g,'')||e.message).slice(-1400))):resolve(o.trim()));
     p.stdin.on('error',()=>{});p.stdin.end(input);
   });
 }
-async function check(source){
+async function check(source,timeout=265000){
+  if(workspace())return runHostedChecker('check_canvas_module.py',{source},timeout);
   const py=path.join(__dirname,'check_canvas_module.py'),input=JSON.stringify({source});
-  if(process.platform!=='win32')return JSON.parse(await exec('python3',[py],input));
+  if(process.platform!=='win32')return JSON.parse(await exec('python3',[py],input,timeout));
   const args=['-d',config.distribution,'--exec'];
-  const mapped=await exec('wsl.exe',[...args,'wslpath','-u',py]);
-  return JSON.parse(await exec('wsl.exe',[...args,'python3',mapped],input));
+  const mapped=await exec('wsl.exe',[...args,'wslpath','-u',py],'',timeout);
+  return JSON.parse(await exec('wsl.exe',[...args,'python3',mapped],input,timeout));
 }
 function proofText(n,names){
   const term=n.formal.trim().replace(/\.\s*$/,'');
@@ -83,7 +87,7 @@ const loadFacts=[
   ['non_carry_bound','The non-carry-in demand estimate uses only an upper bound'],
   ['no_max_without_common_tick','Two unit-cost implicit-deadline tasks without a common tick have no maximum']
 ];
-const auditPending=new Map();
+const auditPending=workspaceMap();
 async function checkLoadEvidence(s,id){
   validate(s);
   const n=s.nodes.find(n=>n.id===id);
@@ -92,13 +96,13 @@ async function checkLoadEvidence(s,id){
   const saved=read(k);
   const summary={receipt:k,facts:loadFacts,original:originalMatch(n)?'edf_paper_gap':null};
   if(saved?.kernel===0)return summary;
-  if(!auditPending.has(k))auditPending.set(k,withKernel(async()=>{
+  if(!auditPending.has(k))auditPending.set(k,withProofLimit(()=>withKernel(async()=>{
     const audit=await check(auditSource);
     if(!audit.ok)throw Error(audit.compiler||'Kernel replay failed.');
     projects.requireLive(s.project);
     write(k,{...audit,source:auditSource,at:new Date().toISOString(),project:s.project,run:s.run,node:id,revision:n.revision,
       original:{statement:n.statement,math:n.math,assumptions:n.assumptions,variables:n.variables},facts:loadFacts});
-  }).finally(()=>auditPending.delete(k)));
+  })).finally(()=>auditPending.delete(k)));
   await auditPending.get(k);
   return summary;
 }
@@ -112,7 +116,7 @@ async function withKernel(work){
   try{return await work();}
   finally{const next=slots.shift();if(next)next();else checking--;}
 }
-async function run(s,key,j){
+async function run(s,key,j,deadline){
   const nodes=new Map(s.nodes.map(n=>[n.id,n])),results=j.results;
   const persist=()=>write(key,j);
   const known=new Map(),records=new Map(),active=new Set();
@@ -151,6 +155,7 @@ async function run(s,key,j){
             const source=moduleSource(ancestors,'claim_'+fingerprint,term,proof);
             let rec=read(fingerprint);
             if(!rec)await withKernel(async()=>{
+              if(Date.now()>deadline)throw Error('This proof batch exceeded its time limit. Check a smaller target.');
               setActive(id,true);results[id]={state:'checking'};persist();
               const audit=await check(source);
               if(!audit.ok)throw Error(audit.compiler||'Kernel replay failed.');
@@ -182,11 +187,17 @@ function handle(s,start){
   if(saved?.stage==='verified')return saved;
   const plan=planGraph(s.nodes,s.routes,s.target);
   const j={key,project:s.project,target:s.target,stage:'running',current:null,results:{},order:plan.order,deps:plan.deps,choices:plan.choices};
-  jobs.set(key,j);void run(s,key,j);return j;
+  jobs.set(key,j);
+  void withProofLimit(deadline=>run(s,key,j,deadline)).catch(error=>{
+    j.stage='error';j.error=error.message;
+    try{write(key,j);}finally{jobs.delete(key);}
+  }).catch(error=>console.error('Could not record proof result:',error.code||error.name));
+  return j;
 }
 async function serve(req,res,port,workspacePort=port){
   const host=req.headers.host,origin=req.headers.origin;
-  const allowed=['127.0.0.1','localhost'].some(h=>host===h+':'+port&&origin==='http://'+h+':'+workspacePort);
+  const publicOrigin=workspace()?.origin;
+  const allowed=publicOrigin?origin===publicOrigin:['127.0.0.1','localhost'].some(h=>host===h+':'+port&&origin==='http://'+h+':'+workspacePort);
   const headers={'Content-Type':'application/json','Cache-Control':'no-store'};
   if(!allowed){res.writeHead(403,headers);return res.end('{}');}
   headers['Access-Control-Allow-Origin']=origin;headers.Vary='Origin';
@@ -205,7 +216,7 @@ async function serve(req,res,port,workspacePort=port){
     }
     if(data.action==='claim-review'){
       if(!/^[a-f0-9-]{36}$/.test(data.ticket))throw Error('Invalid review link.');
-      const pending=path.join(dir,'review-'+data.ticket+'.json');
+      const pending=path.join(dir(),'review-'+data.ticket+'.json');
       const intent=JSON.parse(fs.readFileSync(pending,'utf8'));
       if(intent.project!==data.project||intent.node!==data.node||intent.expires<Date.now())throw Error('Review link expired or belongs to another node.');
       fs.unlinkSync(pending);res.writeHead(200,headers);res.end(JSON.stringify({ok:true,supplement:intent.supplement||null}));return;
@@ -222,8 +233,8 @@ if(require.main===module){
     const [port,project,node]=process.argv.slice(3);
     if(!/^\d+$/.test(port)||+port<1||+port>55535||!/^[a-f0-9-]{36}$/.test(project)||!/^[\w-]{1,150}$/.test(node))throw Error('Usage: canvas-proof.cjs review-link PORT PROJECT NODE');
     projects.requireLive(project);
-    const ticket=randomUUID();fs.mkdirSync(dir,{recursive:true});
-    fs.writeFileSync(path.join(dir,'review-'+ticket+'.json'),JSON.stringify({project,node,expires:Date.now()+240000}),{flag:'wx'});
+    const ticket=randomUUID();fs.mkdirSync(dir(),{recursive:true});
+    fs.writeFileSync(path.join(dir(),'review-'+ticket+'.json'),JSON.stringify({project,node,expires:Date.now()+240000}),{flag:'wx'});
     console.log('http://127.0.0.1:'+port+'/?'+new URLSearchParams({view:'canvas',project,obligation:node,reviewTicket:ticket}));
     return;
   }
@@ -275,4 +286,4 @@ function targetReview(data){
   record.events.push({...event,version:version.number});
   write(key,record);return record;
 }
-module.exports={serve,handle,proofText,originalMatch};
+module.exports={serve,handle,proofText,originalMatch,checkRocqModule:check};

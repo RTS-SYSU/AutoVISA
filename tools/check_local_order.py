@@ -88,7 +88,7 @@ def check(spec,prefix,config):
 def main():
     """Read structured obligations on stdin and emit reproducible compiler receipts."""
     config=json.loads((Path(__file__).resolve().parents[1]/"configs/toolchain.json").read_text())
-    prefix=["opam","exec","--root="+config["opam_root"],"--switch="+config["switch"],"--"]
+    prefix=[] if os.environ.get("AUTOVISA_ISOLATED_CHECKER") else ["opam","exec","--root="+config["opam_root"],"--switch="+config["switch"],"--"]
     os.environ["LC_ALL"]="C"
     for var in ("COQPATH","ROCQPATH","ROCQFLAGS","COQFLAGS"):
         os.environ.pop(var,None)
