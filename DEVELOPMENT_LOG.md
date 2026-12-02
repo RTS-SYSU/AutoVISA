@@ -14,6 +14,17 @@ GitHub 的[实时提交记录](https://github.com/RTS-SYSU/AutoVISA/commits/dev/
 
 <!-- commit history -->
 
+- 2026-12-03 · Dawn1240 · Merge pull request #1 from RTS-SYSU/codex/sync-cloud-version-20261203 ([846efdc](https://github.com/RTS-SYSU/AutoVISA/commit/846efdcad2347fd2c1983b23e5d9b387e96a9d84)) <!-- commit:846efdcad2347fd2c1983b23e5d9b387e96a9d84 -->
+  - 文件变更：修改 .gitignore、文档（修改 README.md）、新增 package-lock.json、新增 package.json、新增 tools/account-auth.cjs，共涉及 37 个文件。
+  - 文件变更：tools/account-auth.cjs 的函数变动涉及 passwordHash、reply、sessionCookie、projectDestination。
+  - 文件变更：tools/account-store.cjs 的函数变动涉及 openSqliteAccounts、postgresOptions、openPostgresAccounts、writeAccounts。
+  - 文件变更：tools/analysis-ir.cjs 的函数变动涉及 status、start。
+- 2026-12-03 · On0124 · Sync the deployed AutoVISA workspace ([45472d1](https://github.com/RTS-SYSU/AutoVISA/commit/45472d14d0425eea1e02c21340097477bdf41218)) <!-- commit:45472d14d0425eea1e02c21340097477bdf41218 -->
+  - 文件变更：修改 .gitignore、文档（修改 README.md）、新增 package-lock.json、新增 package.json、新增 tools/account-auth.cjs，共涉及 37 个文件。
+  - 文件变更：tools/account-auth.cjs 的函数变动涉及 passwordHash、reply、sessionCookie、projectDestination。
+  - 文件变更：tools/account-store.cjs 的函数变动涉及 openSqliteAccounts、postgresOptions、openPostgresAccounts、writeAccounts。
+  - 文件变更：tools/analysis-ir.cjs 的函数变动涉及 status、start。
+
 - 2026-12-02 · On0124 · Clarify the project directory and proof status previews ([ec56bdd](https://github.com/RTS-SYSU/AutoVISA/commit/ec56bdd989a44385c48e4d334a54750858f267f3)) <!-- commit:ec56bdd989a44385c48e4d334a54750858f267f3 -->
   - 文件变更：工作台与导航（修改 web/autovisa-workspace.html）、证明画布与检查（修改 web/proof-canvas.css）、界面语言（修改 web/ui-language.js）。
   - 文件变更：web/autovisa-workspace.html 的界面文字变动涉及 Open record、Delete、Research projects、Start a project。
