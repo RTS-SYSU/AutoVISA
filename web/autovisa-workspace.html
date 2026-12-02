@@ -482,8 +482,34 @@
 #rt-workspace .paper-pane-switch { display:none; }
 #rt-workspace .certificate-steps { margin:0; display:grid; gap:6px; }
 #rt-workspace .certificate-steps [data-complete=true] { color:var(--rt-muted); }
-#rt-workspace .recent-project-copy { min-width:0; display:grid; gap:3px; }
-#rt-workspace .recent-project-copy .report-status { width:fit-content; margin-top:3px; font-size:12px; }
+#rt-workspace .project-directory-page > :is(.pagehead,.page-content) { max-width:1160px; margin-inline:0; }
+#rt-workspace .project-directory-page .pagehead { gap:14px; padding-bottom:20px; }
+#rt-workspace .project-directory-actions { display:flex; flex-wrap:wrap; gap:8px; }
+#rt-workspace .project-directory-actions .control { min-height:38px; }
+#rt-workspace .project-directory-actions .file-trigger { position:relative; overflow:hidden; cursor:pointer; }
+#rt-workspace .project-directory .project-list { gap:0; border:1px solid var(--rt-line); border-radius:10px; background:var(--rt-panel); }
+#rt-workspace .project-directory .project-entry {
+  grid-template-columns:minmax(0,1fr) auto; align-items:start; gap:16px; padding:16px;
+  border:0; border-radius:0; background:transparent;
+}
+#rt-workspace .project-directory .project-entry + .project-entry { border-top:1px solid var(--rt-line); }
+#rt-workspace .project-directory h2 { margin:0 0 10px; }
+#rt-workspace .project-directory .project-open { align-items:center; font-weight:650; padding:0; min-height:32px; }
+#rt-workspace .project-directory .project-open strong { font-size:15px; }
+#rt-workspace .project-directory .project-open:hover strong { text-decoration:underline; text-underline-offset:3px; }
+#rt-workspace .project-directory .project-open > svg:last-child { color:var(--rt-muted); }
+#rt-workspace .project-overview { display:grid; justify-items:start; gap:6px; min-width:0; }
+#rt-workspace .project-overview :is(.report-meta,.project-claim-title) { margin:0; }
+#rt-workspace .project-claim-title { font-size:13px; font-weight:600; }
+#rt-workspace .project-details { display:flex; flex-wrap:wrap; align-items:center; gap:6px 12px; }
+#rt-workspace .project-details .report-status { font-size:12px; padding:2px 7px; }
+#rt-workspace .project-row-actions { display:flex; flex-wrap:wrap; align-items:start; gap:6px; }
+#rt-workspace .project-directory .project-empty { padding:18px 16px; color:var(--rt-muted); }
+#rt-workspace .project-import-status { margin-bottom:12px; color:var(--rt-muted); }
+#rt-workspace .project-import-status:empty { display:none; }
+@media(max-width:620px) {
+  #rt-workspace .project-directory .project-entry { grid-template-columns:minmax(0,1fr); gap:10px; }
+}
 #rt-workspace .recent-check-time { font-variant-numeric:tabular-nums; }
 @media(max-width:760px) {
   #rt-workspace .certificate-report > .paper-pane-switch { display:flex; grid-area:2 / 1 / 3 / 2; gap:8px; }
@@ -681,6 +707,12 @@
   function versionLinks(item){
     return Object.entries(item.targetReviews||{}).map(([key,r])=>'<p><a href="?view=audit&amp;completion='+encodeURIComponent(key)+'" target="_blank" rel="noopener">'+esc(r.title)+' · v'+esc(r.version)+' · '+esc(r.state)+'</a></p>').join('');
   }
+  function projectDirectoryActions(){
+    return `<div class="project-directory-actions">
+      <label class="control file-trigger">${icon('upload')}<span>Import PDF</span><input id="av-paper-upload" type="file" accept=".pdf,application/pdf" aria-label="Choose paper PDF" ${quickImporting?'disabled':''}></label>
+      <button class="control primary" type="button" data-module-action="new-project">${icon('plus')}<span>New project</span></button>
+    </div>`;
+  }
   function projectDirectory(){
     if(creating)return newProjectForm();
     const latest=projects.map(item=>{
@@ -692,7 +724,7 @@
       const date=certificate?.checkedAt||run?.createdAt||docs.at(-1)?.importedAt;
       return {item,records,run,certified,certificate,date};
     }).sort((a,b)=>(Date.parse(b.date)||0)-(Date.parse(a.date)||0));
-    const entries=latest.map(({item,records,run,certified,certificate,date})=>{
+    function entry({item,records,run,certified,certificate,date}){
       const key=item.irKeys?.[run?.id];
       const report=key&&!certificate?audit.current({key,version:argumentVersions.get(key)||2,project:item.id,run:run.id}):null;
       const outcome=report?proofOutcome(report):null;
@@ -701,36 +733,41 @@
       const failed=certificate?certificate.status==='error':outcome?.error;
       const reviewed=Object.values(item.targetReviews||{}).at(-1);
       const status=reviewed?('Last review · v'+reviewed.version+' · '+reviewed.state):item.manualCanvasId&&!item.paperCanvasId?'Inputs confirmed':certificate?(passed?'Published claim verified':'Certificate check failed'):exampleRunSelected?'Main theorem unproved':outcome?.status||(run?'Report available':'Awaiting claim');
-      let goal=run;
+      let goal=passed?run:null;
       while(goal&&!goal.goal&&goal.parent){
         goal=records.find(record=>record.id===goal.parent)||(item.id==='example'&&goal.parent===exampleRun.id?exampleRun:null);
       }
-      const statement=certificate?.claim.statement||goal?.goal?.split('\n').find(line=>line.trim())||(item.manualCanvasId&&!item.paperCanvasId&&(item.manualGoal||item.workspace?.inputDraft?.goal))||item.description||'No confirmed claim';
+      const statement=passed?(certificate?.claim.statement||goal?.goal?.split('\n').find(line=>line.trim())):'';
       const issue=failed?(certificate?.message||report?.issue):'';
-      const destination=certificate?`data-project-report="${esc(item.id)}" data-paper-report="${esc(certified.id)}"`:run?`data-project-report="${esc(item.id)}" data-report-run="${run.id}"`:`data-project="${esc(item.id)}"`;
+      const reportTarget=certificate?`data-paper-report="${esc(certified.id)}"`:run?`data-report-run="${run.id}"${exampleRunSelected?' data-report-tab="obligations"':''}`:'';
+      const reportLabel=certificate?'Open certificate report':exampleRunSelected?'View open obligations':'View verification';
       return `<article class="project-entry">
-        <button class="project-open" type="button" data-project="${esc(item.id)}">
-          <span class="project-symbol">${icon(item.id==='example'?'book-open':certificate?'file-text':'folder')}</span>
-          <span class="recent-project-copy"><strong>${esc(certificate?.claim.title||item.name)}</strong><span class="report-meta">${esc(statement)}</span>
-          <span class="report-status ${passed?'proved':failed?'error':''}">${esc(status)}</span>
-          ${issue?`<span class="report-meta">${esc(issue.split('\n')[0])}</span>`:''}
-          ${date?`<span class="report-meta">${certificate?.checkedAt?'Last checked':run?.createdAt?'Inputs confirmed':'Imported'} · ${checkTime(date)}</span>`:''}</span>
-          ${icon('chevron-right')}
-        </button>
-        <button class="control" type="button" ${destination}>Open record</button><details class="project-menu"><summary class="control" aria-label="More actions for ${esc(item.name)}">•••</summary><button class="control delete-project" type="button" data-delete-project="${esc(item.id)}">Delete</button></details>
+        <div class="project-overview">
+          <button class="project-open" type="button" data-project="${esc(item.id)}">
+            <span class="project-symbol">${icon(item.id==='example'?'book-open':certificate?'file-text':'folder')}</span>
+            <strong data-i18n-ignore>${esc(item.name)}</strong>${icon('chevron-right')}
+          </button>
+          <div class="project-details">
+            <span class="report-status ${passed?'proved':failed?'error':''}">${esc(status)}</span>
+            ${date?`<span class="report-meta"><span>${certificate?.checkedAt?'Last checked':run?.createdAt?'Inputs confirmed':'Imported'}</span> · ${checkTime(date)}</span>`:''}
+          </div>
+          ${passed&&certificate?.claim.title&&certificate.claim.title!==item.name?`<p class="project-claim-title" data-i18n-ignore>${esc(certificate.claim.title)}</p>`:''}
+          ${statement?`<p class="report-meta" data-i18n-ignore>${esc(statement)}</p>`:''}
+          ${issue?`<p class="report-meta">${esc(issue.split('\n')[0])}</p>`:''}
+        </div>
+        <div class="project-row-actions">
+          ${reportTarget?`<button class="control" type="button" data-project-report="${esc(item.id)}" ${reportTarget}>${reportLabel}</button>`:''}
+          <details class="project-menu"><summary class="control" aria-label="More actions for ${esc(item.name)}">•••</summary><button class="control delete-project" type="button" data-delete-project="${esc(item.id)}">Delete</button></details>
+        </div>
       </article>`;
-    }).join('');
-    const example=projects.find(item=>item.id==='example');
-    return `<div class="project-home pc-directory">
-      <section class="pc-library"><div class="pc-libhead"><h2>Research projects</h2><span>${projects.length} ${projects.length===1?'project':'projects'}</span></div>
-      <div class="project-list">${entries||'<p>Create a project to begin a proof graph.</p>'}</div></section>
-      <section class="pc-import"><div><h2>Start a project</h2><p>Import a paper or start with a model and a proof target.</p></div>
-        <div class="action-row"><label class="control primary file-trigger">${icon('upload')} Import PDF<input id="av-paper-upload" type="file" accept=".pdf,application/pdf" aria-label="Choose paper PDF" ${quickImporting?'disabled':''}></label>
-        <button class="control" type="button" data-module-action="new-project">${icon('plus')} Create project</button></div>
-        <p role="status">${esc(quickImportStatus)}</p></section>
-      ${example?`<section class="pc-case"><div class="pc-libhead"><h2>Case study</h2><code>case_11</code></div><h3>Deadline guarantee under DM scheduling</h3><p>${esc(exampleRun.goal)}</p>
-      <div class="action-row"><button class="control primary" data-project="example">${icon('workflow')} Open proof canvas</button><button class="control" data-project-report="example" data-report-run="${exampleRun.id}" data-report-tab="obligations">View open obligations</button></div></section>`:''}
-    </div>`;
+    }
+    const entries=latest.filter(({item})=>item.id!=='example').map(entry).join('');
+    const example=latest.find(({item})=>item.id==='example');
+    return `<p class="project-import-status" role="status">${esc(quickImportStatus)}</p>
+      <div class="project-home project-directory">
+        <section><h2>Your projects</h2><div class="project-list">${entries||'<p class="project-empty">Create a project to begin a proof graph.</p>'}</div></section>
+        ${example?`<section><h2>Example project</h2><div class="project-list">${entry(example)}</div></section>`:''}
+      </div>`;
   }
   /** @param {string} id Immutable project ID. Deleted IDs keep stale tabs from restoring content. */
   function wasDeleted(id){return localStorage.getItem('autovisa.removed.'+id)==='1';}
@@ -1956,10 +1993,12 @@
     const title=creating?'New project':(readingPaper()||manualInputPage())?'Proof inputs':state.page==='documents'?({pdf:'Import paper',manual:'Enter analysis inputs',extract:'Review paper inputs'})[state.documentTab]:pages[state.page][0];
     const recordsPage=['expert-audit','runs','resources'].includes(state.page);
     const panel=root.querySelector('#av-module-page');
+    const directory=state.page==='projects'&&!creating;
     panel.classList.toggle('workspace-records',recordsPage);
+    panel.classList.toggle('project-directory-page',directory);
     const scope=recordsPage?(state.page==='resources'?'Shared across projects':sharedRecord?'Saved review record':project.name):'';
     const history=state.page==='runs'&&recordFor(state.activeId).id&&project.paperRuns?.length?recordSection('Reasoning runs',paperFlow.history(project)):'';
-    panel.innerHTML=showGraph?'':`<div class="pagehead"><h1>${title}</h1>${scope?'<p class="record-context">'+esc(scope)+'</p>':''}</div><div class="page-content">${history}${moduleBody()}<p class="local-feedback" id="av-feedback" role="status">${esc(feedback)}</p></div>`;
+    panel.innerHTML=showGraph?'':`<div class="pagehead"><h1>${title}</h1>${scope?'<p class="record-context">'+esc(scope)+'</p>':''}${directory?projectDirectoryActions():''}</div><div class="page-content">${history}${moduleBody()}<p class="local-feedback" id="av-feedback" role="status">${esc(feedback)}</p></div>`;
     root.style.colorScheme=state.appearance==='system'?'light dark':state.appearance;
   }
   /** Navigate without discarding the previously inspected derivation artifact.

@@ -98,6 +98,11 @@ Project name|项目名称
 Project description|项目描述
 Description (optional)|描述（可选）
 Research projects|研究项目
+Your projects|我的项目
+Example project|示例项目
+Import PDF|导入 PDF
+Last checked|最近检查
+Imported|已导入
 Recent verification|最近验证
 Verify a claim from a paper|验证论文中的结论
 Import a real-time systems paper, locate its timing guarantee and check the formal claim in Rocq.|导入实时系统论文，定位其中的时序保证，再用 Rocq 检查形式命题。
@@ -1114,6 +1119,7 @@ PDF 原始页面|Original PDF page
     not_run:'尚未运行', unsupported:'不支持', waiting:'等待中', attention:'需要处理'
   };
   const patterns = [
+    [/^More actions for (.+)$/, name => '「'+name+'」的更多操作'],
     [/^(.+?) · (Built-in|Custom) · v(\d+)$/, (where, kind, version) =>
       translate(where)+' · '+(kind==='Built-in'?'内置':'自定义')+' · v'+version],
     [/^Remove (.+) from Resources\?$/, name => '从资源库移除「'+name+'」？'],
