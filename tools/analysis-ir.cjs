@@ -5,8 +5,9 @@ const path=require('node:path');
 const {ComputeEngine}=require('./vendor/compute-engine/compute-engine.min.umd.js');
 const library=require('../configs/prosa-ir-catalog.json');
 const sections=['model','assumptions','analysis','goal'];
-const directory=path.resolve(__dirname,'../artifacts/analysis-ir');
-const jobs=new Map();
+const {workspacePath,workspaceMap}=require('./workspace-context.cjs');
+const directory=()=>workspacePath('analysis-ir');
+const jobs=workspaceMap();
 require('./project-cleanup.cjs').track(jobs, job => job.stage === 'mapping');
 const schemaVersion=1;
 const digest=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
@@ -153,8 +154,8 @@ function readableIR(ir){
 /** @param {string} key Content hash. @returns {Object} Current progress or persisted historical IR. */
 function status(key){
   if(!/^[a-f0-9]{64}$/.test(key))throw Error('Invalid Analysis IR identifier.');
-  const file=path.join(directory,key+'.json');
-  const current=path.join(directory,key+'.v2.json');
+  const file=path.join(directory(),key+'.json');
+  const current=path.join(directory(),key+'.v2.json');
   if(fs.existsSync(current))return {key,stage:'ready',ir:JSON.parse(fs.readFileSync(current,'utf8'))};
   if(fs.existsSync(file)){
     const ir=readableIR(JSON.parse(fs.readFileSync(file,'utf8')));const tmp=current+'.'+randomUUID()+'.tmp';
@@ -176,8 +177,8 @@ function start(data,translate){
       const declarations=new Set(items.flatMap(i=>[...i.candidates,...i.bindings.map(b=>b.reference)]));
       const ir={schemaVersion,key,run:run.run,project:run.project,route:run.route,inputHash:digest(run),created:new Date().toISOString(),
         catalog:{version:library.version,hash:libraryHash,size:library.entries.length,entries:library.entries.filter(e=>declarations.has(e.qualified))},...result};
-      fs.mkdirSync(directory,{recursive:true});const tmp=path.join(directory,key+'.'+randomUUID()+'.tmp');
-      fs.writeFileSync(tmp,JSON.stringify(readableIR(ir)));fs.renameSync(tmp,path.join(directory,key+'.v2.json'));jobs.delete(key);
+      fs.mkdirSync(directory(),{recursive:true});const tmp=path.join(directory(),key+'.'+randomUUID()+'.tmp');
+      fs.writeFileSync(tmp,JSON.stringify(readableIR(ir)));fs.renameSync(tmp,path.join(directory(),key+'.v2.json'));jobs.delete(key);
     }catch(error){Object.assign(job,{stage:'failed',error:error.message});}
   })();
   return job;

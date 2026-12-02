@@ -4,7 +4,10 @@ const {execFile}=require('node:child_process');
 const {createHash,randomUUID}=require('node:crypto');
 const graphs=require('./derivation-graph.cjs'),irStore=require('./analysis-ir.cjs');
 const config=require('../configs/toolchain.json');
-const directory=path.resolve(__dirname,'../artifacts/local-obligations'),jobs=new Map();
+const {workspace,workspacePath,workspaceMap}=require('./workspace-context.cjs');
+const {withProofLimit}=require('./hosted-limits.cjs');
+const {runHostedChecker}=require('./hosted-checker.cjs');
+const directory=()=>workspacePath('local-obligations'),jobs=workspaceMap();
 require('./project-cleanup.cjs').track(jobs, job => job.stage === 'running');
 const hash=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const text={type:'string'},list=items=>({type:'array',items});
@@ -19,6 +22,7 @@ function command(file,args,input=''){
 }
 /** @param {string} script Internal checker entry point. @param {object|object[]} input Validated structured request. */
 async function runChecker(script,input){
+  if(workspace())return withProofLimit(()=>runHostedChecker(script,input,450000));
   const entry=path.join(__dirname,script);
   if(process.platform!=='win32')return JSON.parse(await command('python3',[entry],JSON.stringify(input)));
   const args=['-d',config.distribution,'--exec'];
@@ -38,7 +42,7 @@ function binding(data){
   if(!Array.isArray(trail)||trail.length>24)throw Error('Invalid obligation path.');
   for(const i of trail){
     if(!Number.isSafeInteger(i)||i<0)throw Error('Invalid subgoal.');
-    const parent=JSON.parse(fs.readFileSync(path.join(directory,id+'.json'),'utf8'));
+    const parent=JSON.parse(fs.readFileSync(path.join(directory(),id+'.json'),'utf8'));
     question=parent.open[i];if(!question)throw Error('Unknown subgoal.');
     ancestors.push({question:parent.question||null,checks:parent.checks.map(({title,premises,conclusion,mapping,status,assignment})=>({title,premises,conclusion,mapping,status,assignment}))});
     id=hash({parent:id,index:i,question});
@@ -49,7 +53,7 @@ function binding(data){
  * @param {boolean} start Explicitly request preparation and checking.
  */
 function handle(data,generate,start){
-  const ctx=binding(data),file=path.join(directory,ctx.id+'.json');
+  const ctx=binding(data),file=path.join(directory(),ctx.id+'.json');
   if(fs.existsSync(file))return {stage:'ready',receipt:JSON.parse(fs.readFileSync(file,'utf8'))};
   if(!start||jobs.get(ctx.id)?.stage==='running')return jobs.get(ctx.id)||{stage:'idle'};
   jobs.set(ctx.id,{project:data.project,stage:'running'});
@@ -65,7 +69,7 @@ function handle(data,generate,start){
       const receipt={...ctx.identity,trail:ctx.trail,question:ctx.question,questionBound:Boolean(ctx.question),forward:ctx.f.id,backward:ctx.b.id,created:new Date().toISOString(),method:'Model-proposed scalar projection',sources:refs,
         environment:audit.version||null,switch:audit.switch||null,checks:plan.checks.map((spec,i)=>({...spec,...audit.checks[i]})),open:plan.open,
         libraries:inputs.flatMap(row=>(row.bindings||[]).map(link=>({statement:row.id,reference:link.reference})))};
-      fs.mkdirSync(directory,{recursive:true});const tmp=file+'.'+randomUUID()+'.tmp';fs.writeFileSync(tmp,JSON.stringify(receipt));fs.renameSync(tmp,file);jobs.delete(ctx.id);
+      fs.mkdirSync(directory(),{recursive:true});const tmp=file+'.'+randomUUID()+'.tmp';fs.writeFileSync(tmp,JSON.stringify(receipt));fs.renameSync(tmp,file);jobs.delete(ctx.id);
     }catch(error){jobs.set(ctx.id,{project:data.project,stage:'failed',message:error.message});}
   })();
   return {stage:'running'};
@@ -125,9 +129,9 @@ function ledger({key,project,run,version}){
   if(selected!==null&&!editions.includes(selected))throw Error('Unknown derivation edition.');
   const graph=selected&&graphs.status(key,selected).graph;
   const receipts=[];
-  if(graph&&fs.existsSync(directory)){
-    for(const file of fs.readdirSync(directory).filter(name=>/^[a-f0-9]{64}\.json$/.test(name))){
-      const entry=JSON.parse(fs.readFileSync(path.join(directory,file),'utf8'));
+  if(graph&&fs.existsSync(directory())){
+    for(const file of fs.readdirSync(directory()).filter(name=>/^[a-f0-9]{64}\.json$/.test(name))){
+      const entry=JSON.parse(fs.readFileSync(path.join(directory(),file),'utf8'));
       if(entry.project!==project||entry.run!==run||entry.key!==key||entry.version!==selected)continue;
       const pair=graph.connections[entry.index];
       if(!pair||entry.pairHash!==hash(pair))throw Error('A saved receipt does not match its route.');

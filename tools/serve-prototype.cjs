@@ -5,6 +5,11 @@
 const http = require("node:http");
 const {serveOpenAI} = require("./openai-service.cjs");
 const {servePaperVerification} = require("./paper-verification.cjs");
+const {serve: serveCanvasProof} = require("./canvas-proof.cjs");
+const {serveProofToolStatus} = require("./proof-tool-status.cjs");
+const {createAccountAuth} = require("./account-auth.cjs");
+const {openPostgresAccounts} = require("./account-store.cjs");
+const {runInWorkspace} = require("./workspace-context.cjs");
 /** @type {typeof import('node:fs')} Stream the workspace document to the local browser. */
 const fs = require("node:fs");
 /** @type {typeof import('node:path')} Paths are resolved relative to this launcher. */
@@ -13,20 +18,63 @@ const path = require("node:path");
 const root = path.resolve(__dirname, "../web");
 /** @type {number} Optional local port, independent from the existing backend. */
 const port = Number(process.argv[process.argv.indexOf("--port") + 1]) || 8769;
+let hostedRequests = 0;
 /**
  * Map a request to a prototype resource, keeping the rest of the repository private.
  * @param {import('node:http').IncomingMessage} request Local browser request.
  * @param {import('node:http').ServerResponse} response Streaming HTTP response.
+ * @param {ReturnType<typeof createAccountAuth>} auth Account and workspace access.
  */
-function serve(request, response) {
+function serve(request, response, auth, site, workspaces) {
+  if (!(site ? request.headers.host === site.host : [`localhost:${port}`, `127.0.0.1:${port}`].includes(request.headers.host))) {
+    response.writeHead(403);
+    return response.end();
+  }
   /** @type {string} URL path without query parameters. */
-  const {pathname: route, searchParams} = new URL(request.url, "http://localhost");
+  const url = new URL(request.url, "http://localhost");
+  const {pathname: route, searchParams} = url;
   const welcome = route === "/" && !["view","start","project","run"].some(key => searchParams.has(key));
-  if(route === "/api/canvas-proof"){void require("./canvas-proof.cjs").serve(request,response,port);return;}
-  if(route === "/api/paper-verification"){void servePaperVerification(request,response,port);return;}
-  if(route.startsWith("/api/openai/")){void serveOpenAI(request,response,route,port);return;}
+  if (route.startsWith("/api/auth/")) {
+    void auth.serve(request, response, route);
+    return;
+  }
+  const workspace = (route === "/" && !welcome) || ["/prototype.html", "/autovisa-workspace.html"].includes(route);
+  const protectedRoute = workspace || (site && welcome) || route.startsWith('/api/');
+  const session = protectedRoute && auth.allowWorkspace(request, response, url);
+  if (protectedRoute && !session) return;
+  if (route.startsWith('/api/')) {
+    const dispatch = () => {
+      if (route.startsWith('/api/workspace/') && workspaces) return workspaces(request, response, route, session.user.id);
+      if (route === '/api/canvas-proof') return serveCanvasProof(request, response, port);
+      if (route === '/api/proof-tools/status') return serveProofToolStatus(request, response);
+      if (route === '/api/paper-verification') return servePaperVerification(request, response, port);
+      if (route.startsWith('/api/openai/')) return serveOpenAI(request, response, route, port);
+      response.writeHead(404, {'Content-Type':'application/json'});
+      response.end(JSON.stringify({error:'Not found.'}));
+    };
+    if (site) {
+      const {id} = session.user;
+      if (id !== request.headers['x-autovisa-account'] || (request.method !== 'GET' && request.headers.origin !== site.origin)) {
+        response.writeHead(403, {'Content-Type':'application/json', 'Cache-Control':'no-store'});
+        response.end(JSON.stringify({error:'Open the current AutoVISA workspace again to continue.'}));
+        return;
+      }
+      if (hostedRequests >= 12) {
+        response.writeHead(429, {'Content-Type':'application/json', 'Cache-Control':'no-store', 'Retry-After':'2'});
+        response.end(JSON.stringify({error:'The workspace is busy. Try again shortly.'}));
+        return;
+      }
+      hostedRequests++;
+      void runInWorkspace(session, site.origin, async () => {
+        try { await dispatch(); }
+        finally { hostedRequests--; }
+      });
+    } else void dispatch();
+    return;
+  }
   /** @type {Object<string,string>} Only the workspace and its local document readers are served. */
   const assets = {
+    "/login":"login.html", "/login.js":"login.js", "/workspace-storage.js":"workspace-storage.js",
     "/ui-language.js":"ui-language.js", "/ui-language.css":"ui-language.css",
     "/analysis-contract.js":"analysis-contract.js",
     "/paper-reasoning.js":"paper-reasoning.js", "/paper-reasoning.css":"paper-reasoning.css",
@@ -42,10 +90,36 @@ function serve(request, response) {
   if (!Object.hasOwn(assets, route)) { response.writeHead(404); response.end(); return; }
   const file = path.join(root, assets[route]);
   if (!fs.existsSync(file)) { response.writeHead(404); response.end("Not found"); return; }
-  response.writeHead(200, { "Content-Type": file.endsWith(".html") ? "text/html; charset=utf-8" : file.endsWith(".css") ? "text/css; charset=utf-8" : "text/javascript; charset=utf-8", "Cache-Control": "no-store" });
+  const headers = { "Content-Type": file.endsWith(".html") ? "text/html; charset=utf-8" : file.endsWith(".css") ? "text/css; charset=utf-8" : "text/javascript; charset=utf-8", "Cache-Control": "no-store" };
+  if (route === "/login") headers["Content-Security-Policy"] = "default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
+  response.writeHead(200, headers);
   fs.createReadStream(file).pipe(response);
 }
-/** @type {import('node:http').Server} Preview lifetime is controlled by the terminal. */
-const server = http.createServer(serve);
-server.listen(port, "127.0.0.1", () => console.log(`AutoVISA workspace: http://127.0.0.1:${port}/`));
-server.on("error", error => { console.error(error.message); process.exitCode = 1; });
+async function start() {
+  const connectionString = process.env.AUTOVISA_DATABASE_URL;
+  const configuredOrigin = process.env.AUTOVISA_PUBLIC_ORIGIN;
+  const site = configuredOrigin ? new URL(configuredOrigin) : null;
+  if (site && (site.protocol !== 'https:' || ![site.origin, site.origin + '/'].includes(configuredOrigin) || !connectionString)) {
+    throw Error('Hosted AutoVISA requires an HTTPS AUTOVISA_PUBLIC_ORIGIN and AUTOVISA_DATABASE_URL.');
+  }
+  const accounts = connectionString && await openPostgresAccounts({connectionString, caFile:process.env.AUTOVISA_DATABASE_CA_FILE});
+  let workspaces;
+  try { if (site) workspaces = await accounts.openWorkspaces(); }
+  catch (error) { await accounts.close(); throw error; }
+  const auth = createAccountAuth({accounts:accounts || undefined, publicOrigin:site?.origin,
+    database:process.env.AUTOVISA_AUTH_DB || path.resolve(__dirname, '../artifacts/accounts.sqlite')});
+  const server = http.createServer({requestTimeout:60000}, (request, response) => serve(request, response, auth, site, workspaces));
+  server.once("close", () => auth.close());
+  server.once("error", async error => {
+    console.error(error.message);
+    process.exitCode = 1;
+    await auth.close();
+  });
+  server.listen(port, "127.0.0.1", () => {
+    console.log(`AutoVISA workspace: ${site?.origin || `http://127.0.0.1:${port}`}/ (accounts: ${connectionString?"PostgreSQL":"SQLite"})`);
+  });
+}
+start().catch(error => {
+  console.error(error.message);
+  process.exitCode = 1;
+});

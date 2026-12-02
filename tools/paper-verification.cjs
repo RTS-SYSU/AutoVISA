@@ -5,6 +5,8 @@ const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
 const {promisify} = require('node:util');
+const {workspace} = require('./workspace-context.cjs');
+const {withProofLimit} = require('./hosted-limits.cjs');
 
 const run = promisify(execFile);
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
@@ -46,7 +48,7 @@ async function replay(onProgress) {
   const prosa = process.env.AUTOVISA_PAPER_PROSA_ROOT ||
     (nativeProsa && await fs.access(nativeProsa).then(() => nativeProsa, () => null));
   const loadPath = prosa ? ['-R', path.resolve(prosa), 'prosa'] : [];
-  const env = {...process.env};
+  const env = workspace() ? {PATH:process.env.PATH, LANG:'C.UTF-8'} : {...process.env};
   for (const key of ['COQPATH', 'ROCQPATH', 'COQFLAGS', 'ROCQFLAGS']) delete env[key];
   if (binaries) {
     env.PATH = path.resolve(binaries) + path.delimiter + env.PATH;
@@ -111,10 +113,10 @@ async function verifyPaper(bytes, onProgress = () => {}) {
   onProgress('identified');
   if (!inFlight) {
     const active = {phase:'identified', listeners:new Set()};
-    active.result = replay(phase => {
+    active.result = withProofLimit(() => replay(phase => {
       active.phase = phase;
       for (const listener of active.listeners) listener(phase);
-    }).finally(() => { inFlight = undefined; });
+    })).finally(() => { inFlight = undefined; });
     inFlight = active;
   }
   const active = inFlight;
@@ -132,8 +134,10 @@ async function servePaperVerification(request, response, port) {
     response.writeHead(status, {'Content-Type':'application/json; charset=utf-8', 'Cache-Control':'no-store'});
     response.end(JSON.stringify(body));
   };
-  if (request.method !== 'POST' || request.headers['content-type'] !== 'application/pdf' ||
-      !['127.0.0.1', 'localhost'].some(host => !request.headers.origin || request.headers.origin === 'http://' + host + ':' + port)) {
+  const publicOrigin = workspace()?.origin;
+  const expectedOrigin = publicOrigin ? request.headers.origin === publicOrigin :
+    ['127.0.0.1', 'localhost'].some(host => !request.headers.origin || request.headers.origin === 'http://' + host + ':' + port);
+  if (request.method !== 'POST' || request.headers['content-type'] !== 'application/pdf' || !expectedOrigin) {
     reply(400, {message:'Send a PDF from the local workspace.'});
     return;
   }

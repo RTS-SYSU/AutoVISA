@@ -5,8 +5,9 @@ const {randomUUID} = require('node:crypto');
 const analysis = require('./analysis-ir.cjs');
 
 /** Completed graphs are immutable. Changing the graph contract starts a new version. */
-const directory = path.resolve(__dirname, '../artifacts/derivation-graphs');
-const jobs = new Map();
+const {workspacePath,workspaceMap} = require('./workspace-context.cjs');
+const directory = () => workspacePath('derivation-graphs');
+const jobs = workspaceMap();
 require('./project-cleanup.cjs').track(jobs, job => job.state.stage === 'running');
 const string = {type:'string'};
 const list = items => ({type:'array',items});
@@ -125,7 +126,7 @@ function expand(old,extra,ir){
 /** @param {string} key IR content hash. @param {number} version Immutable graph format. */
 function filename(key,version){
   if(typeof key!=='string'||!/^[a-f0-9]{64}$/.test(key)||!Number.isSafeInteger(version)||version<1)throw Error('Invalid derivation version.');
-  return path.join(directory,key+'.v'+version+'.json');
+  return path.join(directory(),key+'.v'+version+'.json');
 }
 /** @param {string} key IR content hash. @param {number} version Requested historical result. */
 function status(key,version=1){
@@ -160,7 +161,7 @@ function start(data,generate,settings){
         graph=expand(saved.graph,extra,ir);
       }
       const artifact={version,key,project,run,inputHash:ir.inputHash,route:ir.route,created:new Date().toISOString(),...settings,...graph};
-      fs.mkdirSync(directory,{recursive:true});
+      fs.mkdirSync(directory(),{recursive:true});
       const tmp=file+'.'+randomUUID()+'.tmp';
       fs.writeFileSync(tmp,JSON.stringify(artifact));fs.renameSync(tmp,file);jobs.delete(file);
     }catch(error){job.state={stage:'failed',message:error.message};}
@@ -170,11 +171,11 @@ function start(data,generate,settings){
 /* List completed immutable editions, including configured stage runs. */
 function versionsFor(key){
   filename(key,1);
-  return (fs.existsSync(directory)?fs.readdirSync(directory):[]).filter(name=>name.startsWith(key+'.v')&&/\.v[1-9]\d*\.json$/.test(name)).map(name=>Number(name.split('.')[1].slice(1))).sort((a,b)=>a-b);
+  return (fs.existsSync(directory())?fs.readdirSync(directory()):[]).filter(name=>name.startsWith(key+'.v')&&/\.v[1-9]\d*\.json$/.test(name)).map(name=>Number(name.split('.')[1].slice(1))).sort((a,b)=>a-b);
 }
 /** @param {object} artifact Completed independently configured stages. @returns {number} New edition. */
 function publish(artifact){
-  fs.mkdirSync(directory,{recursive:true});
+  fs.mkdirSync(directory(),{recursive:true});
   const version=Math.max(2,...versionsFor(artifact.key))+1,file=filename(artifact.key,version),tmp=file+'.'+randomUUID()+'.tmp';
   fs.writeFileSync(tmp,JSON.stringify({...artifact,version}));
   try{fs.linkSync(tmp,file);}finally{fs.unlinkSync(tmp);}

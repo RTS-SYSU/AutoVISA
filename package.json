@@ -1,0 +1,10 @@
+{
+  "name": "autovisa-workbench",
+  "private": true,
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "dependencies": {
+    "pg": "8.23.1"
+  }
+}
