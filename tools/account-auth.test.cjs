@@ -96,6 +96,22 @@ test("registration stores salted hashes, assigns the first owner and survives a 
   assert.equal((await server.request("/?view=projects", {cookie})).status, 302);
 });
 
+test("registration accepts eight to 32 Unicode characters", async t => {
+  const server = await fixture({database:":memory:"});
+  t.after(() => server.close());
+  const body = {username:"short_password_user", password:"A😀c3d4e5"};
+  const tooShort = await server.request("/api/auth/register", {body:{...body, password:body.password.slice(0, -1)}});
+  assert.equal(tooShort.status, 400);
+  assert.match((await tooShort.json()).error, /8–32 characters/);
+  assert.equal((await server.request("/api/auth/register", {body})).status, 200);
+  assert.equal((await server.request("/api/auth/sign-in", {body})).status, 200);
+  const longest = {username:"long_password_user", password:body.password.repeat(4)};
+  const tooLong = await server.request("/api/auth/register", {body:{...longest, password:longest.password + "a"}});
+  assert.equal(tooLong.status, 400);
+  assert.match((await tooLong.json()).error, /8–32 characters/);
+  assert.equal((await server.request("/api/auth/register", {body:longest})).status, 200);
+});
+
 test("local sign-in limits login attempts and expires idle sessions", async t => {
   let time = 0;
   const server = await fixture({database:":memory:", now:() => time});

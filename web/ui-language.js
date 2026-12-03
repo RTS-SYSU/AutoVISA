@@ -54,7 +54,6 @@ Username|用户名
 Password|密码
 Register|注册
 Create account|创建账号
-Use 3–32 letters, numbers, underscores or hyphens for the username and 15–128 characters for the password.|用户名需为 3–32 个字母、数字、下划线或连字符。密码需为 15–128 个字符。
 Sign in|登录
 Your account|我的账号
 Open workspace|打开工作台
@@ -64,7 +63,8 @@ Use the AutoVISA login form.|请从 AutoVISA 登录页操作。
 The sign-in service is unavailable. Try again later.|登录服务暂时不可用，请稍后重试。
 Too many requests. Wait before trying again.|请求过于频繁，请稍后重试。
 Use 3–32 letters, numbers, underscores or hyphens for the username.|用户名需为 3–32 个字母、数字、下划线或连字符。
-Use a password with 15–128 characters.|密码需为 15–128 个字符。
+Use a password with 8–128 characters.|密码需为 8–128 个字符。
+Use a password with 8–32 characters.|密码需为 8–32 个字符。
 This username is already taken.|该用户名已被使用。
 The username or password is incorrect.|用户名或密码错误。
 Could not reach the sign-in service. Try again.|无法连接登录服务，请重试。
