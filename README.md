@@ -39,7 +39,7 @@ node tools/serve-prototype.cjs
 
 ### 使用 HTTPS 开放注册
 
-在 Linux 服务器上配置 `AUTOVISA_PUBLIC_ORIGIN=https://autovisa.example.com` 并继续使用已配置 TLS 的 PostgreSQL。托管模式下，访客打开首页会进入账号页，注册或登录后可以使用自己的工作台。项目、画布编辑和原始 PDF 写入 PostgreSQL，证明与推导记录保存在 `artifacts/accounts/`，可用 `AUTOVISA_ARTIFACTS_DIR` 指向持久目录。备份时同时包含 PostgreSQL 与该目录。既有本地项目和凭据存储于原位置，托管账号从空工作台开始。
+在 Linux 服务器上配置 `AUTOVISA_PUBLIC_ORIGIN=https://autovisa.example.com` 并继续使用已配置 TLS 的 PostgreSQL。托管模式下，访客可以直接浏览首页，从首页打开项目列表或新建项目时再注册或登录。项目、画布编辑和原始 PDF 写入 PostgreSQL，证明与推导记录保存在 `artifacts/accounts/`，可用 `AUTOVISA_ARTIFACTS_DIR` 指向持久目录。备份时同时包含 PostgreSQL 与该目录。既有本地项目和凭据存储于原位置，托管账号从空工作台开始。
 
 把实际域名的 DNS A 记录指向该 ECS，然后用下面的配置把 Caddy 接到 `node tools/serve-prototype.cjs --port 8873`。安全组对网站开放 TCP `80` 和 `443`。应用与 PostgreSQL 使用回环地址，登录 Cookie 使用 HTTPS。将示例域名在 DNS、Caddy 和 `AUTOVISA_PUBLIC_ORIGIN` 中改成同一个实际域名。
 

@@ -1,11 +1,4 @@
 (() => {
-  try {
-    const appearance = localStorage.getItem('autovisa.appearance');
-    if (['light', 'dark', 'system'].includes(appearance)) {
-      document.documentElement.style.colorScheme = appearance === 'system' ? 'light dark' : appearance;
-    }
-  } catch { /* The login page can run without browser storage. */ }
-
   const byId = id => document.getElementById(id);
   const form = byId('account-form');
   const heading = byId('auth-heading');

@@ -5,14 +5,23 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="light">
+<script src="/appearance.js"></script>
 <title>AutoVISA · Scheduling proofs</title>
 <link rel="stylesheet" href="/proof-canvas.css">
 <style>
-:root{--paper:#f8f6f0;--ink:#252826;--muted:#555d57;--line:#d5d5c9;--rust:#a84427;--orange:#ee916b;font:16px/1.5 "Segoe UI",Arial,sans-serif;color:var(--ink);background:var(--paper)}
+:root{
+  color-scheme:light;
+  --paper:light-dark(#f4f6fa,#131923);--ink:light-dark(#18243a,#edf2fb);
+  --muted:light-dark(#56647a,#b0bed2);--line:light-dark(#dce2eb,#3d495b);
+  --rust:light-dark(#a84427,#ffab87);--orange:#ee916b;
+  --action:light-dark(#354bc2,#adbfff);--action-hover:light-dark(#2a3fae,#c4d1ff);--action-ink:light-dark(#fff,#18213a);
+  font:16px/1.5 "Segoe UI",Arial,sans-serif;color:var(--ink);background:var(--paper)
+}
 *{box-sizing:border-box}body,figure,h1,h2,h3,p{margin:0}a{color:inherit;text-decoration:none}button{font:inherit}a:focus-visible,button:focus-visible{outline:3px solid #a4482d;outline-offset:4px}::selection{background:#ffceb5}
 .wrap{width:min(1280px,90%);margin-inline:auto}.mast{border-bottom:1px solid var(--line)}.mast .wrap,.mast nav,.wordmark,.actions,.start,.plate-head,figcaption,.replay{display:flex;align-items:center}.mast .wrap{height:74px;justify-content:space-between}.mast nav{gap:30px;font-size:14px;font-weight:550}.mast nav a:hover,.resume:hover{text-decoration:underline;text-underline-offset:4px}.wordmark{gap:10px;font-size:22px;font-weight:700;letter-spacing:-.045em}.icon{width:17px;height:17px;vertical-align:middle;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+#home-account{min-width:0}#home-username:not([hidden]){display:block;max-inline-size:clamp(6rem,24vw,14rem);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .hero{display:grid;grid-template-columns:minmax(0,.94fr) minmax(0,1fr);gap:clamp(36px,5vw,82px);align-items:center;padding-block:clamp(48px,7.8vw,118px)}
-h1,h2{font-family:"Iowan Old Style",Georgia,serif;font-weight:400}h1{font-size:clamp(55px,5.55vw,89px);line-height:1.005;letter-spacing:-.058em;text-wrap:balance}h1 em{color:var(--rust);font-weight:400} .intro{max-width:45ch;color:var(--muted);font-size:clamp(16px,1.28vw,20px);line-height:1.62;margin-block:25px 29px}.actions{flex-wrap:wrap;gap:18px}.start{gap:22px;background:var(--ink);color:white;padding:13px 19px;border-radius:6px;font-weight:600;font-size:15px}.start:hover{background:#41473e}.resume{font-size:14px;color:var(--muted)}
+h1,h2{font-family:"Iowan Old Style",Georgia,serif;font-weight:400}h1{font-size:clamp(55px,5.55vw,89px);line-height:1.005;letter-spacing:-.058em;text-wrap:balance}h1 em{color:var(--rust);font-weight:400} .intro{max-width:45ch;color:var(--muted);font-size:clamp(16px,1.28vw,20px);line-height:1.62;margin-block:25px 29px}.actions{flex-wrap:wrap;gap:18px}.start{gap:22px;background:var(--action);color:var(--action-ink);padding:13px 19px;border-radius:6px;font-weight:600;font-size:15px}.start:hover{background:var(--action-hover)}.resume{font-size:14px;color:var(--muted)}
 .plate{color:#f6f2e9;background:#202a29;border:1px solid #26312f;border-radius:12px;overflow:hidden;box-shadow:0 12px 25px #202a2910}.plate-head,figcaption{justify-content:space-between;gap:10px;padding:13px 20px;font-size:13px}.plate-head{border-bottom:1px solid #43504c;font-weight:600}.plate-head span:first-child{display:flex;align-items:center;gap:9px}.plate-head .icon{color:var(--orange)}.plate-head small{font:12px Consolas,monospace;color:#c1cbc2}
 .diagram{display:block;width:100%;height:auto}.diagram text{fill:#f8f4eb;font-family:"Segoe UI",Arial,sans-serif}.diagram .kind{font:13px Consolas,monospace;fill:#c1cbc2}.diagram .formula{font:italic 24px Georgia,serif}.diagram .name{font-size:19px;font-weight:600}.diagram .ink{fill:#222923}.diagram .rust{fill:#904123}
 figcaption{border-top:1px solid #43504c;color:#cfd8cc;font-size:12px}.replay{gap:6px;background:none;border:0;color:#f4c7af;cursor:pointer;padding:3px 0}.replay:hover{text-decoration:underline}
@@ -33,7 +42,7 @@ figcaption{border-top:1px solid #43504c;color:#cfd8cc;font-size:12px}.replay{gap
 <symbol viewBox="0 0 24 24" id="review"><path d="m4 6 2 2 3-4M12 6h8M4 14l2 2 3-4m3 2h8M5 21h15"/></symbol>
 </svg>
 <header class="mast"><div class="wrap"><a class="wordmark" href="/" aria-label="AutoVISA home"><span class="av-brand-mark" aria-hidden="true"></span>AutoVISA</a>
-<nav aria-label="Home navigation"><a href="#workflow">Workflow</a><a href="/?view=projects">Projects ↗</a><a href="/login">Sign in or register</a></nav></div></header>
+<nav aria-label="Home navigation"><a href="#workflow">Workflow</a><a href="/?view=projects">Projects ↗</a><a href="/login" id="home-account" hidden><span id="home-sign-in">Sign in or register</span><bdi id="home-username" hidden data-i18n-ignore></bdi></a></nav></div></header>
 <main>
 <section class="hero wrap" aria-labelledby="hero-title"><div>
 <h1 id="hero-title">Make scheduling claims <em>checkable.</em></h1>
@@ -81,18 +90,30 @@ figcaption{border-top:1px solid #43504c;color:#cfd8cc;font-size:12px}.replay{gap
       link.hidden=false;
     }catch{/* The new-project link also works without a saved directory. */}
   }
-  async function checkResumeAccess(){
+  async function checkSession(){
+    const account=document.getElementById('home-account');
+    const signIn=document.getElementById('home-sign-in');
+    const userName=document.getElementById('home-username');
+    account.hidden=true;
     resumeAllowed=false;
     updateResume();
+    let username='';
     try{
       const response=await fetch('/api/auth/session');
-      if(!response.ok)return;
-      const {workspace}=await response.json();
-      resumeAllowed=workspace;
-      updateResume();
-    }catch{/* The new-project entry remains available. */}
+      if(response.ok){
+        const {user,workspace}=await response.json();
+        username=typeof user?.username==='string'?user.username:'';
+        resumeAllowed=workspace;
+      }
+    }catch{/* Show the sign-in link if the session cannot be checked. */}
+    userName.textContent=username;
+    userName.title=username;
+    userName.hidden=!username;
+    signIn.hidden=Boolean(username);
+    account.hidden=false;
+    updateResume();
   }
-  window.addEventListener('pageshow',checkResumeAccess);
+  window.addEventListener('pageshow',checkSession);
   window.addEventListener('storage',updateResume);
 </script>
 </body>

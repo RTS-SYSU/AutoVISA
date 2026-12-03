@@ -4,22 +4,23 @@
 <link rel="stylesheet" href="/ui-language.css"><script defer src="/ui-language.js"></script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="color-scheme" content="light dark">
+<meta name="color-scheme" content="light">
+<script src="/appearance.js"></script>
 <title>AutoVISA Workspace</title>
 <link rel="stylesheet" href="/read-extract.css"><script src="/read-extract.js"></script>
 <link rel="stylesheet" href="/paper-reasoning.css"><script src="/analysis-contract.js"></script><script src="/paper-reasoning.js"></script><link rel="stylesheet" href="/proof-canvas.css"><script src="/proof-graph.js"></script><script src="/proof-canvas.js"></script>
 <script defer src="/vendor/ui/lucide.js" crossorigin="anonymous"></script>
-<style>body{margin:0}#rt-workspace{min-height:100vh}#rt-workspace .proof-tree{margin:12px 0;min-width:0;text-align:left}
+<style>:root{color-scheme:light}body{margin:0}#rt-workspace{min-height:100vh}#rt-workspace .proof-tree{margin:12px 0;min-width:0;text-align:left}
 #rt-workspace .proof-tree ul{list-style:none;margin:0;padding:0}
-#rt-workspace .proof-tree ul ul{margin:2px 0 7px 10px;padding-left:12px;border-left:1px solid #aab4ca}
+#rt-workspace .proof-tree ul ul{margin:2px 0 7px 10px;padding-left:12px;border-left:1px solid var(--rt-line)}
 #rt-workspace .proof-tree ul.tree-matches{border-left-style:dashed}
 #rt-workspace .proof-tree li{margin:4px 0;position:relative}
 #rt-workspace .tree-step{display:inline-flex;align-items:baseline;flex-wrap:wrap;gap:5px;padding:3px 6px;border:0;border-radius:4px;background:transparent;color:inherit;text-align:left;max-width:100%;cursor:pointer;font:inherit}
 #rt-workspace .tree-step span{overflow-wrap:anywhere}
-#rt-workspace .tree-step b{color:#3746aa}
-#rt-workspace .tree-step.forward b{color:#196b5a}
-#rt-workspace .tree-step:hover,#rt-workspace .tree-step[aria-pressed=true]{background:#edf0fa}
-#rt-workspace .proof-tree small{font-size:.8em;color:#515f78}
+#rt-workspace .tree-step b{color:var(--rt-blue)}
+#rt-workspace .tree-step.forward b{color:light-dark(#196b5a,#91decb)}
+#rt-workspace .tree-step:hover,#rt-workspace .tree-step[aria-pressed=true]{background:var(--rt-soft)}
+#rt-workspace .proof-tree small{font-size:.8em;color:var(--rt-muted)}
 #rt-workspace .proof-tree li>small{display:block;margin-left:6px}
 #rt-workspace .lemma-register{margin-top:12px}
 #rt-workspace .proof-tree.near-network{font-size:.9em}
@@ -131,8 +132,8 @@
 #rt-workspace .arg-lane{display:grid;gap:14px;align-content:start;z-index:1;pointer-events:none;min-width:0}
 #rt-workspace .arg-node{pointer-events:auto;min-width:0;width:100%;display:grid;gap:5px;text-align:left;border:1px solid var(--rt-line);border-radius:6px;background:var(--rt-panel);color:var(--rt-ink);padding:9px 11px;cursor:pointer;font:inherit;line-height:1.35;overflow-wrap:anywhere}
 #rt-workspace .arg-node small,#rt-workspace .arg-detail>small{font-size:11px;font-weight:650;color:var(--rt-muted)}
-#rt-workspace .arg-node[data-status="open"] small{color:#855616}
-#rt-workspace .arg-node[data-status="aligned"] small{color:#14675b}
+#rt-workspace .arg-node[data-status="open"] small{color:var(--rt-amber)}
+#rt-workspace .arg-node[data-status="aligned"] small{color:light-dark(#14675b,#91decb)}
 #rt-workspace .arg-node[data-near="true"]{border-color:var(--rt-blue)}
 #rt-workspace .arg-node[aria-pressed="true"]{box-shadow:inset 3px 0 var(--rt-blue);background:var(--rt-soft)}
 #rt-workspace .arg-node:hover,#rt-workspace .arg-node:focus-visible{outline:2px solid var(--rt-blue);outline-offset:1px}
@@ -167,7 +168,7 @@
 #rt-workspace .dag-pair{padding:12px 0;border-top:1px solid var(--rt-line)}
 #rt-workspace .dag-pair dt,#rt-workspace .dag-pair header{font-size:12px;color:var(--rt-muted)}
 #rt-workspace .dag-pair dd{margin:4px 0 9px}
-#rt-workspace .dag-pair[data-match=Gap] header b{color:#855616}#rt-workspace .dag-pair[data-match=Matches] header b{color:#14675b}
+#rt-workspace .dag-pair[data-match=Gap] header b{color:var(--rt-amber)}#rt-workspace .dag-pair[data-match=Matches] header b{color:light-dark(#14675b,#91decb)}
 #rt-workspace .dag-record{display:grid;grid-template-columns:minmax(160px,1fr) minmax(0,3fr);gap:16px;margin-top:15px}
 #rt-workspace .dag-record .step-row{padding:9px 7px}#rt-workspace .dag-record article{overflow-wrap:anywhere}
 #rt-workspace .dag-record h4,#rt-workspace #dag-inspector h4{margin:14px 0 6px}
@@ -194,19 +195,19 @@
 #rt-workspace .skill-card-icon svg{width:24px;height:24px}
 #rt-workspace .skill-card strong{font-size:17px;line-height:1.25;overflow-wrap:anywhere}
 #rt-workspace .skill-card-stage,.skill-location{font-size:13px;color:var(--rt-muted)}
-.skill-dialog.ai-method-dialog{color-scheme:light;background:#fff;color:#19283f;border-color:#c4cfda;width:min(560px,calc(100vw - 60px))}
-.ai-method-dialog .skill-location{margin:4px 0 20px;color:#637187}
+.skill-dialog.ai-method-dialog{background:light-dark(#fff,#1c2532);color:light-dark(#19283f,#edf2fb);border-color:light-dark(#c4cfda,#3d495b);width:min(560px,calc(100vw - 60px))}
+.ai-method-dialog .skill-location{margin:4px 0 20px;color:light-dark(#637187,#b0bed2)}
 .ai-method-dialog form>label{margin:14px 0 8px;font-weight:600}
 .ai-method-dialog select,.ai-method-dialog textarea{font-weight:400}
 .ai-method-dialog footer{margin-top:16px}
 .skill-dialog [data-preview] pre{max-height:12rem;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;padding:0 12px;border-left:2px solid #ccd7e2}
 .skill-dialog [data-config-body] select{width:100%;min-width:0}
-.skill-dialog button[data-delete-skill]{margin-left:auto;color:#a43132}
-.skill-dialog.delete-skill-dialog{color-scheme:light;background:#fff;color:#19283f;border-color:#c4cfda;width:min(480px,calc(100vw - 64px))}
+.skill-dialog button[data-delete-skill]{margin-left:auto;color:light-dark(#a43132,#ffadb2)}
+.skill-dialog.delete-skill-dialog{background:light-dark(#fff,#1c2532);color:light-dark(#19283f,#edf2fb);border-color:light-dark(#c4cfda,#3d495b);width:min(480px,calc(100vw - 64px))}
 .delete-skill-dialog .usage-heading{margin:24px 0 6px;font-size:15px}
 .delete-skill-dialog .usage-list{padding:0;list-style:none;margin:0;max-height:26vh;overflow:auto}
 .delete-skill-dialog .usage-list li{padding:9px 0;border-top:1px solid #dde4eb}
-.delete-skill-dialog .usage-list span{display:block;color:#465a6d}
+.delete-skill-dialog .usage-list span{display:block;color:light-dark(#465a6d,#b0bed2)}
 .delete-skill-dialog footer{justify-content:flex-end;margin-top:20px}
 .delete-skill-dialog button[data-confirm]{background:#943939;border-color:#943939;color:#fff}
 .skill-dialog button.ai-save{background:#284f70;border-color:#284f70;color:white}
@@ -223,11 +224,11 @@
 #rt-workspace .goal-picker{display:grid;gap:4px;max-width:100%}#rt-workspace .goal-picker span,.dependency-column small{font-size:12px;color:var(--rt-muted)}
 #rt-workspace .goal-picker select{width:100%;min-width:0;text-overflow:ellipsis;padding:7px;border:1px solid var(--rt-line);border-radius:5px;background:var(--rt-panel);color:var(--rt-ink)}
 #rt-workspace .lemma-options{display:flex;flex-wrap:wrap;gap:5px}#rt-workspace .lemma-options button{padding:5px 11px;border-radius:5px;font:inherit;cursor:pointer;color:var(--rt-ink);border:1px solid var(--rt-line);background:var(--rt-panel)}
-#rt-workspace .lemma-options [aria-pressed=true]{background:var(--rt-blue);border-color:var(--rt-blue);color:white}
+#rt-workspace .lemma-options [aria-pressed=true]{background:var(--rt-primary);border-color:var(--rt-primary);color:var(--rt-on-primary)}
 #rt-workspace .focus-layout details{padding:7px 0}#rt-workspace .focus-layout summary{cursor:pointer}
 #rt-workspace .focus-layout .latex-block,#rt-workspace .focus-layout pre{overflow-x:auto;max-width:100%;padding:5px 0}
 #rt-workspace .goal-math{margin:16px 0}#rt-workspace .align-label{margin-top:14px}
-#rt-workspace .align-label b{font-size:12px;color:#385d79}#rt-workspace .align-label [data-match=Gap]{color:#855616}#rt-workspace .align-label [data-match=Matches]{color:#14675b}
+#rt-workspace .align-label b{font-size:12px;color:var(--rt-blue)}#rt-workspace .align-label [data-match=Gap]{color:var(--rt-amber)}#rt-workspace .align-label [data-match=Matches]{color:light-dark(#14675b,#91decb)}
 #rt-workspace .local-check{margin-top:18px;border-top:1px solid var(--rt-line);padding-top:12px}
 @media(max-width:1000px){#rt-workspace .focus-layout{grid-template-columns:minmax(0,1fr) minmax(0,1.5fr)}#rt-workspace .dependency-column{grid-column:1/-1}}
 @media(max-width:620px){#rt-workspace .focus-layout{grid-template-columns:minmax(0,1fr)}}
@@ -605,7 +606,7 @@
   /** @type {Array<Array<string>>} Directed artifact dependencies, not mathematical implications. */
   const flowEdges = [['context','forward'],['context','backward'],['forward','alignment'],['backward','alignment'],['alignment','bridges'],['bridges','proof'],['proof','check']];
   /** @type {Object} Presentation state: page and per-module views, route selection, local input drafts and display preferences. */
-  const state = {page:'projects',stage:'forward',artifact:0,detail:'preview',view:'workflow',route:'independent',focus:false,navHidden:false,query:'',claim:'workload',documentTab:'pdf',modelTab:'model',verificationTab:'status',resourceTab:'skills',runTab:'summary',settingsTab:'general',latex:'A_j(r_j,d_j) \\ge C_j',inputDraft:{model:'',assumptions:'',analysis:'',goal:''},appearance:'light'};
+  const state = {page:'projects',stage:'forward',artifact:0,detail:'preview',view:'workflow',route:'independent',focus:false,navHidden:false,query:'',claim:'workload',documentTab:'pdf',modelTab:'model',verificationTab:'status',resourceTab:'skills',runTab:'summary',settingsTab:'general',latex:'A_j(r_j,d_j) \\ge C_j',inputDraft:{model:'',assumptions:'',analysis:'',goal:''}};
   /** @type {ResizeObserver|null} Observer keeping vector connectors attached to actual node positions. */
   let diagramObserver = null;
   /** @type {Object<string,Array<string>>} Page titles and navigation icons. */
@@ -636,13 +637,13 @@
   const referenceFields={modelRef:'Model reference',assumptionsRef:'Assumptions reference',analysisRef:'Analysis reference',goalRef:'Goal reference'};
   /** @type {Object} Fixed parent record; switching the diagram view never edits this record. */
   const exampleRun={id:3,parent:null,route:'independent',source:'case_11 scope',note:'',model:'Integer time. Independent sporadic tasks on one preemptive DM processor, with a fixed tie order and an empty initial system. Each job executes at most C, with 0 < C ≤ D ≤ T. No blocking, self-suspension or scheduling overhead.',analysis:'Accept when every task passes the iterative deadline test.',goal:'For every legal release trace, every job finishes by its deadline if the test accepts.'};
-  Object.assign(state,{readingNotes:null,paperReview:null,records:[],draftRefs:{},activeId:3,draftParent:3,draftRoute:'prosa',reviewing:false,draftStarted:false,draftNote:'',draftSource:'Manual input'});
+  Object.assign(state,{readingNotes:null,paperReview:null,records:[],draftRefs:{},activeId:0,draftParent:0,draftRoute:'prosa',reviewing:false,draftStarted:false,draftNote:'',draftSource:'Manual input'});
   /** @type {Object} Defaults used to isolate drafts, selections and history on project switches. */
   const defaults=structuredClone(state);
   /** @type {Array<Object>} Each project owns its metadata and last workspace snapshot. */
-  let projects=[{id:'example',name:'case_11',description:'Deadline guarantee under DM scheduling',workspace:null}];
+  let projects=[];
   /** @type {Object} Active project, also used when opening project-level navigation. */
-  let project=projects[0];
+  let project={id:null};
   /** @type {boolean} Creation is a separate view of the project directory. */
   let creating=false;
   function blankProjectDraft(){
@@ -698,10 +699,8 @@
     if(project!==next){
       reading++;readStatus='';
       project.workspace=structuredClone(state);project=next;
-      const appearance=state.appearance;
       Object.assign(state,structuredClone(defaults),{activeId:isExample()?3:0,draftParent:isExample()?3:0,documentTab:'manual'});
       restore(next.workspace&&{...next.workspace,designVersion:4});
-      state.appearance=appearance;
     }
     navigate('canvas');
   }
@@ -773,6 +772,22 @@
   }
   /** @param {string} id Immutable project ID. Deleted IDs keep stale tabs from restoring content. */
   function wasDeleted(id){return WorkspaceStorage.getItem('autovisa.removed.'+id)==='1';}
+
+  /** Keep older example projects that contain user work. */
+  function hasExampleWork(item){
+    const saved=item.workspace;
+    if(item.name!=='case_11'||item.description&&item.description!=='Deadline guarantee under DM scheduling')return true;
+    if(Object.keys(item).some(key=>!['id','name','description','workspace'].includes(key)))return true;
+    if(saved?.records?.length||saved?.paperReview||saved?.readingNotes||saved?.draftNote||
+       Object.values(saved?.inputDraft||{}).some(Boolean)||Object.values(saved?.draftRefs||{}).some(Boolean))return true;
+    const raw=WorkspaceStorage.getItem(ProofCanvas.key(item.id));
+    if(!raw)return false;
+    try{
+      const graph=JSON.parse(raw);
+      return graph.revision>1||graph.proposals?.length||graph.tasks?.length||graph.history?.length||
+        graph.nodes?.some(node=>node.revision>1||node.attempts?.length||node.evidence?.length);
+    }catch{return true;}
+  }
 
   /** @param {Object} target Exact project selected in the directory. */
   function confirmProjectDeletion(target){
@@ -1930,7 +1945,7 @@
     let content;
     if(state.settingsTab==='general'){
       const options=[['system','Follow system'],['light','Light'],['dark','Dark']];
-      content=`<label class="field av-picker">Appearance<select id="av-appearance">${options.map(([value,label])=>`<option value="${value}" ${state.appearance===value?'selected':''}>${label}</option>`).join('')}</select></label>`;
+      content=`<label class="field av-picker">Appearance<select id="av-appearance">${options.map(([value,label])=>`<option value="${value}" ${AutoVISAAppearance.get()===value?'selected':''}>${label}</option>`).join('')}</select></label>`;
     }else if(state.settingsTab==='models'){
       content=`<h2>OpenAI</h2><p>Draft analysis inputs from a source document.</p>${actionButton('openai-settings','Configure OpenAI',true)}`;
     }else{
@@ -2067,8 +2082,6 @@
     const scope=recordsPage?(state.page==='resources'?'Shared across projects':sharedRecord?'Saved review record':project.name):'';
     const history=state.page==='runs'&&recordFor(state.activeId).id&&project.paperRuns?.length?recordSection('Reasoning runs',paperFlow.history(project)):'';
     panel.innerHTML=showGraph?'':`<div class="pagehead"><h1>${title}</h1>${scope?'<p class="record-context">'+esc(scope)+'</p>':''}${directory?projectDirectoryActions():''}</div><div class="page-content">${history}${moduleBody()}<p class="local-feedback" id="av-feedback" role="status">${esc(feedback)}</p></div>`;
-    root.style.colorScheme=state.appearance==='system'?'light dark':state.appearance;
-    try{localStorage.setItem('autovisa.appearance',state.appearance);}catch{/* Use the current theme without browser storage. */}
   }
   /** Navigate without discarding the previously inspected derivation artifact.
    * @param {string} page Valid destination page.
@@ -2368,7 +2381,7 @@
     if(stages[saved.stage])state.stage=saved.stage;
     if(Number.isInteger(saved.artifact)&&saved.artifact>=0&&saved.artifact<stages[state.stage].outputs.length)state.artifact=saved.artifact;
     /** @type {Object<string,Array<string>>} Persisted presentation fields and their allowed values. */
-    const choices={detail:['preview','details','sources'],view:['workflow','artifacts'],route:['independent','prosa'],documentTab:['pdf','manual','extract'],modelTab:Object.keys(inputFields),verificationTab:['status','obligations','audit','log'],resourceTab:['skills','libraries','models'],runTab:['summary','proof-details','derivation','ir','versions','usage','compare'],settingsTab:['general','models','proof'],appearance:['system','light','dark']};
+    const choices={detail:['preview','details','sources'],view:['workflow','artifacts'],route:['independent','prosa'],documentTab:['pdf','manual','extract'],modelTab:Object.keys(inputFields),verificationTab:['status','obligations','audit','log'],resourceTab:['skills','libraries','models'],runTab:['summary','proof-details','derivation','ir','versions','usage','compare'],settingsTab:['general','models','proof']};
     Object.entries(choices).forEach(([field,values])=>{if(values.includes(saved[field]))state[field]=saved[field];});
     state.focus=saved.focus===true;state.navHidden=saved.navHidden===true;
     /** @type {Set<number>} Only earlier records can be referenced as parents. */
@@ -2863,7 +2876,11 @@
     if(field.id==='source-choice'){project.selectedDocument=field.value;reading++;readStatus='';render();remember();return;}
     if(field.id==='av-draft-route'){startInput();state.draftRoute=field.value;remember();render();}
     if(field.id==='av-run-select'){selectRun(Number(field.value));render();remember();root.querySelector('#av-run-select').focus({preventScroll:true});}
-    if(field.id==='av-appearance'){state.appearance=field.value;render();remember();root.querySelector('#av-appearance').focus();}
+    if(field.id==='av-appearance')AutoVISAAppearance.set(field.value);
+  });
+  window.addEventListener('autovisa-appearance-change',()=>{
+    const picker=root.querySelector('#av-appearance');
+    if(picker)picker.value=AutoVISAAppearance.get();
   });
   root.querySelector('#rt-route').addEventListener('change',event=>{state.route=event.target.value;if(state.stage==='proof')state.claim='target';render();remember();});
   root.querySelector('#rt-stage-select').addEventListener('change',event=>{selectStage(event.target.value);render();remember();});
@@ -2872,13 +2889,20 @@
   /** @type {string} Origin-local storage for the standalone AutoVISA workspace. */
   const storageKey='autovisa.workspace.v4';
   try{
-    /** @type {Object|null} Older single-project saves belong to the seeded case study. */
+    /** @type {Object|null} Saved directory or an older single-project snapshot. */
     const saved=JSON.parse(WorkspaceStorage.getItem(storageKey));
     if(Array.isArray(saved?.projects)){
-      projects=saved.projects.filter(item=>!wasDeleted(item.id));project=projects.find(item=>item.id===saved.current)||projects[0]||{id:null};
-      if(projects.length!==saved.projects.length)WorkspaceStorage.setItem(storageKey,JSON.stringify({projects,current:project.id}));
+      const available=saved.projects.filter(item=>!wasDeleted(item.id));
+      projects=available.filter(item=>item.id!=='example'||hasExampleWork(item));
+      project=projects.find(item=>item.id===saved.current)||projects[0]||{id:null};
+      if(available.length!==saved.projects.length)WorkspaceStorage.setItem(storageKey,JSON.stringify({projects:available,current:project.id}));
       restore(project.workspace&&{...project.workspace,designVersion:4});
-    }else restore(saved);
+    }else{
+      const legacy={id:'example',name:'case_11',description:'Deadline guarantee under DM scheduling',workspace:saved};
+      if(!wasDeleted(legacy.id)&&hasExampleWork(legacy)){
+        projects=[legacy];project=legacy;restore(saved);
+      }
+    }
   }catch{/* A fresh tab can run without storage. */}
   /** Optional deep link to a locally stored project and immutable run. */
   let argumentStart=null;
