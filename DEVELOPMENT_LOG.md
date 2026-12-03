@@ -14,6 +14,12 @@ GitHub 的[实时提交记录](https://github.com/RTS-SYSU/AutoVISA/commits/dev/
 
 <!-- commit history -->
 
+- 2026-12-03 · On0124 · Sync the deployed welcome flow and appearance ([45e99f5](https://github.com/RTS-SYSU/AutoVISA/commit/45e99f54d0c2f59327cb785aa4256d425af1d56c)) <!-- commit:45e99f54d0c2f59327cb785aa4256d425af1d56c -->
+  - 文件变更：文档（修改 README.md）、修改 tools/account-auth.cjs、修改 tools/account-auth.test.cjs、修改 tools/hosted-workspace.test.cjs、修改 tools/serve-prototype.cjs，共涉及 13 个文件。
+  - 文件变更：tools/account-auth.cjs 的函数变动涉及 createAccountAuth。
+  - 文件变更：tools/serve-prototype.cjs 的函数变动涉及 serve。
+  - 文件变更：web/appearance.js 的函数变动涉及 apply、restore。
+
 - 2026-12-03 · Dawn1240 · Merge pull request #1 from RTS-SYSU/codex/sync-cloud-version-20261203 ([846efdc](https://github.com/RTS-SYSU/AutoVISA/commit/846efdcad2347fd2c1983b23e5d9b387e96a9d84)) <!-- commit:846efdcad2347fd2c1983b23e5d9b387e96a9d84 -->
   - 文件变更：修改 .gitignore、文档（修改 README.md）、新增 package-lock.json、新增 package.json、新增 tools/account-auth.cjs，共涉及 37 个文件。
   - 文件变更：tools/account-auth.cjs 的函数变动涉及 passwordHash、reply、sessionCookie、projectDestination。
