@@ -164,6 +164,11 @@ button:disabled { cursor: default; opacity: .55; }
           </div>
           <small id="password-hint" class="form-hint" hidden>Use a password with 15–128 characters.</small>
         </div>
+        <div id="invite-field" class="field" hidden>
+          <label for="invite-code">Invitation code</label>
+          <input id="invite-code" name="inviteCode" autocomplete="off" maxlength="128" spellcheck="false" autocapitalize="none" aria-describedby="invite-code-hint" disabled>
+          <small id="invite-code-hint" class="form-hint">Ask the administrator for an invitation code to register.</small>
+        </div>
         <button id="submit-account" class="primary" type="submit">Sign in</button>
       </form>
     </div>

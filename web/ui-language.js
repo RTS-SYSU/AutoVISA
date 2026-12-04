@@ -52,6 +52,9 @@ Checking sign-in status…|正在检查登录状态…
 Account action|账号操作
 Username|用户名
 Password|密码
+Invitation code|邀请码
+Ask the administrator for an invitation code to register.|请向管理员获取邀请码后注册。
+A valid invitation code is required. Ask the administrator for a code.|邀请码缺失或无效，请向管理员获取有效邀请码。
 Register|注册
 Create account|创建账号
 Use 3–32 letters, numbers, underscores or hyphens for the username and 15–128 characters for the password.|用户名需为 3–32 个字母、数字、下划线或连字符。密码需为 15–128 个字符。

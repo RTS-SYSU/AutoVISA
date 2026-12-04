@@ -34,6 +34,78 @@ async function fixture(options) {
 
 const account = {username:"Owner", password:"test passphrase for AutoVISA"};
 const guest = {username:"研究用户", password:account.password};
+const inviteCode = "Fixture-invite-only-2026";
+
+test("invalid invitation configuration fails closed without exposing the code", () => {
+  for (const value of ["short", " ".repeat(16), "a".repeat(129), "invalid-code-with-!", inviteCode + "\n", null, 123]) {
+    assert.throws(() => createAccountAuth({database:":memory:", inviteCode:value}), {
+      message:"AUTOVISA_INVITE_CODE must contain 16–128 letters, numbers, underscores or hyphens."
+    });
+  }
+});
+
+for (const publicOrigin of [undefined, "https://autovisa.example.test"]) {
+  test(`shared invitation gates registration in ${publicOrigin ? "hosted" : "local"} mode`, async t => {
+    const server = await fixture({database:":memory:", publicOrigin, inviteCode});
+    t.after(() => server.close());
+    const request = (route, body) => server.request(route, {body, origin:publicOrigin});
+    const info = await (await request("/api/auth/session")).json();
+    assert.equal(info.inviteRequired, true);
+    assert.equal(JSON.stringify(info).includes(inviteCode), false);
+    for (const value of [undefined, "", null, [inviteCode], {}, inviteCode.toLowerCase(), inviteCode + "x"]) {
+      const rejected = await request("/api/auth/register", {...account, inviteCode:value});
+      assert.equal(rejected.status, 403);
+      assert.equal(rejected.headers.get("set-cookie"), null);
+      assert.equal((await rejected.json()).error, "A valid invitation code is required. Ask the administrator for a code.");
+    }
+    // Failed attempts did not create an account; one code can admit multiple people.
+    const first = await request("/api/auth/register", {...account, inviteCode:" " + inviteCode + " "});
+    assert.equal(first.status, 200);
+    if (publicOrigin) assert.match(first.headers.get("set-cookie"), /; Secure$/);
+    assert.equal((await request("/api/auth/register", {...guest, inviteCode})).status, 200);
+    assert.equal((await request("/api/auth/sign-in", account)).status, 200);
+  });
+}
+
+test("invitation failures count toward the hosted registration rate limit", async t => {
+  let time = 0;
+  const origin = "https://autovisa.example.test";
+  const server = await fixture({database:":memory:", inviteCode, publicOrigin:origin, now:() => time});
+  t.after(() => server.close());
+  for (let i = 0; i < 10; i++) {
+    assert.equal((await server.request("/api/auth/register", {origin, body:account})).status, 403);
+  }
+  const valid = {origin, body:{...account, inviteCode}};
+  assert.equal((await server.request("/api/auth/register", valid)).status, 429);
+  time = 60001;
+  assert.equal((await server.request("/api/auth/register", valid)).status, 200);
+});
+
+test("enabling and rotating invitations preserves existing accounts", async t => {
+  const directory = mkdtempSync(join(tmpdir(), "autovisa-invitations-"));
+  const database = join(directory, "accounts.sqlite");
+  let server = await fixture({database});
+  t.after(async () => {
+    await server?.close();
+    unlinkSync(database);
+    rmdirSync(directory);
+  });
+  assert.equal((await (await server.request("/api/auth/session")).json()).inviteRequired, false);
+  assert.equal((await server.request("/api/auth/register", {body:account})).status, 200);
+  for (const code of [inviteCode, "Rotated-fixture-code-2026"]) {
+    await server.close();
+    server = null;
+    server = await fixture({database, inviteCode:code});
+    assert.equal((await server.request("/api/auth/sign-in", {body:account})).status, 200);
+    assert.equal((await server.request("/api/auth/register", {body:{...guest, inviteCode:code === inviteCode ? undefined : inviteCode}})).status, 403);
+  }
+  assert.equal((await server.request("/api/auth/register", {body:{...guest, inviteCode:"Rotated-fixture-code-2026"}})).status, 200);
+  await server.close();
+  server = null;
+  server = await fixture({database, inviteCode:""});
+  assert.equal((await (await server.request("/api/auth/session")).json()).inviteRequired, false);
+  assert.equal((await server.request("/api/auth/register", {body:{...account, username:"third"}})).status, 200);
+});
 
 test("PostgreSQL connection URLs preserve certificate validation", () => {
   const {Client} = require("pg");

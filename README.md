@@ -22,6 +22,65 @@ node tools/serve-prototype.cjs
 
 在本地模式，第一个注册的账号是本机工作台所有者，可以访问已有项目和证明记录。其他注册用户可以登录、查看账号和退出。开放注册与独立工作台请启用下方的托管模式。
 
+### 使用共用邀请码注册
+
+在启动服务的环境中设置 `AUTOVISA_INVITE_CODE` 后，新用户注册必须填写该邀请码。同一个码可以重复使用，区分大小写，粘贴时会忽略首尾空白。已有账号仍直接用用户名和密码登录。邀请码需为 16–128 位英文字母、数字、下划线或连字符，建议随机生成：
+
+```sh
+node -e "console.log(require('node:crypto').randomBytes(24).toString('base64url'))"
+```
+
+将生成结果保存在服务器的环境配置中，单独发给受邀用户。真实邀请码不要写入 GitHub、网页源码或公开文档。服务端在创建账号之前校验邀请码；浏览器只获取是否需要邀请码，不会获取实际值。未设置或设为空字符串时保留开放注册，非空但不合格式的配置会阻止启动。修改后重启服务生效，旧码立即失效，已注册账号保留。无需迁移数据库。多实例部署需为所有实例配置同一码并一同更新。
+
+### 在阿里云 ECS 上启用
+
+阿里云控制台的产品与服务页是管理入口；邀请码配置在运行 AutoVISA 的服务器上。进入 **云服务器 ECS → 实例 → 选择地域和目标实例 → 远程连接 → Workbench**。[阿里云连接说明](https://help.aliyun.com/zh/ecs/user-guide/connect-to-a-linux-instance-by-using-a-password-or-key)
+
+以下以 Linux 上已有的 `autovisa.service` 为例；服务名和仓库路径必须换成实际值。可先用 `systemctl list-units --type=service --all '*autovisa*'` 找服务，再查看：
+
+```sh
+sudo systemctl show autovisa --property=WorkingDirectory --property=ExecStart --property=EnvironmentFiles
+```
+
+1. 进入上一步确认的仓库目录，确认没有未提交的服务器修改且当前分支为 `dev`，然后拉取更新；如目录没有 `.git`，需要按原发布方式上传新版文件，不能直接运行这些 Git 命令：
+
+   ```sh
+   git status --short
+   git branch --show-current
+   git pull --ff-only origin dev
+   ```
+
+2. 如果服务已使用 `EnvironmentFile`，编辑该文件，新增或替换一行 `AUTOVISA_INVITE_CODE=生成的邀请码`，保留原有数据库、域名和其他配置。不要把上面的中文占位文字当作邀请码。直接在终端运行 `export` 不会修改已经运行的 systemd 服务。
+
+   如果服务没有环境文件，可以新建专用文件：
+
+   ```sh
+   sudo install -d -m 700 /etc/autovisa
+   sudo touch /etc/autovisa/invitation.env
+   sudo chmod 600 /etc/autovisa/invitation.env
+   sudo nano /etc/autovisa/invitation.env
+   sudo systemctl edit autovisa
+   ```
+
+   在 `invitation.env` 中填入上面的配置行，在服务的 override 中加入以下内容；保留已有 override 设置：
+
+   ```ini
+   [Service]
+   EnvironmentFile=/etc/autovisa/invitation.env
+   ```
+
+3. 重启应用并检查状态。此操作会清除当前登录会话和会话中的模型密钥，用户需重新登录并配置模型密钥：
+
+   ```sh
+   sudo systemctl daemon-reload
+   sudo systemctl restart autovisa
+   sudo systemctl status autovisa --no-pager
+   ```
+
+4. 刷新网站的注册页，应出现“邀请码”必填框。访问自己站点的 `/api/auth/session`，应看到 `"inviteRequired":true`。确认错误邀请码不能注册、正确邀请码可以注册、旧账号仍能登录。若为 `false`，检查服务实际读取的环境文件和部署版本。
+
+如果当前由 PM2、Docker 或其他管理器启动，请在该管理器的环境配置中设置同一个变量并重启或重新创建应用进程。此功能不需要新增端口或修改 DNS、网站安全组、Caddy 配置。[systemd 环境文件](https://www.freedesktop.org/software/systemd/man/latest/systemd.exec.html#EnvironmentFile=) · [systemctl 操作说明](https://www.freedesktop.org/software/systemd/man/latest/systemctl.html)
+
 ### 将账号保存到云端 PostgreSQL
 
 在云端准备一个 PostgreSQL 数据库和专用数据库账号。账号需要能在目标数据库的默认 schema 创建和读写 `autovisa_accounts` 表。AutoVISA 用 TLS 校验数据库服务端证书。服务商提供专用 CA 时，将其保存为本地 PEM 文件并设置 `AUTOVISA_DATABASE_CA_FILE`。[node-postgres TLS 文档](https://node-postgres.com/features/ssl)

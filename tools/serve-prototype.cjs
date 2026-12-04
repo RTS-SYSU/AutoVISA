@@ -103,11 +103,12 @@ async function start() {
     throw Error('Hosted AutoVISA requires an HTTPS AUTOVISA_PUBLIC_ORIGIN and AUTOVISA_DATABASE_URL.');
   }
   const accounts = connectionString && await openPostgresAccounts({connectionString, caFile:process.env.AUTOVISA_DATABASE_CA_FILE});
-  let workspaces;
-  try { if (site) workspaces = await accounts.openWorkspaces(); }
-  catch (error) { await accounts.close(); throw error; }
-  const auth = createAccountAuth({accounts:accounts || undefined, publicOrigin:site?.origin,
-    database:process.env.AUTOVISA_AUTH_DB || path.resolve(__dirname, '../artifacts/accounts.sqlite')});
+  let workspaces, auth;
+  try {
+    if (site) workspaces = await accounts.openWorkspaces();
+    auth = createAccountAuth({accounts:accounts || undefined, publicOrigin:site?.origin, inviteCode:process.env.AUTOVISA_INVITE_CODE,
+      database:process.env.AUTOVISA_AUTH_DB || path.resolve(__dirname, '../artifacts/accounts.sqlite')});
+  } catch (error) { if (accounts) await accounts.close(); throw error; }
   const server = http.createServer({requestTimeout:60000}, (request, response) => serve(request, response, auth, site, workspaces));
   server.once("close", () => auth.close());
   server.once("error", async error => {

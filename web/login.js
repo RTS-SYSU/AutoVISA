@@ -11,6 +11,7 @@
   const heading = byId('auth-heading');
   const username = byId('username');
   const password = byId('password');
+  const inviteCode = byId('invite-code');
   const passwordToggle = byId('password-toggle');
   const submit = byId('submit-account');
   const status = byId('auth-status');
@@ -19,6 +20,7 @@
   const destination = new URLSearchParams(location.search).get('next');
   let mode = 'sign-in';
   let busy = false;
+  let inviteRequired = false;
 
   async function request(action, body) {
     const options = body === undefined ? {} : {
@@ -73,12 +75,17 @@
     showPassword(false);
     setRegistrationHint(username, registering);
     setRegistrationHint(password, registering);
+    byId('invite-field').hidden = !(registering && inviteRequired);
+    inviteCode.disabled = !(registering && inviteRequired);
+    inviteCode.required = registering && inviteRequired;
+    inviteCode.value = '';
     status.textContent = '';
   });
 
   async function showSession() {
     try {
-      const {user,workspace} = await request('session');
+      const {user,workspace,inviteRequired:requiresInvite} = await request('session');
+      inviteRequired = requiresInvite === true;
       if (user) {
         heading.textContent = 'Your account';
         byId('account-username').textContent = user.username;
@@ -103,8 +110,10 @@
       showPassword(false);
       submit.textContent = registering ? 'Creating account…' : 'Signing in…';
       try {
-        const {next} = await request(mode, {username:username.value, password:password.value, next:destination});
+        const {next} = await request(mode, {username:username.value, password:password.value, next:destination,
+          ...(registering && inviteRequired && {inviteCode:inviteCode.value})});
         password.value = '';
+        inviteCode.value = '';
         location.replace(next);
       } finally {
         submit.textContent = registering ? 'Create account' : 'Sign in';

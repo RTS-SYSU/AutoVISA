@@ -1,4 +1,4 @@
-const {randomBytes, randomUUID, scrypt, timingSafeEqual} = require("node:crypto");
+const {createHash, randomBytes, randomUUID, scrypt, timingSafeEqual} = require("node:crypto");
 const {promisify} = require("node:util");
 const {isIP} = require("node:net");
 const {openSqliteAccounts} = require("./account-store.cjs");
@@ -61,7 +61,13 @@ async function readForm(request) {
   throw authError(400, "Use the AutoVISA login form.");
 }
 
-function createAccountAuth({database, accounts = openSqliteAccounts(database), now = Date.now, publicOrigin}) {
+function createAccountAuth({database, accounts, now = Date.now, publicOrigin, inviteCode}) {
+  if (inviteCode !== undefined && inviteCode !== "" &&
+      (typeof inviteCode !== "string" || inviteCode.length < 16 || inviteCode.length > 128 || /[^A-Za-z0-9_-]/.test(inviteCode))) {
+    throw Error("AUTOVISA_INVITE_CODE must contain 16–128 letters, numbers, underscores or hyphens.");
+  }
+  const inviteHash = inviteCode ? createHash("sha256").update(inviteCode).digest() : null;
+  accounts ||= openSqliteAccounts(database);
   const sessions = new Map();
   const attempts = new Map();
   let activeHashes = 0;
@@ -111,6 +117,12 @@ function createAccountAuth({database, accounts = openSqliteAccounts(database), n
     const peer = publicOrigin && typeof forwarded === 'string' && isIP(forwarded) ? forwarded : request.socket.remoteAddress;
     countAttempt("peer:" + peer, register && publicOrigin ? 10 : 30);
     if (!register) countAttempt("user:" + username, 8);
+    if (register && inviteHash) {
+      const candidate = typeof form.inviteCode === "string" ? form.inviteCode.trim() : "";
+      if (!timingSafeEqual(createHash("sha256").update(candidate).digest(), inviteHash)) {
+        throw authError(403, "A valid invitation code is required. Ask the administrator for a code.");
+      }
+    }
     if (activeHashes >= 4) throw authError(429, "Too many requests. Wait before trying again.");
     activeHashes++;
     try {
@@ -136,7 +148,7 @@ function createAccountAuth({database, accounts = openSqliteAccounts(database), n
   async function serve(request, response, route) {
     if (route === "/api/auth/session" && request.method === "GET") {
       const current = session(request);
-      return reply(response, 200, {user: current?.user || null, workspace: Boolean(current?.workspace), hosted: Boolean(publicOrigin)});
+      return reply(response, 200, {user: current?.user || null, workspace: Boolean(current?.workspace), hosted: Boolean(publicOrigin), inviteRequired: Boolean(inviteHash)});
     }
     if (!["/api/auth/register", "/api/auth/sign-in", "/api/auth/sign-out"].includes(route)) {
       return reply(response, 404, {error: "Not found"});
