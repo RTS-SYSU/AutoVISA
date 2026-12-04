@@ -39,9 +39,33 @@ const inviteCode = "Fixture-invite-only-2026";
 test("invalid invitation configuration fails closed without exposing the code", () => {
   for (const value of ["short", " ".repeat(16), "a".repeat(129), "invalid-code-with-!", inviteCode + "\n", null, 123]) {
     assert.throws(() => createAccountAuth({database:":memory:", inviteCode:value}), {
-      message:"AUTOVISA_INVITE_CODE must contain 16–128 letters, numbers, underscores or hyphens."
+      message:"AUTOVISA_INVITE_CODE must contain 8–128 letters, numbers, underscores or hyphens."
     });
   }
+});
+
+test("multiple named invitation codes coexist with the original shared code", async t => {
+  const server = await fixture({database:":memory:", inviteCode, inviteCodes:"TEST2026, TEAM2026, TEST2026"});
+  t.after(() => server.close());
+  const info = await (await server.request("/api/auth/session")).json();
+  assert.equal(info.inviteRequired, true);
+  for (const code of [inviteCode, "TEST2026", "TEAM2026"]) assert.equal(JSON.stringify(info).includes(code), false);
+  for (const code of [undefined, "test2026", "TEST2026,TEAM2026", "INVALID2026"]) {
+    assert.equal((await server.request("/api/auth/register", {body:{...account, inviteCode:code}})).status, 403);
+  }
+  for (const [index, code] of [inviteCode, "TEST2026", " TEAM2026 ", "TEST2026"].entries()) {
+    assert.equal((await server.request("/api/auth/register", {body:{...account, username:"invited-" + index, inviteCode:code}})).status, 200);
+  }
+});
+
+test("a code list works alone and rejects malformed configuration", async t => {
+  for (const value of [null, 123, ["TEST2026"], " ", "TEST2026,", ",TEST2026", "TEST2026,,TEAM2026", "short", "a".repeat(129), "BAD!2026", Array(33).fill("TEST2026").join(",")]) {
+    assert.throws(() => createAccountAuth({database:":memory:", inviteCodes:value}), /AUTOVISA_INVITE_CODES must be a comma-separated list/);
+  }
+  const server = await fixture({database:":memory:", inviteCodes:"TEST2026"});
+  t.after(() => server.close());
+  assert.equal((await server.request("/api/auth/register", {body:account})).status, 403);
+  assert.equal((await server.request("/api/auth/register", {body:{...account, inviteCode:"TEST2026"}})).status, 200);
 });
 
 for (const publicOrigin of [undefined, "https://autovisa.example.test"]) {

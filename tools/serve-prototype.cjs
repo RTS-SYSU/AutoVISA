@@ -107,6 +107,7 @@ async function start() {
   try {
     if (site) workspaces = await accounts.openWorkspaces();
     auth = createAccountAuth({accounts:accounts || undefined, publicOrigin:site?.origin, inviteCode:process.env.AUTOVISA_INVITE_CODE,
+      inviteCodes:process.env.AUTOVISA_INVITE_CODES,
       database:process.env.AUTOVISA_AUTH_DB || path.resolve(__dirname, '../artifacts/accounts.sqlite')});
   } catch (error) { if (accounts) await accounts.close(); throw error; }
   const server = http.createServer({requestTimeout:60000}, (request, response) => serve(request, response, auth, site, workspaces));

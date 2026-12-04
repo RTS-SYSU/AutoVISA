@@ -61,12 +61,21 @@ async function readForm(request) {
   throw authError(400, "Use the AutoVISA login form.");
 }
 
-function createAccountAuth({database, accounts, now = Date.now, publicOrigin, inviteCode}) {
+function createAccountAuth({database, accounts, now = Date.now, publicOrigin, inviteCode, inviteCodes}) {
+  const validCode = code => typeof code === "string" && code.length >= 8 && code.length <= 128 && !/[^A-Za-z0-9_-]/.test(code);
   if (inviteCode !== undefined && inviteCode !== "" &&
-      (typeof inviteCode !== "string" || inviteCode.length < 16 || inviteCode.length > 128 || /[^A-Za-z0-9_-]/.test(inviteCode))) {
-    throw Error("AUTOVISA_INVITE_CODE must contain 16–128 letters, numbers, underscores or hyphens.");
+      !validCode(inviteCode)) {
+    throw Error("AUTOVISA_INVITE_CODE must contain 8–128 letters, numbers, underscores or hyphens.");
   }
-  const inviteHash = inviteCode ? createHash("sha256").update(inviteCode).digest() : null;
+  let codes = [];
+  if (inviteCodes !== undefined && inviteCodes !== "") {
+    codes = typeof inviteCodes === "string" ? inviteCodes.split(",").map(code => code.trim()) : [null];
+    if (codes.length > 32 || !codes.every(validCode)) {
+      throw Error("AUTOVISA_INVITE_CODES must be a comma-separated list of 1–32 codes, each containing 8–128 letters, numbers, underscores or hyphens.");
+    }
+  }
+  if (inviteCode) codes.push(inviteCode);
+  const inviteHashes = [...new Set(codes)].map(code => createHash("sha256").update(code).digest());
   accounts ||= openSqliteAccounts(database);
   const sessions = new Map();
   const attempts = new Map();
@@ -117,9 +126,12 @@ function createAccountAuth({database, accounts, now = Date.now, publicOrigin, in
     const peer = publicOrigin && typeof forwarded === 'string' && isIP(forwarded) ? forwarded : request.socket.remoteAddress;
     countAttempt("peer:" + peer, register && publicOrigin ? 10 : 30);
     if (!register) countAttempt("user:" + username, 8);
-    if (register && inviteHash) {
+    if (register && inviteHashes.length) {
       const candidate = typeof form.inviteCode === "string" ? form.inviteCode.trim() : "";
-      if (!timingSafeEqual(createHash("sha256").update(candidate).digest(), inviteHash)) {
+      const candidateHash = createHash("sha256").update(candidate).digest();
+      let valid = false;
+      for (const hash of inviteHashes) valid = timingSafeEqual(candidateHash, hash) || valid;
+      if (!valid) {
         throw authError(403, "A valid invitation code is required. Ask the administrator for a code.");
       }
     }
@@ -148,7 +160,7 @@ function createAccountAuth({database, accounts, now = Date.now, publicOrigin, in
   async function serve(request, response, route) {
     if (route === "/api/auth/session" && request.method === "GET") {
       const current = session(request);
-      return reply(response, 200, {user: current?.user || null, workspace: Boolean(current?.workspace), hosted: Boolean(publicOrigin), inviteRequired: Boolean(inviteHash)});
+      return reply(response, 200, {user: current?.user || null, workspace: Boolean(current?.workspace), hosted: Boolean(publicOrigin), inviteRequired: inviteHashes.length > 0});
     }
     if (!["/api/auth/register", "/api/auth/sign-in", "/api/auth/sign-out"].includes(route)) {
       return reply(response, 404, {error: "Not found"});
