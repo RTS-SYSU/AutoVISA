@@ -14,6 +14,10 @@ GitHub 的[实时提交记录](https://github.com/RTS-SYSU/AutoVISA/commits/dev/
 
 <!-- commit history -->
 
+- 2026-12-04 · ZH-Ther · Add GAIRS and ProsaBuddy references to the homepage ([e78578c](https://github.com/RTS-SYSU/AutoVISA/commit/e78578c744ff45e15e949100e44a253a982df67d)) <!-- commit:e78578c744ff45e15e949100e44a253a982df67d -->
+  - 文件变更：界面语言（修改 web/ui-language.js）、项目首页（修改 web/welcome.html）。
+  - 文件变更：web/welcome.html 的界面文字变动涉及 References。
+
 - 2026-12-04 · ZH-Ther · Support multiple named invitation codes alongside the shared code ([24d62cd](https://github.com/RTS-SYSU/AutoVISA/commit/24d62cdb1da93c508c58b4168655273d13e2ab51)) <!-- commit:24d62cdb1da93c508c58b4168655273d13e2ab51 -->
   - 文件变更：文档（修改 README.md）、修改 tools/account-auth.cjs、修改 tools/account-auth.test.cjs、修改 tools/serve-prototype.cjs。
   - 文件变更：tools/account-auth.cjs 的函数变动涉及 readForm、createAccountAuth。
