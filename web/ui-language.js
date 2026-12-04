@@ -97,6 +97,7 @@ EDF meets every deadline|EDF 满足所有截止期
 Implicit deadlines · preemptive EDF|隐式截止期 · 可抢占 EDF
 Replay proof animation|重播证明动画
 How the workspace works|工作台的使用流程
+References|参考文献
 Define the inputs|定义证明输入
 Extract a claim from a PDF or enter a model by hand. Choose the assumptions your proof may use.|从 PDF 提取命题，或手动输入模型，并明确证明可使用的假设。
 Build the proof|构建证明

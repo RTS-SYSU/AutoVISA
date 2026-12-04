@@ -19,6 +19,7 @@ figcaption{border-top:1px solid #43504c;color:#cfd8cc;font-size:12px}.replay{gap
 @keyframes appear{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:none}}@keyframes trace{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
 .playing .premises,.playing .target{animation:appear .55s both}.playing .edge{stroke-dasharray:1;animation:trace .8s .35s both}.playing .target{animation-delay:1s}
 .workflow{border-top:1px solid var(--line);padding:40px 0 60px}.workflow h2{font-size:clamp(30px,3.1vw,46px);letter-spacing:-.045em;line-height:1.12}.stages{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin-top:26px;gap:clamp(22px,3vw,48px)}.stages article+article{border-left:1px solid var(--line);padding-left:clamp(22px,3vw,48px)}.stages h3{display:flex;align-items:center;gap:10px;font-weight:620;font-size:17px;letter-spacing:-.02em}.stages .icon{color:var(--rust);width:19px;height:19px}.stages p{color:var(--muted);font-size:15px;margin-top:8px;max-width:40ch}.replay:focus-visible{outline-color:#ffd8be}
+.references{border-top:1px solid var(--line);padding:34px 0 60px}.references h2{font-size:clamp(28px,2.5vw,36px);letter-spacing:-.035em}.references ol{max-width:108ch;margin:22px 0 0;padding-left:1.5em;color:var(--muted);font-size:15px;line-height:1.75}.references li{padding-left:.4em}.references li+li{margin-top:18px}.references a{color:var(--ink);text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--line)}.references a:hover{text-decoration-color:var(--rust);color:var(--rust)}.references cite{font-style:normal;font-weight:600}
 @media(max-width:840px){.hero{grid-template-columns:1fr;padding-block:44px;gap:34px}.wrap{width:min(90%,680px)}.mast .wrap{height:62px}.mast nav{gap:18px}.intro{margin-block:16px 22px}.stages{grid-template-columns:1fr;gap:18px}.stages article+article{border:0;padding:0}.stages p{max-width:60ch}}
 @media(max-width:480px){h1{font-size:clamp(45px,12vw,56px)}.wordmark{font-size:20px}.av-brand-mark{width:31px;height:31px}.mast nav{font-size:13px;gap:14px}.wrap{width:91%}.plate-head,figcaption{padding:10px 12px}.plate-head small{font-size:10px}.workflow{padding-top:27px}.actions{gap:12px}}
 @media(prefers-reduced-motion:reduce){.playing .premises,.playing .target,.playing .edge{animation:none}.replay{display:none}}
@@ -58,7 +59,14 @@ figcaption{border-top:1px solid #43504c;color:#cfd8cc;font-size:12px}.replay{gap
 <article><h3><svg class="icon" aria-hidden="true"><use href="#input"/></svg>Define the inputs</h3><p>Extract a claim from a PDF or enter a model by hand. Choose the assumptions your proof may use.</p></article>
 <article><h3><svg class="icon" aria-hidden="true"><use href="#graph"/></svg>Build the proof</h3><p>Follow the theorem and its premises on the canvas. Inspect the Rocq check for each verified obligation.</p></article>
 <article><h3><svg class="icon" aria-hidden="true"><use href="#review"/></svg>Audit the result</h3><p>Read the agents’ findings on model fidelity, semantics, and coverage. Approve the proof or return it for revision.</p></article>
-</div></section></main>
+</div></section>
+<section class="references wrap" id="references" aria-labelledby="references-title">
+<h2 id="references-title">References</h2>
+<ol lang="en" data-i18n-ignore>
+<li>Hui Zheng, Nan Chen, and Shuai Zhao. <cite><a href="https://www.cs.cityu.edu.hk/~nanguan/gairs/">When PROVE-RT Meets ProsaBuddy: Toward Fully Automated Verification of Schedulability Analysis</a></cite>. <em>Generative AI for Real-Time Scheduling Research (GAIRS), RTSS 2026 Hot Topics Day Workshop</em>, 2026.</li>
+<li>Junyi Liu, Tianchi Ren, Fei Guan, Xu Jiang, Zhe Jiang, Wang Yi, and Nan Guan. <cite><a href="https://arxiv.org/abs/2610.03796">ProsaBuddy: Assisting Mechanized Real-Time Schedulability Analysis with LLM-based Agents</a></cite>. <em>47th IEEE Real-Time Systems Symposium (RTSS)</em>, 2026. Accepted; arXiv:2610.03796.</li>
+</ol>
+</section></main>
 
 <script>
   const graph=document.querySelector('.diagram');
