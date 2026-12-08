@@ -14,6 +14,12 @@ GitHub 的[实时提交记录](https://github.com/RTS-SYSU/AutoVISA/commits/dev/
 
 <!-- commit history -->
 
+- 2026-12-08 · ZH-Ther · Support DeepSeek and configurable compatible AI providers ([e50121e](https://github.com/RTS-SYSU/AutoVISA/commit/e50121e5e1dfcac34a59836c4bbcd6ae9cf76f2d)) <!-- commit:e50121e5e1dfcac34a59836c4bbcd6ae9cf76f2d -->
+  - 文件变更：文档（新增 docs/ai-providers.md）、新增 tools/ai-provider.cjs、新增 tools/ai-provider.test.cjs、模型连接（修改 tools/openai-service.cjs）、工作台与导航（修改 web/autovisa-workspace.html），共涉及 6 个文件。
+  - 文件变更：tools/ai-provider.cjs 的函数变动涉及 connection、chatRequest、validate、chatResponse。
+  - 文件变更：tools/openai-service.cjs 的函数变动涉及 currentKey、summary、configure、openai。
+  - 文件变更：web/autovisa-workspace.html 的界面文字变动涉及 OpenAI connection、Close、AI connection、Organization and project。
+
 - 2026-12-04 · ZH-Ther · Simplify the ProsaBuddy homepage citation ([21f0091](https://github.com/RTS-SYSU/AutoVISA/commit/21f00914920a9e0c604db53b0d9ee00d8ea55896)) <!-- commit:21f00914920a9e0c604db53b0d9ee00d8ea55896 -->
   - 文件变更：项目首页（修改 web/welcome.html）。
 
