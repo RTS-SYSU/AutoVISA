@@ -14,6 +14,12 @@ GitHub 的[实时提交记录](https://github.com/RTS-SYSU/AutoVISA/commits/dev/
 
 <!-- commit history -->
 
+- 2026-12-08 · On0124 · Merge local AutoVISA changes with upstream dev ([ef72ab3](https://github.com/RTS-SYSU/AutoVISA/commit/ef72ab3f7d4965d0dc4f1c2d1be17364856d8143)) <!-- commit:ef72ab3f7d4965d0dc4f1c2d1be17364856d8143 -->
+  - 文件变更：文档（修改 README.md）、修改 tools/account-auth.cjs、修改 tools/account-auth.test.cjs、修改 tools/hosted-workspace.test.cjs、修改 tools/serve-prototype.cjs，共涉及 13 个文件。
+  - 文件变更：tools/account-auth.cjs 的函数变动涉及 createAccountAuth。
+  - 文件变更：tools/serve-prototype.cjs 的函数变动涉及 serve。
+  - 文件变更：web/appearance.js 的函数变动涉及 apply、restore。
+
 - 2026-12-08 · ZH-Ther · Support DeepSeek and configurable compatible AI providers ([e50121e](https://github.com/RTS-SYSU/AutoVISA/commit/e50121e5e1dfcac34a59836c4bbcd6ae9cf76f2d)) <!-- commit:e50121e5e1dfcac34a59836c4bbcd6ae9cf76f2d -->
   - 文件变更：文档（新增 docs/ai-providers.md）、新增 tools/ai-provider.cjs、新增 tools/ai-provider.test.cjs、模型连接（修改 tools/openai-service.cjs）、工作台与导航（修改 web/autovisa-workspace.html），共涉及 6 个文件。
   - 文件变更：tools/ai-provider.cjs 的函数变动涉及 connection、chatRequest、validate、chatResponse。
