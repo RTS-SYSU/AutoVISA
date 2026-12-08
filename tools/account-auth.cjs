@@ -119,8 +119,10 @@ function createAccountAuth({database, accounts, now = Date.now, publicOrigin, in
     }
     const password = form.password;
     const passwordLength = typeof password === "string" ? [...password].length : 0;
-    if (passwordLength < 15 || passwordLength > 128) {
-      throw authError(400, "Use a password with 15–128 characters.");
+    // Existing accounts may have a password longer than the registration limit.
+    const maximumPasswordLength = register ? 32 : 128;
+    if (passwordLength < 8 || passwordLength > maximumPasswordLength) {
+      throw authError(400, `Use a password with 8–${maximumPasswordLength} characters.`);
     }
     const forwarded = request.headers['x-autovisa-client-ip'];
     const peer = publicOrigin && typeof forwarded === 'string' && isIP(forwarded) ? forwarded : request.socket.remoteAddress;

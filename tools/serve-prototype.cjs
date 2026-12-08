@@ -39,7 +39,7 @@ function serve(request, response, auth, site, workspaces) {
     return;
   }
   const workspace = (route === "/" && !welcome) || ["/prototype.html", "/autovisa-workspace.html"].includes(route);
-  const protectedRoute = workspace || (site && welcome) || route.startsWith('/api/');
+  const protectedRoute = workspace || route.startsWith('/api/');
   const session = protectedRoute && auth.allowWorkspace(request, response, url);
   if (protectedRoute && !session) return;
   if (route.startsWith('/api/')) {
@@ -75,7 +75,7 @@ function serve(request, response, auth, site, workspaces) {
   /** @type {Object<string,string>} Only the workspace and its local document readers are served. */
   const assets = {
     "/login":"login.html", "/login.js":"login.js", "/workspace-storage.js":"workspace-storage.js",
-    "/ui-language.js":"ui-language.js", "/ui-language.css":"ui-language.css",
+    "/appearance.js":"appearance.js", "/ui-language.js":"ui-language.js", "/ui-language.css":"ui-language.css",
     "/analysis-contract.js":"analysis-contract.js",
     "/paper-reasoning.js":"paper-reasoning.js", "/paper-reasoning.css":"paper-reasoning.css",
     "/read-extract.js":"read-extract.js", "/read-extract.css":"read-extract.css",

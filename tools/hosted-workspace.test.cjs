@@ -87,10 +87,15 @@ test('hosted accounts isolate projects, PDFs, proof records and AI credentials',
   });
   app = await openFixture(directory);
   const publicHome = await app.request('/');
-  assert.equal(publicHome.status, 302);
-  assert.equal(publicHome.headers.location, '/login?next=%2F%3Fview%3Dprojects');
+  assert.equal(publicHome.status, 200);
+  assert.match(publicHome.bytes.toString(), /<a class="start" href="\/\?start=new">/);
   assert.equal((await app.request('/login')).status, 200);
-  assert.equal((await app.request('/?start=new')).status, 302);
+  const projects = await app.request('/?view=projects');
+  assert.equal(projects.status, 302);
+  assert.equal(projects.headers.location, '/login?next=%2F%3Fview%3Dprojects');
+  const start = await app.request('/?start=new');
+  assert.equal(start.status, 302);
+  assert.equal(start.headers.location, '/login?next=%2F%3Fstart%3Dnew');
   assert.equal((await app.request('/api/canvas-proof', {method:'POST', body:{}})).status, 401);
   const login = async (action, body) => {
     const result = await app.request('/api/auth/' + action, {method:'POST', body});
@@ -104,7 +109,7 @@ test('hosted accounts isolate projects, PDFs, proof records and AI credentials',
     assert.equal(session.workspace, true);
     return {...user, id:session.user.id};
   };
-  const credentials = name => ({username:name + '-' + randomUUID().slice(0, 12), password:'Unshared fixture account password 901'});
+  const credentials = name => ({username:name + '-' + randomUUID().slice(0, 12), password:'Unshared fixture password 901'});
   const first = credentials('first');
   const alice = await login('register', first);
   const bob = await login('register', credentials('second'));
