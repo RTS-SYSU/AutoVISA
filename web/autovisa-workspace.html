@@ -1268,32 +1268,52 @@
     if(document.querySelector('#openai-dialog'))return;
     const dialog=document.createElement('dialog');
     dialog.id='openai-dialog';dialog.setAttribute('aria-labelledby','connection-title');
-    dialog.innerHTML='<h2 id="connection-title">OpenAI connection</h2><p role="status">Loading settings…</p><button type="button" data-close>Close</button>';
+    dialog.innerHTML='<h2 id="connection-title">AI connection</h2><p role="status">Loading settings…</p><button type="button" data-close>Close</button>';
     document.body.append(dialog);dialog.onclose=()=>dialog.remove();dialog.showModal();
     dialog.onclick=event=>{if(event.target.closest('[data-close]'))dialog.close();};
     try{
       let config=await modelRequest('settings');
       if(!dialog.isConnected)return;
-      dialog.innerHTML=`<h2 id="connection-title">OpenAI connection</h2><form><label>API key<input type="password" name="key" autocomplete="off" spellcheck="false" placeholder="Enter your key"></label><span data-key-status></span>${config.canRemember?'<label class="remember-key"><input type="checkbox" name="keep"> Remember new key on this Windows account</label>':''}<label>Model ID<input name="model" list="api-models" required value="${esc(config.model)}"></label><datalist id="api-models"></datalist><label data-catalog hidden>Available models<select data-available></select></label><label>Reasoning effort<select name="effort">${['default','none','minimal','low','medium','high','xhigh'].map(e=>'<option '+(e===config.effort?'selected':'')+'>'+e+'</option>').join('')}</select></label><details><summary>Organization and project</summary><label>Organization ID (optional)<input name="org" value="${esc(config.organization)}"></label><label>OpenAI project ID (optional)<input name="projectId" value="${esc(config.project)}"></label></details><div class="connection-actions"><button type="submit">Save connection</button><button type="button" data-check>Test model access</button><button type="button" data-models>List models</button></div><p role="status" aria-live="polite"></p><div class="connection-actions"><button type="button" data-close>Done</button><button type="button" data-forget>Forget saved key</button></div></form>`;
+      dialog.innerHTML=`<h2 id="connection-title">AI connection</h2><form><label>AI provider<select name="provider"><option value="openai">OpenAI</option><option value="deepseek">DeepSeek</option><option value="custom">Custom compatible API</option></select></label><label data-custom hidden>API base URL<input name="baseUrl" type="url" placeholder="https://api.example.com/v1"></label><label data-custom hidden>API protocol<select name="protocol"><option value="chat">Chat Completions</option><option value="responses">Responses</option></select></label><p data-provider-note></p><label>API key<input type="password" name="key" autocomplete="off" spellcheck="false" placeholder="Enter your key"></label><span data-key-status></span>${config.canRemember?'<label class="remember-key"><input type="checkbox" name="keep"> Remember new key on this Windows account</label>':''}<label>Model ID<input name="model" list="api-models" required value="${esc(config.model)}"></label><datalist id="api-models"></datalist><label data-catalog hidden>Available models<select data-available></select></label><label>Reasoning effort<select name="effort">${['default','none','minimal','low','medium','high','xhigh'].map(e=>'<option '+(e===config.effort?'selected':'')+'>'+e+'</option>').join('')}</select></label><details><summary>Organization and project</summary><label>Organization ID (optional)<input name="org" value="${esc(config.organization)}"></label><label>OpenAI project ID (optional)<input name="projectId" value="${esc(config.project)}"></label></details><div class="connection-actions"><button type="submit">Save connection</button><button type="button" data-check>Test model access</button><button type="button" data-models>List models</button></div><p role="status" aria-live="polite"></p><div class="connection-actions"><button type="button" data-close>Done</button><button type="button" data-forget>Forget saved key</button></div></form>`;
       const form=dialog.querySelector('form'),controls=form.elements,status=form.querySelector('[role=status]');
       if(config.hosted){
         const note=document.createElement('p');
-        note.textContent='Use your own OpenAI API key. It is cleared when you sign out or your session expires.';
+        note.textContent='Use your own API key for the selected provider. It is cleared when you sign out or your session expires.';
         form.before(note);
       }
       function keyStatus(){
         form.querySelector('[data-key-status]').textContent=({session:'Key available for this service session.',windows:'Key saved with Windows encryption.',environment:'Using the OPENAI_API_KEY environment variable.'})[config.keySource]||'No key configured.';
         form.querySelector('[data-forget]').hidden=!['session','windows'].includes(config.keySource);
-        controls.key.placeholder=config.keySource?'Enter a replacement key':'Enter your OpenAI API key';
+        controls.key.placeholder=config.keySource?'Enter a replacement key':'Enter your API key';
       }
-      keyStatus();
+      controls.provider.value=config.provider||'openai';
+      controls.baseUrl.value=config.baseUrl||'';
+      controls.protocol.value=config.protocol||'chat';
+      function providerFields(){
+        const custom=controls.provider.value==='custom';
+        form.querySelectorAll('[data-custom]').forEach(el=>el.hidden=!custom);
+        controls.baseUrl.required=custom;
+        form.querySelector('details').hidden=controls.provider.value!=='openai';
+        form.querySelector('[data-provider-note]').textContent=custom?'Use a compatible API. Hosted sites require the administrator to enable its base URL.':'Use a key issued by the selected provider. PDF and image support depends on the model.';
+      }
+      controls.provider.onchange=()=>{
+        controls.key.value='';config.keySource='';keyStatus();
+        controls.org.value='';controls.projectId.value='';
+        controls.model.value=controls.provider.value==='deepseek'?'deepseek-flash':controls.provider.value==='openai'?'gpt-6.1-sol':'';
+        controls.effort.value='default';
+        controls.baseUrl.value=controls.provider.value==='deepseek'?'https://api.deepseek.com':controls.provider.value==='openai'?'https://api.openai.com/v1':'';
+        controls.protocol.value=controls.provider.value==='openai'?'responses':'chat';
+        form.querySelector('datalist').replaceChildren();form.querySelector('[data-catalog]').hidden=true;
+        providerFields();
+      };
+      providerFields();keyStatus();
       /** @param {string} action Save form values, optionally check model access or retrieve IDs. */
       async function applyConnection(action){
         if(!form.reportValidity())return;
         const buttons=Array.from(form.querySelectorAll('button'));
         buttons.forEach(b=>b.disabled=true);status.textContent='Connecting…';
         try{
-          config=await modelRequest('settings',{key:controls.key.value,remember:Boolean(controls.keep?.checked),model:controls.model.value.trim(),effort:controls.effort.value,organization:controls.org.value.trim(),project:controls.projectId.value.trim(),clear:action==='forget'});
+          config=await modelRequest('settings',{provider:controls.provider.value,baseUrl:controls.baseUrl.value.trim(),protocol:controls.protocol.value,key:controls.key.value,remember:Boolean(controls.keep?.checked),model:controls.model.value.trim(),effort:controls.effort.value,organization:controls.org.value.trim(),project:controls.projectId.value.trim(),clear:action==='forget'});
           controls.key.value='';keyStatus();
           if(action==='test'){await modelRequest('test',{});status.textContent='Model access confirmed · '+config.model;}
           else if(action==='models'){
@@ -1398,7 +1418,7 @@
         state.paperReview={targets,index:targets.findIndex(t=>t.kind==='primary_target'),manual:{text:'',ref:''},
           notes:(result.notes||[]).map(item=>({kind:item.kind,...citedText(doc,[item])}))};
       }
-      state.draftSource='OpenAI · '+result.model+(result.targetSkill?' · '+result.targetSkill:'')+(result.skill?' · '+result.skill:'');state.documentTab='extract';inputPane='inputs';
+      state.draftSource='AI · '+result.model+(result.targetSkill?' · '+result.targetSkill:'')+(result.skill?' · '+result.skill:'');state.documentTab='extract';inputPane='inputs';
       readStatus=['model','analysis','goal'].every(key=>state.inputDraft[key])?'Draft ready for review.':'Draft ready. Complete the empty sections during review.';
       ready=true;
       if(!remember())readStatus+=' Browser storage is full; this draft is available in this tab.';
@@ -1526,7 +1546,7 @@
     if(!regions.length||document.querySelector('#pdf-region-dialog'))return;
     const dialog=document.createElement('dialog');
     dialog.id='pdf-region-dialog';dialog.setAttribute('aria-labelledby','pdf-region-title');
-    dialog.innerHTML=`<h2 id="pdf-region-title">Extract from selected regions</h2><p>Only the boxes shown below will be sent to your configured OpenAI model.</p><div class="pdf-crops">${regions.map(({page,image},i)=>`<figure><img src="${image}" alt="Selected region ${i+1} from page ${page}"><figcaption>Page ${page}</figcaption></figure>`).join('')}</div><label>MSA field <select>${Object.entries(inputFields).map(([key,label])=>`<option value="${key}" ${key==='goal'?'selected':''}>${esc(label)}</option>`).join('')}</select></label><button type="button" data-run>Extract with model</button><p role="status"></p><section hidden data-result><label>Review and edit Markdown / LaTeX<textarea></textarea></label><button type="button" data-apply>Apply to MSA</button></section><button type="button" data-close>Close</button>`;
+    dialog.innerHTML=`<h2 id="pdf-region-title">Extract from selected regions</h2><p>Only the boxes shown below will be sent to your configured AI model.</p><div class="pdf-crops">${regions.map(({page,image},i)=>`<figure><img src="${image}" alt="Selected region ${i+1} from page ${page}"><figcaption>Page ${page}</figcaption></figure>`).join('')}</div><label>MSA field <select>${Object.entries(inputFields).map(([key,label])=>`<option value="${key}" ${key==='goal'?'selected':''}>${esc(label)}</option>`).join('')}</select></label><button type="button" data-run>Extract with model</button><p role="status"></p><section hidden data-result><label>Review and edit Markdown / LaTeX<textarea></textarea></label><button type="button" data-apply>Apply to MSA</button></section><button type="button" data-close>Close</button>`;
     const field=dialog.querySelector('select'),run=dialog.querySelector('[data-run]'),status=dialog.querySelector('[role=status]');
     const result=dialog.querySelector('[data-result]'),editor=dialog.querySelector('textarea');
     const preview=document.createElement('div');
@@ -1555,7 +1575,7 @@
       if(!extracted||!editor.value.trim())return;
       if(owner!==project||selectedDocument()!==doc){status.textContent='The source document changed. Reopen the region review.';return;}
       const pages=[...new Set(regions.map(region=>region.page))];
-      const source='OpenAI · '+extracted.model+' · '+doc.name+' · PDF '+(pages.length===1?'page ':'pages ')+pages.join(', ');
+      const source='AI · '+extracted.model+' · '+doc.name+' · PDF '+(pages.length===1?'page ':'pages ')+pages.join(', ');
       setDraftField(field.value,editor.value.trim(),'',source);
       pdfRegions.delete(doc);pdfRegionMode.delete(doc);
       inputPane='inputs';dialog.close();render();remember();
@@ -1569,7 +1589,7 @@
     if(doc.paperVerification)return `<div><button type="button" class="control primary" data-project-report="${esc(project.id)}" data-paper-report="${esc(doc.id)}">Open certificate report</button></div>`;
     const progress=`<ol class="input-progress" aria-label="Verification workflow"><li>${icon('check')} Paper imported</li><li aria-current="step">${icon('list-checks')} ${editing?'Review claim and assumptions':'Ready to extract draft'}</li><li>${icon('shield-check')} Verify formal claim</li></ol>`;
     if(editing)return progress;
-    return progress+`<section class="surface stack paper-extraction" data-extract-feedback><div><h2>Extract the claim and its assumptions</h2>${extractionNotice(doc)}</div><div class="action-row"><button type="button" class="control primary" data-module-action="generate-msa" ${generating.has(doc)?'disabled':''}>${generating.has(doc)?'Extracting…':doc.extractionError?'Retry extraction':'Extract draft'}</button>${actionButton('extract','Select passages manually')}${actionButton('openai-settings','OpenAI settings')}</div></section>`;
+    return progress+`<section class="surface stack paper-extraction" data-extract-feedback><div><h2>Extract the claim and its assumptions</h2>${extractionNotice(doc)}</div><div class="action-row"><button type="button" class="control primary" data-module-action="generate-msa" ${generating.has(doc)?'disabled':''}>${generating.has(doc)?'Extracting…':doc.extractionError?'Retry extraction':'Extract draft'}</button>${actionButton('extract','Select passages manually')}${actionButton('openai-settings','AI settings')}</div></section>`;
   }
   function refreshPaperActions(doc){
     const actions=root.querySelector('[data-paper-actions]');
@@ -1601,7 +1621,7 @@
     const choices=`<div class="action-row input-mode" role="group" aria-label="Input method"><button type="button" class="control ${manual?'':'primary'}" data-module-action="import-mode" aria-pressed="${!manual}">Import document</button><button type="button" class="control ${manual?'primary':''}" data-module-action="manual-mode" aria-pressed="${manual}">Enter manually</button></div>`;
     const picker=doc?`<label class="field">Source document<select id="source-choice">${project.documents.map(d=>`<option value="${esc(d.id)}" ${doc.id===d.id?'selected':''}>${esc(d.name)}</option>`).join('')}</select></label>`:'';
     const source=doc&&!manual?`<section class="stack surface paper-source">${picker}<h2>Document preview</h2>${documentPreview(doc,true)}${doc.units.some(text=>text.trim())?`<details ${editing&&doc.unit!=='Page'?'open':''}><summary>Source text</summary><textarea aria-label="Source text" id="source-text" class="source-text" readonly>${esc(doc.units.join('\n'))}</textarea>${editing||doc.unit==='Page'?`<div class="action-row">${passageButtons()}</div>`:''}</details>`:''}</section>`:'';
-    const fields=`<div id="av-input-form" class="stack"><h2>${state.draftSource.startsWith('OpenAI ·')?'Review MSA draft':'Analysis inputs'}</h2>${reviewField('goal','Target for this run',manual)}${reviewField('model','M · System model',manual)}${reviewField('assumptions','S · Assumptions',manual)}<section class="msa-analysis"><h3>A · Analysis</h3>${reviewField('analysis','Analysis method',manual)}</section><label class="field av-picker" ${manual?'hidden':''}>Proof route<select id="av-draft-route"><option value="prosa" ${state.draftRoute==='prosa'?'selected':''}>Prefer Prosa reuse</option><option value="independent" ${state.draftRoute==='independent'?'selected':''}>Independent</option></select></label>${state.draftParent?'<label class="field">Revision note (optional)<textarea id="av-revision-note" maxlength="350">'+esc(state.draftNote)+'</textarea></label>':''}<div class="action-row">${actionButton('freeze','Confirm MSA',true)}${state.draftStarted?actionButton('discard','Discard draft'):''}</div>${reviewDetails()}</div>`;
+    const fields=`<div id="av-input-form" class="stack"><h2>${/^(OpenAI|AI) ·/.test(state.draftSource)?'Review MSA draft':'Analysis inputs'}</h2>${reviewField('goal','Target for this run',manual)}${reviewField('model','M · System model',manual)}${reviewField('assumptions','S · Assumptions',manual)}<section class="msa-analysis"><h3>A · Analysis</h3>${reviewField('analysis','Analysis method',manual)}</section><label class="field av-picker" ${manual?'hidden':''}>Proof route<select id="av-draft-route"><option value="prosa" ${state.draftRoute==='prosa'?'selected':''}>Prefer Prosa reuse</option><option value="independent" ${state.draftRoute==='independent'?'selected':''}>Independent</option></select></label>${state.draftParent?'<label class="field">Revision note (optional)<textarea id="av-revision-note" maxlength="350">'+esc(state.draftNote)+'</textarea></label>':''}<div class="action-row">${actionButton('freeze','Confirm MSA',true)}${state.draftStarted?actionButton('discard','Discard draft'):''}</div>${reviewDetails()}</div>`;
     const upload=manual?'':`<section class="paper-picker"><div><h2>${doc?'Add another document':'Choose a paper'}</h2><p>PDF, DOCX, Markdown or plain text.</p></div><label class="control ${doc?'':'primary'} file-trigger">${icon('upload')} Choose file<input id="av-file" type="file" accept=".pdf,.md,.markdown,.txt,.docx" aria-label="Choose a document"></label></section><span class="local-feedback" role="status" data-read-status>${esc(readStatus)}</span>`;
     const progress=doc&&!manual?`<div class="stack" data-paper-actions>${paperActions(doc,editing)}</div>`:'';
     if(!editing)return `<div class="stack">${choices}${progress}${source}${upload}</div>`;
@@ -1932,7 +1952,7 @@
       const options=[['system','Follow system'],['light','Light'],['dark','Dark']];
       content=`<label class="field av-picker">Appearance<select id="av-appearance">${options.map(([value,label])=>`<option value="${value}" ${state.appearance===value?'selected':''}>${label}</option>`).join('')}</select></label>`;
     }else if(state.settingsTab==='models'){
-      content=`<h2>OpenAI</h2><p>Draft analysis inputs from a source document.</p>${actionButton('openai-settings','Configure OpenAI',true)}`;
+      content=`<h2>AI</h2><p>Draft analysis inputs from a source document.</p>${actionButton('openai-settings','Configure AI',true)}`;
     }else{
       content=`<div data-proof-tool-status aria-live="polite">${proofToolStatusBody()}</div><div class="action-row">${pageLink('resources','View proof libraries')}</div>`;
     }

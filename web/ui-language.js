@@ -866,6 +866,22 @@ Using the OPENAI_API_KEY environment variable.|正在使用 OPENAI_API_KEY 环�
 No key configured.|尚未配置密钥。
 Saved key removed.|已移除保存的密钥。
 Connection saved.|连接已保存。
+AI connection|AI 连接
+AI settings|AI 设置
+Configure AI|配置 AI
+AI provider|AI 服务商
+Custom compatible API|自定义兼容接口
+API base URL|API 基础地址
+API protocol|接口协议
+Use your own API key for the selected provider. It is cleared when you sign out or your session expires.|请使用所选服务商的 API 密钥。退出登录或会话过期时会清除密钥。
+Enter your API key|请输入 API 密钥
+Use a compatible API. Hosted sites require the administrator to enable its base URL.|请使用兼容接口。线上网站需要管理员预先启用该接口地址。
+Use a key issued by the selected provider. PDF and image support depends on the model.|请使用所选服务商签发的密钥。PDF 和图片支持取决于模型。
+Configure an AI provider API key first.|请先配置 AI 服务商的 API 密钥。
+Enter a valid API model ID.|请输入有效的模型 ID。
+The AI provider does not support the request origin region.|AI 服务商不支持请求来源地区。
+This API base URL must be enabled by the site administrator.|此接口地址需要网站管理员预先启用。
+
 The request failed. Please retry.|请求失败，请重试。
 Configure an OpenAI API key first.|请先配置 OpenAI API 密钥。
 Enter a valid OpenAI API model ID.|请输入有效的 OpenAI API 模型 ID。
