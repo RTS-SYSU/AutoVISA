@@ -14,6 +14,9 @@ GitHub 的[实时提交记录](https://github.com/RTS-SYSU/AutoVISA/commits/dev/
 
 <!-- commit history -->
 
+- 2026-12-19 · AutoVISA Input · input: check mandated release domains and preserve explicit model evidence ([36f692a](https://github.com/RTS-SYSU/AutoVISA/commit/36f692ab895aa22b3fed1a1a4c653ccca16e348f)) <!-- commit:36f692ab895aa22b3fed1a1a4c653ccca16e348f -->
+  - 文件变更：修改 input/avinput/applicability.py、修改 input/avinput/compiler.py、新增 input/avinput/domains.py、修改 input/avinput/intake.py、修改 input/avinput/ledger.py，共涉及 6 个文件。
+
 - 2026-12-19 · AutoVISA Input · input: add typed suspension profiles and scoped joint feasibility checks ([777b6ae](https://github.com/RTS-SYSU/AutoVISA/commit/777b6aea3597876e73c5c4a2c4c74e0b2eded2a6)) <!-- commit:777b6aea3597876e73c5c4a2c4c74e0b2eded2a6 -->
   - 文件变更：修改 input/avinput/applicability.py、修改 input/avinput/authoring.py、修改 input/avinput/comparison.py、修改 input/avinput/compiler.py、修改 input/avinput/environment.py，共涉及 8 个文件。
 
