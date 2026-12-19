@@ -14,6 +14,9 @@ GitHub 的[实时提交记录](https://github.com/RTS-SYSU/AutoVISA/commits/dev/
 
 <!-- commit history -->
 
+- 2026-12-19 · AutoVISA Input · input: bind source templates, test extension proposals and guard against vacuous handoff ([3085f49](https://github.com/RTS-SYSU/AutoVISA/commit/3085f49ee98bc96fafa41b933f71941356d5dc40)) <!-- commit:3085f49ee98bc96fafa41b933f71941356d5dc40 -->
+  - 文件变更：修改 input/agents/input.json、修改 input/avinput/\_\_main\_\_.py、新增 input/avinput/authoring.py、修改 input/avinput/comparison.py、修改 input/avinput/composition.py，共涉及 37 个文件。
+
 - 2026-12-19 · AutoVISA Input · input: measure paired Codex behavior and check bounded solver with independent CPU histories ([ed4d10b](https://github.com/RTS-SYSU/AutoVISA/commit/ed4d10b4002b3bde413d98ea4ded7e9de4b8f0db)) <!-- commit:ed4d10b4002b3bde413d98ea4ded7e9de4b8f0db -->
   - 文件变更：新增 input/design/experiments.md、新增 input/research/ablations.json、修改 input/research/decisions.json、修改 input/research/evidence.json、新增 input/research/live.json，共涉及 15 个文件。
 
