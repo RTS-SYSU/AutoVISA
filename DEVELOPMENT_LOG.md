@@ -14,6 +14,9 @@ GitHub 的[实时提交记录](https://github.com/RTS-SYSU/AutoVISA/commits/dev/
 
 <!-- commit history -->
 
+- 2026-12-19 · AutoVISA Input · input: fix the quote-level evaluation protocol and 24 synthetic fields before sampling ([3a69693](https://github.com/RTS-SYSU/AutoVISA/commit/3a696931593e1b5375f28dae1fbb5b20947581ac)) <!-- commit:3a696931593e1b5375f28dae1fbb5b20947581ac -->
+  - 文件变更：修改 input/research/state.json、修改 input/research/tree.json、新增 input/study/claim-fixtures.json、新增 input/study/claim-protocol.md、新增 input/study/claim\_sample.py。
+
 - 2026-12-19 · AutoVISA Input · input: separate controlled claims, test identity leakage and pin Prosa counterexamples ([6cb6283](https://github.com/RTS-SYSU/AutoVISA/commit/6cb628312ebf07aa9654cb551e44ed8664b99707)) <!-- commit:6cb628312ebf07aa9654cb551e44ed8664b99707 -->
   - 文件变更：修改 input/avinput/\_\_main\_\_.py、修改 input/avinput/grounding.py、修改 input/avinput/harness.py、新增 input/avinput/identities.py、新增 input/avinput/references.py，共涉及 46 个文件。
 
