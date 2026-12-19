@@ -14,6 +14,11 @@ GitHub 的[实时提交记录](https://github.com/RTS-SYSU/AutoVISA/commits/dev/
 
 <!-- commit history -->
 
+- 2026-12-19 · AutoVISA Input · input: publish structural contracts, CPU and OpenCode study and linked Prosa views ([302f59b](https://github.com/RTS-SYSU/AutoVISA/commit/302f59b63d5a565bf655e95c063c2c0adc43eb38)) <!-- commit:302f59b63d5a565bf655e95c063c2c0adc43eb38 -->
+  - 文件变更：修改 input/avinput/base.py、修改 input/avinput/compiler.py、修改 input/avinput/harness.py、修改 input/avinput/intake.py、修改 input/avinput/ledger.py，共涉及 33 个文件。
+  - 文件变更：tools/serve-prototype.cjs 的函数变动涉及 serve。
+  - 文件变更：web/autovisa-workspace.html 的界面文字变动涉及 Prosa、Reuse requirements、Single-processor DM。
+
 - 2026-12-19 · AutoVISA Input · input: bind source templates, test extension proposals and guard against vacuous handoff ([3085f49](https://github.com/RTS-SYSU/AutoVISA/commit/3085f49ee98bc96fafa41b933f71941356d5dc40)) <!-- commit:3085f49ee98bc96fafa41b933f71941356d5dc40 -->
   - 文件变更：修改 input/agents/input.json、修改 input/avinput/\_\_main\_\_.py、新增 input/avinput/authoring.py、修改 input/avinput/comparison.py、修改 input/avinput/composition.py，共涉及 37 个文件。
 
