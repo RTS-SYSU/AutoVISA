@@ -14,6 +14,9 @@ GitHub 的[实时提交记录](https://github.com/RTS-SYSU/AutoVISA/commits/dev/
 
 <!-- commit history -->
 
+- 2026-12-19 · AutoVISA Input · input: separate controlled claims, test identity leakage and pin Prosa counterexamples ([6cb6283](https://github.com/RTS-SYSU/AutoVISA/commit/6cb628312ebf07aa9654cb551e44ed8664b99707)) <!-- commit:6cb628312ebf07aa9654cb551e44ed8664b99707 -->
+  - 文件变更：修改 input/avinput/\_\_main\_\_.py、修改 input/avinput/grounding.py、修改 input/avinput/harness.py、新增 input/avinput/identities.py、新增 input/avinput/references.py，共涉及 46 个文件。
+
 - 2026-12-19 · AutoVISA Input · input: certify finite Prosa data and replay observable choices with bounded evidence ([57690b2](https://github.com/RTS-SYSU/AutoVISA/commit/57690b28250efe2c56ef2f8f39005dd81b0f342a)) <!-- commit:57690b28250efe2c56ef2f8f39005dd81b0f342a -->
   - 文件变更：修改 input/agents/input.json、修改 input/avinput/\_\_main\_\_.py、修改 input/avinput/comparison.py、修改 input/avinput/compiler.py、修改 input/avinput/composition.py，共涉及 50 个文件。
 
