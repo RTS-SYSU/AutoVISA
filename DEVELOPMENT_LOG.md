@@ -14,6 +14,9 @@ GitHub 的[实时提交记录](https://github.com/RTS-SYSU/AutoVISA/commits/dev/
 
 <!-- commit history -->
 
+- 2026-12-19 · AutoVISA Input · input: add typed MIR, component contracts and finite causal consistency checks ([33502ad](https://github.com/RTS-SYSU/AutoVISA/commit/33502ad7c12bc7b9b41edfc1bb08a2ef283e47a2)) <!-- commit:33502ad7c12bc7b9b41edfc1bb08a2ef283e47a2 -->
+  - 文件变更：新增 input/.gitattributes、新增 input/.gitignore、新增 input/avinput/\_\_init\_\_.py、新增 input/avinput/base.py、新增 input/avinput/compiler.py，共涉及 34 个文件。
+
 - 2026-12-19 · AutoVISA Input · input: establish research tree, evidence matrix and provisional decision log ([5f04367](https://github.com/RTS-SYSU/AutoVISA/commit/5f043671a0f8e7e587a25bee5f17d653afb380a1)) <!-- commit:5f043671a0f8e7e587a25bee5f17d653afb380a1 -->
   - 文件变更：新增 input/research/decisions.json、新增 input/research/matrix.json、新增 input/research/state.json、新增 input/research/tree.json、新增 input/research/validation.json。
 
