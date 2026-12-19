@@ -207,7 +207,7 @@ def align(mir, mapping):
             elif (axis=="dispatch" and system["bindings"].get("readiness") not in
                   ("ready.pending@1","ready.head@1")):
                 reason = "eligibility_outside_slice"
-            elif axis in {"cost","arrival"} and any(k==t for _,k in system["assumptions"]):
+            elif axis in {"cost","arrival","pause"} and any(k==t for _,k in system["assumptions"]):
                 reason = "custom_filter_outside_slice"
             if reason:
                 uncovered.append({"task":t,"axis":axis,"reason":reason})

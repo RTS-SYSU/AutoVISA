@@ -153,7 +153,7 @@ def check_text(src,document,lib=None):
         if system["bindings"].get("readiness") not in ("ready.head@1","ready.pending@1"):
             unsupported+=["dispatch"]
         if any(k==name for _,k in system["assumptions"]):
-            unsupported+=["cost","arrival"]
+            unsupported+=["cost","arrival","pause"]
         for k in ("S","C","T"):
             if type(t.get(k)) is not int:
                 unsupported.append({"S":"pause","C":"cost","T":"arrival"}[k])

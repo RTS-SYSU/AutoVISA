@@ -7,6 +7,7 @@ import re
 from .base import (ROOT, Invalid, Unknown, digest, ident, integer, need,
                    read, shape, validate_json)
 from .contracts import graph
+from . import service_profile
 
 CORE = ROOT/"library"/"core.json"
 SLOTS = {"machine", "pause", "resources", "readiness", "order", "work",
@@ -44,6 +45,8 @@ def expression(node, fields, depth=0):
 
 
 def evaluate(item, fields):
+    if item.get("profile")==service_profile.VERSION:
+        return service_profile.matches(item["expr"],fields["cost"],fields["events"])
     return expression(item["expr"], {k: fields[k] for k in FIELDS[item["slot"]]})[1]
 
 
@@ -66,8 +69,17 @@ def prepare(spec):
     examples = spec["examples"]
     need(isinstance(examples, list) and 2 <= len(examples) <= 128, "boundary_cases_required")
     outcomes = set()
+    segmented=service_profile.profile(spec["expr"])
+    if segmented:
+        need(slot=="assumption","profile_slot")
+        service_profile.validate(spec["expr"])
     for row in examples:
         shape(row, ["fields", "expect"])
+        if segmented:
+            result=service_profile.matches(spec["expr"],*service_profile.plan(row["fields"]))
+            need(type(row["expect"]) is bool and row["expect"]==result,"example_disagrees")
+            outcomes.add(result)
+            continue
         shape(row["fields"], FIELDS[slot])
         for k, n in row["fields"].items():
             integer(n, k, 1 if k in {"T","D","C"} else 0)
@@ -90,6 +102,9 @@ def prepare(spec):
             "reads":sorted(FIELDS[slot]), "scope":"system" if slot == "policy" else "task",
             "summary":spec["summary"], "expr":deepcopy(spec["expr"]),
             "refs":[], "requires":[]}
+    if segmented:
+        item.update(profile=service_profile.VERSION,reads=["cost","suspension"],
+                    bounds=service_profile.bounds(spec["expr"]))
     return {"key":key, "component":item, "spec":deepcopy(spec),
             "fingerprint":digest(spec), "status":"proposal"}
 

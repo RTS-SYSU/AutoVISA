@@ -105,7 +105,8 @@ def build(system, probe, lib):
             raise Unknown("bounded_domain_exceeded")
         for key, target in system["assumptions"]:
             if name==target:
-                need(evaluate(lib.get(key,"assumption"),{**t,"cost":cost,"release":at}),
+                need(evaluate(lib.get(key,"assumption"),{**t,"cost":cost,"release":at,
+                                                       "events":sorted(pauses.items())}),
                      "outside_assumption",path,key)
         # In this experiment the release event reveals demand and pause plan, never future jobs.
         obs[at].append(encode([name,jid,cost,[list(p) for p in sorted(pauses.items())]]))
@@ -147,7 +148,7 @@ def enumerate_probes(system, lib, horizon, limit=256):
                              **({"cost":cost} if cost is not None else {})}
                             for i,(at,cost) in enumerate(zip(subset,demands))]
                     if any(target==name and not evaluate(lib.get(key),
-                               {**t,"cost":j.get("cost",t["C"]),"release":j["at"]})
+                               {**t,"cost":j.get("cost",t["C"]),"release":j["at"],"events":[]})
                            for key,target in system["assumptions"] for j in jobs):
                         continue
                     options.append(jobs)

@@ -1,6 +1,7 @@
 """Translate a component's prerequisites into scoped questions. Never infer a field."""
 from collections import defaultdict
 from .base import digest, need
+from .service_profile import inspect_domain
 
 TEXT={
     "body":"任务的一个作业是单执行单元，还是有内部依赖的作业图？",
@@ -64,6 +65,21 @@ def requirements(mir,paths,lib):
                 add(key,rule,"/model/priority",{"permutation_of":sorted(sys["tasks"])},state)
             else:
                 add(key,rule,"/model",rule,"uninterpreted")
+    grouped=defaultdict(list)
+    for key,name in sys["assumptions"]:
+        if "profile" not in lib.get(key):
+            continue
+        grouped[name].append(key)
+        task=sys["tasks"][name]
+        add(key,"segmented_job","/tasks/"+name+"/body",{"equals":"body.job@1"},
+            "entailed" if task.get("body")=="body.job@1" else "unknown")
+    for name,keys in sorted(grouped.items()):
+        check=inspect_domain(sys["tasks"][name],[lib.get(k)["expr"] for k in keys],sys["parameters"])
+        for key in keys:
+            add(key,"common_service_plan","/tasks/"+name,
+                {"profiles":keys,"under":["C","S"],"check":check,
+                 "scope":"Existence for one job, ignoring other predicates. Does not justify segmentation."},
+                check["state"])
     return obligations
 
 
@@ -73,7 +89,7 @@ def agenda(mir,paths,lib):
     prompts=defaultdict(list)
     grouped=set()
     for o in obs:
-        if o["state"] not in ("entailed","vertex_scoped"):
+        if o["state"] not in ("entailed","vertex_scoped","nonempty"):
             prompts[o["path"]].append(o["id"])
             grouped.add(o["path"].rsplit("/",1)[0])
     for issue in mir["issues"]:
@@ -84,6 +100,8 @@ def agenda(mir,paths,lib):
     for path,causes in sorted(prompts.items()):
         k=path.split("/")[-1]
         message=TEXT.get(k,"请核实这个字段或组件的准确含义与版本。")
+        if any(a["path"]==path and a["predicate"]=="common_service_plan" for a in obs):
+            message="请核对任务的执行分段、段间挂起及总预算是否允许同一个作业计划。仅有总上界不能推出分段位置。"
         if any(a["path"]==path and a["state"] in ("not_guaranteed","different_model") for a in obs):
             message+=" 当前声明不足以支持所选组件。可重新选择组件，保留原系统描述。"
         fields={"path":path,"trigger":sorted(set(causes)),"question":message}

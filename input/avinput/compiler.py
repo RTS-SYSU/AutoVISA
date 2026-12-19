@@ -8,6 +8,7 @@ from copy import deepcopy
 from .base import (Invalid, Unknown, digest, ident, integer, need, shape, validate_json)
 from .library import Library, SLOTS, verify_receipt
 from .applicability import simple
+from .service_profile import inspect_domain
 
 UNIT = {"us":1, "ms":1000, "s":1000000}
 VERSION = "av.input/1"
@@ -220,17 +221,29 @@ def compile_input(doc, library=None):
     assumptions = doc.get("assumptions", [])
     need(isinstance(assumptions,list), "assumptions")
     active = set()
+    profiles = {}
     for i, a in enumerate(assumptions):
         path = f"/assumptions/{i}"
         shape(a, ["ref","tasks"], at=path)
-        lib.get(a["ref"], "assumption")
+        condition=lib.get(a["ref"], "assumption")
         targets = _names(a["tasks"],path)
         need(targets and set(targets) <= tasks.keys(), "assumption_scope", path)
         for name in targets:
+            if "profile" in condition:
+                task=tasks[name]
+                if "body" in task:
+                    need(task["body"]=="body.job@1","profile_requires_job",path)
+                profiles.setdefault(name,[]).append(a["ref"])
             pair = (a["ref"], name)
             need(pair not in active,"repeated_assumption",path)
             active.add(pair)
             add("Assume",name,[],path,component=a["ref"])
+    for name,keys in sorted(profiles.items()):
+        check=inspect_domain(tasks[name],[lib.get(k)["expr"] for k in sorted(keys)],symbols)
+        code={"empty":"empty_profile_domain","unknown":"unresolved_profile_domain",
+              "depends_on_parameter":"symbolic_profile_domain"}.get(check["state"])
+        if code and check.get("reason")!="missing_budget":
+            issue(code,"/tasks/"+name,check.get("reason",",".join(sorted(keys))))
     goal, query = get(doc,"goal"), None
     if goal is not None:
         shape(goal, [], ["kind","task","bound"], "/goal")
