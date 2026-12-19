@@ -4,8 +4,13 @@ from __future__ import annotations
 from copy import deepcopy
 
 from .base import Unknown, digest, ident, impact, integer, need, shape
-from .compiler import verify
-from .library import Library, verify_receipt
+from .compiler import compile_input, verify
+from .library import Library, reference, verify_receipt
+
+
+def extension_pin(lib,key):
+    """An unselected predicate must pin its source and registration as well."""
+    return digest({"meaning":lib.get(key,"assumption"),"registration":lib.receipts.get(key)})
 
 
 def dependencies(mir):
@@ -63,7 +68,7 @@ def offer(mir,role,tasks,condition,evidence,depends=(),lib=None):
                "evidence":evidence,"origin":mir["source_digest"],"snapshot":mir["id"],
                "system_id":mir["system_id"],"pins":{k:dep[k] for k in sorted(labels)}}
     if condition["kind"]=="predicate":
-        subject["extension"] = digest(lib.get(condition["ref"]))
+        subject["extension"] = extension_pin(lib,condition["ref"])
     return {"id":digest(subject),"subject":subject,"events":[]}
 
 
@@ -71,6 +76,32 @@ def validate(entry):
     shape(entry,["id","subject","events"])
     need(entry["id"]==digest(entry["subject"]) and isinstance(entry["events"],list),
          "ledger_drift")
+    data=shape(entry["subject"],["role","tasks","condition","evidence","origin","snapshot",
+                                 "system_id","pins"],["extension"])
+    ident(data["system_id"])
+    need(data["role"] in ("system","method","conditional","derived"),"assumption_role")
+    tasks=data["tasks"]
+    need(isinstance(tasks,list) and tasks and tasks==sorted(set(ident(t) for t in tasks)),
+         "assumption_scope")
+    need(isinstance(data["evidence"],str) and 0<len(data["evidence"].strip())<=2048,
+         "missing_evidence")
+    pins=data["pins"]
+    need(isinstance(pins,dict) and pins.get("system")==digest(data["system_id"]) and
+         all("task."+k in pins for k in tasks) and
+         (data["role"]=="system" or "goal" in pins),"ledger_pins")
+    condition=shape(data["condition"],["kind"],["ref","ticks"])
+    if condition["kind"]=="suspension_limit":
+        shape(condition,["kind","ticks"])
+        integer(condition["ticks"],"ticks")
+        need("extension" not in data,"unexpected_extension_pin")
+    else:
+        need(condition["kind"]=="predicate","unsupported_assumption")
+        shape(condition,["kind","ref"])
+        reference(condition["ref"])
+        need("extension" in data,"missing_extension_pin")
+    for pin in (data["origin"],data["snapshot"],*pins.values(),data.get("extension",entry["id"])):
+        need(isinstance(pin,str) and len(pin)==64 and all(c in "0123456789abcdef" for c in pin),
+             "ledger_digest")
     need(len(entry["events"])<=1,"decision_already_recorded")
     for event in entry["events"]:
         need(isinstance(event,dict) and event.get("action") in ("confirm","reject"),"invalid_decision")
@@ -96,7 +127,8 @@ def status(entry,mir,lib=None):
                      if actual.get(k)!=item["pins"].get(k))
     if "extension" in item:
         key = item["condition"]["ref"]
-        if key not in lib.items or item["extension"]!=digest(lib.get(key)):
+        if (key not in lib.items or lib.items[key]["slot"]!="assumption" or
+                item["extension"]!=extension_pin(lib,key)):
             changed.append("extension")
     if changed:
         return {"state":"stale","changed":changed}
@@ -111,6 +143,7 @@ def apply(doc,mir,entries,lib=None):
     """Return a newly sourced proposal. Never edit a frozen snapshot or widen scope."""
     lib = lib or Library()
     verify(mir,lib,doc)
+    need(isinstance(entries,list) and entries,"missing_decision")
     out = deepcopy(doc)
     seen = set()
     for entry in entries:
@@ -126,7 +159,9 @@ def apply(doc,mir,entries,lib=None):
                 out["tasks"][k]["S"] = cond["ticks"]
         else:
             out.setdefault("assumptions",[]).append({"ref":cond["ref"],"tasks":item["tasks"]})
-    return {"document":out,"parent":mir["id"],"reviews":[digest(e) for e in entries]}
+    candidate=compile_input(out,lib)
+    return {"document":out,"parent":mir["id"],"reviews":[digest(e) for e in entries],
+            "candidate":candidate["id"],"stage":candidate["stage"],"issues":candidate["issues"]}
 
 
 def requirement(mir,targets,limit,lib=None):

@@ -248,18 +248,35 @@ def assemble(src, claims, form=None, library=None):
                 p = "/model/components/"+str(len(model["components"]))
                 origins[p] = origins.pop("/model/replace/"+slot)
                 model["components"].append(key)
-        mir = compile_input(base,library)
-        model = base.get("model")
-        if isinstance(model,dict) and "template" in model:
+        if isinstance(model,dict) and ("template" in model) != ("components" in model):
             from .library import Library
-            original = (library or Library()).select({"template":model["template"]})
+            active = library or Library()
+            mode = "template" if "template" in model else "components"
+            original = active.select({mode:model[mode]})
             declared = (form or {}).get("model",{})
             explicit = declared.get("replace",{}) if isinstance(declared,dict) else {}
+            need(isinstance(explicit,dict) and isinstance(model.get("replace",{}),dict),
+                 "replacement_map","/model/replace")
             for slot,key in sorted(model.get("replace",{}).items()):
                 path = "/model/replace/"+slot
-                if (path in origins and original.get(slot)!=key and explicit.get(slot)!=key):
+                if path not in origins or slot in explicit:
+                    continue
+                active.get(key,slot)
+                if mode=="components" and slot not in original:
+                    # A declaration can complete an open slot. It cannot silently
+                    # replace the existing owner of a slot in a component list.
+                    dest="/model/components/"+str(len(model["components"]))
+                    model["components"].append(model["replace"].pop(slot))
+                    origins[dest]=origins.pop(path)
+                elif original.get(slot)!=key:
+                    ref=({"template":model["template"],"original_path":"/model/template"}
+                         if mode=="template" else
+                         {"original_path":"/model/components/"+str(model["components"].index(original[slot]))})
                     issues.append({"code":"implicit_override","path":path,"claims":origins[path],
-                                   "template":model["template"],"original":original.get(slot)})
+                                   **ref,"original":original[slot],"candidate":key})
+            if model.get("replace")=={} and isinstance(declared,dict) and "replace" not in declared:
+                model.pop("replace")
+        mir = compile_input(base,library)
     except Invalid as exc:
         mir = None
         issues.append(exc.diagnostic())

@@ -9,6 +9,7 @@ from .base import (Invalid, Unknown, digest, ident, integer, need, shape, valida
 from .library import Library, SLOTS, verify_receipt
 from .applicability import simple
 from .service_profile import inspect_domain
+from .domains import domains, blocking
 
 UNIT = {"us":1, "ms":1000, "s":1000000}
 VERSION = "av.input/1"
@@ -244,6 +245,12 @@ def compile_input(doc, library=None):
               "depends_on_parameter":"symbolic_profile_domain"}.get(check["state"])
         if code and check.get("reason")!="missing_budget":
             issue(code,"/tasks/"+name,check.get("reason",",".join(sorted(keys))))
+    for row in domains(tasks,active,lib):
+        code=blocking(row)
+        if code and row.get("reason") not in ("domain_missing_model","domain_needs_concrete_fields"):
+            issue(code,"/tasks/"+row["task"],row.get("reason") or
+                  (str(row["first_excluded"]["release"]) if row["state"]=="forced_hole"
+                   else ",".join(row["predicates"])))
     goal, query = get(doc,"goal"), None
     if goal is not None:
         shape(goal, [], ["kind","task","bound"], "/goal")

@@ -2,6 +2,7 @@
 from collections import defaultdict
 from .base import digest, need
 from .service_profile import inspect_domain
+from .domains import domains
 
 TEXT={
     "body":"任务的一个作业是单执行单元，还是有内部依赖的作业图？",
@@ -86,6 +87,7 @@ def requirements(mir,paths,lib):
 def agenda(mir,paths,lib):
     """Deduplicate questions about the same field. Do not choose an answer or a replacement."""
     obs=requirements(mir,paths,lib)
+    checks=domains(mir["system"]["tasks"],mir["system"]["assumptions"],lib)
     prompts=defaultdict(list)
     grouped=set()
     for o in obs:
@@ -102,10 +104,15 @@ def agenda(mir,paths,lib):
         message=TEXT.get(k,"请核实这个字段或组件的准确含义与版本。")
         if any(a["path"]==path and a["predicate"]=="common_service_plan" for a in obs):
             message="请核对任务的执行分段、段间挂起及总预算是否允许同一个作业计划。仅有总上界不能推出分段位置。"
+        if "impossible_required_release" in causes:
+            message="存在周期任务必须释放却没有合法作业计划的时刻。请核对相位、周期与额外假设。"
+        elif "no_admissible_job" in causes or "no_positive_job" in causes:
+            message="找不到具有正执行需求的合法作业。请核对额外约束是否排除了整个任务。"
         if any(a["path"]==path and a["state"] in ("not_guaranteed","different_model") for a in obs):
             message+=" 当前声明不足以支持所选组件。可重新选择组件，保留原系统描述。"
         fields={"path":path,"trigger":sorted(set(causes)),"question":message}
         queries.append({**fields,"id":digest([mir["id"],fields])})
     return {"model":mir["id"],"obligations":obs,"field_questions":queries,
+            **({"domains":checks} if checks else {}),
             "scope":"Declared fields and registered prerequisites. No inferred system facts.",
             "permission":"advisory_only"}

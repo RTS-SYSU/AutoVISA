@@ -120,15 +120,16 @@ def transitions(expr,start):
     return edges
 
 
-def intersect(exprs,C,S,limit=30000):
+def intersect(exprs,C,S,limit=30000,*,minimum=0,charge=None):
     """Find a common single-job witness under caps, or None on exhaustive emptiness.
 
     All events are visible to each profile. Synchronize the visible pauses of
-    all automata. For a fixed tuple of transitions, shorter blocks and pauses
-    only help upper budgets. Other predicates and scheduling are outside scope.
+    all automata. Keep the total reachable service interval, plus the minimum
+    suspension needed. A requested minimum may require distributing slack.
     """
     from itertools import product
     integer(C,"C")
+    integer(minimum,"minimum",0,C)
     integer(S,"S")
     integer(limit,"limit",1,1000000)
     need(isinstance(exprs,list) and exprs,"empty_profile_list")
@@ -138,13 +139,15 @@ def intersect(exprs,C,S,limit=30000):
         raise Unknown("profile_arity_budget")
     cache={}
     steps=0
-    def search(state,c,s,events):
+    def search(state,c,ceiling,s,blocks):
         nonlocal steps
-        key=(state,c,s)
+        key=(state,c,ceiling,s)
         if key in cache:
             return None
         choices=[transitions(e,i) for e,i in zip(exprs,state)]
         for edges in product(*choices):
+            if charge:
+                charge(1)
             steps+=1
             if steps>limit:
                 raise Unknown("profile_product_budget")
@@ -152,20 +155,34 @@ def intersect(exprs,C,S,limit=30000):
             if any((x[0] is None)!=done for x in edges):
                 continue
             width=max(a[1] for a in edges)
+            upper=min(a[2] for a in edges)
             duration=max(a[3] for a in edges)
-            if width>min(a[2] for a in edges) or duration>min(a[4] for a in edges):
+            if width>upper or duration>min(a[4] for a in edges):
                 continue
             if c+width>C or s+duration>S:
                 continue
+            ranges=blocks+[(width,upper,duration)]
             if done:
-                return {"cost":c+width,"suspensions":[{"after":a,"length":d} for a,d in events]}
-            witness=search(tuple(x[0] for x in edges),c+width,s+duration,events+[(c+width,duration)])
+                if ceiling+upper<minimum:
+                    continue
+                slack=max(0,minimum-c-width)
+                elapsed=0
+                events=[]
+                for a,b,d in ranges:
+                    add=min(slack,b-a)
+                    elapsed+=a+add
+                    slack-=add
+                    if d:
+                        events.append({"after":elapsed,"length":d})
+                need(not slack and minimum<=elapsed<=C,"profile_service_range")
+                return {"cost":elapsed,"suspensions":events}
+            witness=search(tuple(x[0] for x in edges),c+width,min(C,ceiling+upper),s+duration,ranges)
             if witness is not None:
                 return witness
         cache[key]=False
         return None
 
-    found=search((0,)*len(exprs),0,0,[])
+    found=search((0,)*len(exprs),0,0,0,[])
     if found is not None:
         need(all(matches(e,*plan(found)) for e in exprs),"profile_witness_mismatch")
     return found
