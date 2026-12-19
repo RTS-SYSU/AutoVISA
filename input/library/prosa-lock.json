@@ -1,0 +1,24 @@
+{
+  "archive": "2edf6b9e8c5072532b4b708bf3759089901bffff34a0d3d1d16d8ecd94ac15aa",
+  "code": {
+    "avinput/prosa.py": "9a98f4008e924e3cea7eb0a665e339a5d26a1e989c5c5a925d8c28333c0fcf0f",
+    "avinput/quotation.py": "bd5daaf0202bc3a16277a38d77c8a3e5d080afcbaa438dc889216ae0c4b8d24d",
+    "avinput/readiness.py": "64e79fdf2205d70011ed0233485471cc49c92bca983fe24fe0f7ef1b90c359e3",
+    "formal/CheckMapping.v": "4e505da14e24df984c4e9eb0a18c4288bb9c1e02396abee6dcd547588b2c7c2c",
+    "formal/CheckMapping.v.in": "78c7a66185e01ddbe56d1ccf501f642d18faf9d294857bf4c9e7ce150fb70df1",
+    "formal/Inspect.v": "e3e651068b2d8f92c7ee7e3d8fdeb88152e513a9955f6e049d0f313766d86178",
+    "formal/rebuild.py": "adc3e5cee70a9c78ec4d206da99181d7f7b801ec042f4cb681fe8fd7c0bd3f74"
+  },
+  "format": "av.prosa-lock/1",
+  "index": "9bfd7ac3bbca356a77692c99670034e6812fba206726bb9d76a41e723a76091c",
+  "source_graph": "2142b32a45bf49e0693678162a380d0cac920cc6f8a8c03c402a6d4c3d694a18",
+  "versions": {
+    "ocaml": "4.14.4",
+    "rocq-core": "9.2.0",
+    "rocq-mathcomp-algebra": "2.6.0",
+    "rocq-mathcomp-zify": "1.7.0+2.4+9.0",
+    "rocq-metarocq-template": "1.5.1+9.2",
+    "rocq-prosa": "0.7",
+    "rocq-stdlib": "9.2.0"
+  }
+}

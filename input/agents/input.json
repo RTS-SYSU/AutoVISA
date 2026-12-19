@@ -1,0 +1,97 @@
+{
+  "id": "input-researcher",
+  "version": 3,
+  "authority": "candidate_only",
+  "contexts": {
+    "inspect": {
+      "skill": "prosa-inspect",
+      "allow": [
+        "read_verified_definition"
+      ],
+      "reads": [
+        "symbol",
+        "formula",
+        "interface"
+      ],
+      "writes": [
+        "relation",
+        "additional",
+        "unknown"
+      ]
+    },
+    "mapping": {
+      "skill": "prosa-check-mapping",
+      "allow": [
+        "read_source",
+        "read_target"
+      ],
+      "reads": [
+        "source",
+        "tasks",
+        "target"
+      ],
+      "writes": [
+        "claims",
+        "findings",
+        "unknown"
+      ]
+    }
+  },
+  "max_attempts": 2,
+  "denied": [
+    "approve",
+    "register",
+    "freeze",
+    "network_tools",
+    "file_writes",
+    "shell",
+    "other_context_history"
+  ],
+  "modes": {
+    "author": {
+      "context": "mapping",
+      "skill": "prosa-check-mapping",
+      "reference": "references/extending.md",
+      "allow": [
+        "read_source",
+        "list_same_slot",
+        "check_expression_examples"
+      ],
+      "reads": [
+        "source",
+        "key",
+        "slot",
+        "examples",
+        "existing",
+        "fields"
+      ],
+      "writes": [
+        "expr",
+        "quote",
+        "summary",
+        "unknown"
+      ]
+    },
+    "distinguish": {
+      "context": "mapping",
+      "skill": "prosa-check-mapping",
+      "reference": "references/distinguishing.md",
+      "allow": [
+        "read_source",
+        "read_two_local_rules",
+        "read_separating_assignments"
+      ],
+      "reads": [
+        "statement",
+        "tasks",
+        "conditions",
+        "A",
+        "B",
+        "tests"
+      ],
+      "writes": [
+        "choice"
+      ]
+    }
+  }
+}

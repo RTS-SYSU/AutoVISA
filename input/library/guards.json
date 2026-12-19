@@ -1,0 +1,12 @@
+{
+  "format": "av.guard/1",
+  "items": {
+    "mutex.hold@1": {
+      "component": "529436d46e37583f6050a740bdd1163fb2f53ed534088c25b9b13e909ca30d57",
+      "scope": "execution_unit",
+      "when": "lock_is_named",
+      "activation": "仅当执行单元明确绑定了锁名时才应用持锁规则。没有绑定锁的作业不获取锁。模板包含该规则不要求存在锁、锁的使用者或共享资源。未说明是否用锁时保留未决。",
+      "evidence": "avinput/engine.py#Machine.snapshot"
+    }
+  }
+}

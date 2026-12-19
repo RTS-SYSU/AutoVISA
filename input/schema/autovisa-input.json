@@ -1,0 +1,1379 @@
+{
+  "$comment": "A structural filter only. Semantic checks, exact integer transport, lock validation and review replay remain mandatory.",
+  "$defs": {
+    "assumption": {
+      "additionalProperties": false,
+      "properties": {
+        "ref": {
+          "$ref": "#/$defs/versioned"
+        },
+        "tasks": {
+          "items": {
+            "$ref": "#/$defs/name"
+          },
+          "maxItems": 256,
+          "minItems": 1,
+          "type": "array",
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "ref",
+        "tasks"
+      ],
+      "type": "object"
+    },
+    "claim": {
+      "additionalProperties": false,
+      "properties": {
+        "field": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "task": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/name"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "value": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/natural"
+            },
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            },
+            {
+              "items": {
+                "$ref": "#/$defs/name"
+              },
+              "minItems": 0,
+              "type": "array",
+              "uniqueItems": true
+            }
+          ]
+        }
+      },
+      "required": [
+        "field",
+        "task",
+        "value"
+      ],
+      "type": "object"
+    },
+    "constraint": {
+      "additionalProperties": false,
+      "properties": {
+        "args": {
+          "items": {},
+          "minItems": 0,
+          "type": "array"
+        },
+        "component": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/versioned"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "op": {
+          "enum": [
+            "Arrival",
+            "Body",
+            "CostAtMost",
+            "SuspensionAtMost",
+            "RelativeDeadline",
+            "Component",
+            "StrictTaskOrder",
+            "CoreCount",
+            "Resources",
+            "Assume"
+          ]
+        },
+        "scope": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/name"
+            },
+            {
+              "const": "*"
+            }
+          ]
+        },
+        "source": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array"
+        }
+      },
+      "required": [
+        "op",
+        "scope",
+        "args",
+        "component",
+        "source"
+      ],
+      "type": "object"
+    },
+    "digest": {
+      "pattern": "^[a-f0-9]{64}$",
+      "type": "string"
+    },
+    "document": {
+      "additionalProperties": false,
+      "properties": {
+        "assumptions": {
+          "items": {
+            "$ref": "#/$defs/assumption"
+          },
+          "minItems": 0,
+          "type": "array"
+        },
+        "cores": {
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/positive"
+                },
+                {
+                  "$ref": "#/$defs/symbol"
+                }
+              ]
+            },
+            {
+              "enum": [
+                null,
+                "unknown"
+              ]
+            }
+          ]
+        },
+        "goal": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/goal"
+            },
+            {
+              "enum": [
+                null,
+                "unknown"
+              ]
+            }
+          ]
+        },
+        "model": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/model"
+            },
+            {
+              "enum": [
+                null,
+                "unknown"
+              ]
+            }
+          ]
+        },
+        "parameters": {
+          "additionalProperties": {
+            "$ref": "#/$defs/parameter"
+          },
+          "propertyNames": {
+            "$ref": "#/$defs/name"
+          },
+          "type": "object"
+        },
+        "resources": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/name"
+              },
+              "minItems": 0,
+              "type": "array",
+              "uniqueItems": true
+            },
+            {
+              "enum": [
+                null,
+                "unknown"
+              ]
+            }
+          ]
+        },
+        "schema": {
+          "const": "av.input/1"
+        },
+        "system_id": {
+          "$ref": "#/$defs/name"
+        },
+        "tasks": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "$ref": "#/$defs/task"
+              },
+              "maxProperties": 256,
+              "propertyNames": {
+                "$ref": "#/$defs/name"
+              },
+              "type": "object"
+            },
+            {
+              "enum": [
+                null,
+                "unknown"
+              ]
+            }
+          ]
+        },
+        "tick_us": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/positive"
+            },
+            {
+              "enum": [
+                null,
+                "unknown"
+              ]
+            }
+          ]
+        }
+      },
+      "required": [
+        "schema"
+      ],
+      "type": "object"
+    },
+    "goal": {
+      "additionalProperties": false,
+      "properties": {
+        "bound": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/time"
+            },
+            {
+              "enum": [
+                null,
+                "unknown"
+              ]
+            }
+          ]
+        },
+        "kind": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/goalKind"
+            },
+            {
+              "enum": [
+                null,
+                "unknown"
+              ]
+            }
+          ]
+        },
+        "task": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/name"
+            },
+            {
+              "enum": [
+                null,
+                "unknown"
+              ]
+            }
+          ]
+        }
+      },
+      "required": [],
+      "type": "object"
+    },
+    "goalKind": {
+      "enum": [
+        "meet_deadline",
+        "check_bound",
+        "find_bound"
+      ]
+    },
+    "handoff": {
+      "additionalProperties": false,
+      "properties": {
+        "destination": {
+          "enum": [
+            "analysis",
+            "simulation",
+            "formal"
+          ]
+        },
+        "format": {
+          "const": "av.handoff/1"
+        },
+        "frozen": {
+          "$ref": "#/$defs/digest"
+        },
+        "limits": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "lock": {
+          "$ref": "#/$defs/lock"
+        },
+        "model": {
+          "$ref": "#/$defs/digest"
+        },
+        "payload": {
+          "type": "object"
+        },
+        "source": {
+          "$ref": "#/$defs/digest"
+        }
+      },
+      "required": [
+        "format",
+        "destination",
+        "frozen",
+        "source",
+        "model",
+        "lock",
+        "payload",
+        "limits"
+      ],
+      "type": "object"
+    },
+    "initial": {
+      "additionalProperties": false,
+      "properties": {
+        "constraints": {
+          "items": {
+            "$ref": "#/$defs/constraint"
+          },
+          "minItems": 0,
+          "type": "array"
+        },
+        "format": {
+          "const": "av.initial/1"
+        },
+        "id": {
+          "$ref": "#/$defs/digest"
+        },
+        "issues": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "code": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "detail": {
+                "type": "string"
+              },
+              "path": {
+                "minLength": 1,
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "path",
+              "detail"
+            ],
+            "type": "object"
+          },
+          "minItems": 0,
+          "type": "array"
+        },
+        "lock": {
+          "$ref": "#/$defs/lock"
+        },
+        "query": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/query"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "semantic_digest": {
+          "$ref": "#/$defs/digest"
+        },
+        "source_digest": {
+          "$ref": "#/$defs/digest"
+        },
+        "stage": {
+          "enum": [
+            "candidate",
+            "incomplete"
+          ]
+        },
+        "system": {
+          "$ref": "#/$defs/system"
+        },
+        "system_id": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/name"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "format",
+        "stage",
+        "system_id",
+        "source_digest",
+        "system",
+        "query",
+        "lock",
+        "constraints",
+        "issues",
+        "semantic_digest",
+        "id"
+      ],
+      "type": "object"
+    },
+    "interpretation": {
+      "additionalProperties": false,
+      "properties": {
+        "claims": {
+          "items": {
+            "$ref": "#/$defs/claim"
+          },
+          "minItems": 0,
+          "type": "array"
+        },
+        "key": {
+          "$ref": "#/$defs/digest"
+        },
+        "review": {
+          "$ref": "#/$defs/review"
+        }
+      },
+      "required": [
+        "key",
+        "claims",
+        "review"
+      ],
+      "type": "object"
+    },
+    "job": {
+      "additionalProperties": false,
+      "properties": {
+        "at": {
+          "$ref": "#/$defs/natural"
+        },
+        "cost": {
+          "$ref": "#/$defs/natural"
+        },
+        "id": {
+          "$ref": "#/$defs/name"
+        },
+        "suspensions": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "after": {
+                "$ref": "#/$defs/natural"
+              },
+              "length": {
+                "$ref": "#/$defs/positive"
+              }
+            },
+            "required": [
+              "after",
+              "length"
+            ],
+            "type": "object"
+          },
+          "minItems": 0,
+          "type": "array"
+        },
+        "task": {
+          "$ref": "#/$defs/name"
+        }
+      },
+      "required": [
+        "task",
+        "id",
+        "at"
+      ],
+      "type": "object"
+    },
+    "lock": {
+      "additionalProperties": false,
+      "properties": {
+        "components": {
+          "additionalProperties": {
+            "$ref": "#/$defs/digest"
+          },
+          "propertyNames": {
+            "$ref": "#/$defs/versioned"
+          },
+          "type": "object"
+        },
+        "prosa": {
+          "additionalProperties": false,
+          "properties": {
+            "relation": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "sha256": {
+              "$ref": "#/$defs/digest"
+            },
+            "version": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "required": [
+            "version",
+            "sha256",
+            "relation"
+          ],
+          "type": "object"
+        },
+        "registrations": {
+          "additionalProperties": {
+            "$ref": "#/$defs/digest"
+          },
+          "propertyNames": {
+            "$ref": "#/$defs/versioned"
+          },
+          "type": "object"
+        },
+        "semantics": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "templates": {
+          "additionalProperties": {
+            "$ref": "#/$defs/digest"
+          },
+          "propertyNames": {
+            "$ref": "#/$defs/versioned"
+          },
+          "type": "object"
+        }
+      },
+      "required": [
+        "semantics",
+        "prosa",
+        "templates",
+        "components",
+        "registrations"
+      ],
+      "type": "object"
+    },
+    "mapping": {
+      "additionalProperties": false,
+      "properties": {
+        "background": {
+          "items": {
+            "$ref": "#/$defs/rule"
+          },
+          "maxItems": 1024,
+          "minItems": 0,
+          "type": "array"
+        },
+        "source": {
+          "items": {
+            "$ref": "#/$defs/rule"
+          },
+          "maxItems": 1024,
+          "minItems": 0,
+          "type": "array"
+        },
+        "target": {
+          "items": {
+            "$ref": "#/$defs/rule"
+          },
+          "maxItems": 1024,
+          "minItems": 0,
+          "type": "array"
+        },
+        "tasks": {
+          "items": {
+            "$ref": "#/$defs/name"
+          },
+          "maxItems": 256,
+          "minItems": 1,
+          "type": "array",
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "source",
+        "tasks"
+      ],
+      "type": "object"
+    },
+    "model": {
+      "additionalProperties": false,
+      "oneOf": [
+        {
+          "required": [
+            "template"
+          ]
+        },
+        {
+          "required": [
+            "components"
+          ]
+        }
+      ],
+      "properties": {
+        "components": {
+          "items": {
+            "$ref": "#/$defs/versioned"
+          },
+          "minItems": 0,
+          "type": "array",
+          "uniqueItems": true
+        },
+        "priority": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/name"
+              },
+              "minItems": 0,
+              "type": "array",
+              "uniqueItems": true
+            },
+            {
+              "enum": [
+                null,
+                "unknown"
+              ]
+            }
+          ]
+        },
+        "replace": {
+          "additionalProperties": {
+            "$ref": "#/$defs/versioned"
+          },
+          "propertyNames": {
+            "$ref": "#/$defs/slot"
+          },
+          "type": "object"
+        },
+        "template": {
+          "$ref": "#/$defs/versioned"
+        }
+      },
+      "required": [],
+      "type": "object"
+    },
+    "name": {
+      "maxLength": 48,
+      "not": {
+        "enum": [
+          "constructor",
+          "prototype",
+          "__proto__",
+          "unknown"
+        ]
+      },
+      "pattern": "^[A-Za-z][A-Za-z0-9_]*$",
+      "type": "string"
+    },
+    "natural": {
+      "maximum": 9007199254740991,
+      "minimum": 0,
+      "type": "integer"
+    },
+    "norm": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/natural"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "param": {
+              "$ref": "#/$defs/name"
+            }
+          },
+          "required": [
+            "param"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "normTask": {
+      "additionalProperties": false,
+      "properties": {
+        "C": {
+          "$ref": "#/$defs/norm"
+        },
+        "D": {
+          "$ref": "#/$defs/norm"
+        },
+        "S": {
+          "$ref": "#/$defs/norm"
+        },
+        "T": {
+          "$ref": "#/$defs/norm"
+        },
+        "arrival": {
+          "$ref": "#/$defs/versioned"
+        },
+        "body": {
+          "$ref": "#/$defs/versioned"
+        },
+        "lock": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/name"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "phase": {
+          "$ref": "#/$defs/norm"
+        },
+        "vertices": {
+          "additionalProperties": {
+            "$ref": "#/$defs/vertex"
+          },
+          "maxProperties": 256,
+          "propertyNames": {
+            "$ref": "#/$defs/name"
+          },
+          "type": "object"
+        }
+      },
+      "required": [],
+      "type": "object"
+    },
+    "parameter": {
+      "additionalProperties": false,
+      "properties": {
+        "max": {
+          "$ref": "#/$defs/natural"
+        },
+        "min": {
+          "$ref": "#/$defs/natural"
+        },
+        "sort": {
+          "enum": [
+            "count",
+            "ticks"
+          ]
+        }
+      },
+      "required": [
+        "sort",
+        "min"
+      ],
+      "type": "object"
+    },
+    "positive": {
+      "maximum": 9007199254740991,
+      "minimum": 1,
+      "type": "integer"
+    },
+    "probe": {
+      "additionalProperties": false,
+      "properties": {
+        "horizon": {
+          "$ref": "#/$defs/positive"
+        },
+        "jobs": {
+          "items": {
+            "$ref": "#/$defs/job"
+          },
+          "minItems": 0,
+          "type": "array"
+        }
+      },
+      "required": [
+        "horizon",
+        "jobs"
+      ],
+      "type": "object"
+    },
+    "query": {
+      "additionalProperties": false,
+      "properties": {
+        "binders": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 3,
+          "minItems": 2,
+          "type": "array"
+        },
+        "kind": {
+          "$ref": "#/$defs/goalKind"
+        },
+        "op": {
+          "const": "CompletedByReleasePlus"
+        },
+        "source": {
+          "const": "/goal"
+        },
+        "target": {
+          "$ref": "#/$defs/name"
+        },
+        "within": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/norm"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "var": {
+                  "const": "B"
+                }
+              },
+              "required": [
+                "var"
+              ],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "deadline": {
+                  "$ref": "#/$defs/name"
+                }
+              },
+              "required": [
+                "deadline"
+              ],
+              "type": "object"
+            }
+          ]
+        }
+      },
+      "required": [
+        "kind",
+        "target",
+        "binders",
+        "op",
+        "source",
+        "within"
+      ],
+      "type": "object"
+    },
+    "request": {
+      "additionalProperties": false,
+      "properties": {
+        "budget": {
+          "maximum": 5000000,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "family": {
+          "items": {
+            "$ref": "#/$defs/probe"
+          },
+          "minItems": 0,
+          "type": "array"
+        },
+        "form": {
+          "$ref": "#/$defs/document"
+        },
+        "interpretations": {
+          "items": {
+            "$ref": "#/$defs/interpretation"
+          },
+          "minItems": 0,
+          "type": "array"
+        },
+        "job_labels": {
+          "enum": [
+            "check_labels",
+            "observable"
+          ]
+        },
+        "mapping": {
+          "$ref": "#/$defs/mapping"
+        },
+        "observation": {
+          "enum": [
+            "release_plan",
+            "status"
+          ]
+        },
+        "source": {
+          "$ref": "#/$defs/source"
+        },
+        "symbol": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "target": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "source",
+        "form",
+        "family"
+      ],
+      "type": "object"
+    },
+    "review": {
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "enum": [
+            "freeze",
+            "register",
+            "confirm",
+            "reject"
+          ]
+        },
+        "actor": {
+          "maxLength": 100,
+          "minLength": 1,
+          "type": "string"
+        },
+        "reason": {
+          "maxLength": 2000,
+          "minLength": 1,
+          "type": "string"
+        },
+        "subject": {
+          "$ref": "#/$defs/digest"
+        }
+      },
+      "required": [
+        "actor",
+        "reason",
+        "action",
+        "subject"
+      ],
+      "type": "object"
+    },
+    "rule": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "enum": [
+            "basic_ready",
+            "cost_bound",
+            "exact_gap",
+            "head_ready",
+            "min_gap",
+            "no_parallel",
+            "no_suspension",
+            "only_head_ready",
+            "parameter_only",
+            "serial",
+            "suspension_bound"
+          ]
+        },
+        "source": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "tasks": {
+          "items": {
+            "$ref": "#/$defs/name"
+          },
+          "maxItems": 256,
+          "minItems": 1,
+          "type": "array",
+          "uniqueItems": true
+        },
+        "value": {
+          "$ref": "#/$defs/natural"
+        }
+      },
+      "required": [
+        "source",
+        "kind",
+        "tasks"
+      ],
+      "type": "object"
+    },
+    "slot": {
+      "enum": [
+        "dispatch",
+        "machine",
+        "order",
+        "pause",
+        "policy",
+        "preemption",
+        "readiness",
+        "resources",
+        "tie",
+        "work"
+      ]
+    },
+    "source": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/name"
+        },
+        "page": {
+          "$ref": "#/$defs/positive"
+        },
+        "text": {
+          "maxLength": 100000,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "text"
+      ],
+      "type": "object"
+    },
+    "symbol": {
+      "pattern": "^\\$[A-Za-z][A-Za-z0-9_]{0,47}$",
+      "type": "string"
+    },
+    "system": {
+      "additionalProperties": false,
+      "properties": {
+        "assumptions": {
+          "items": {
+            "items": false,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "$ref": "#/$defs/versioned"
+              },
+              {
+                "$ref": "#/$defs/name"
+              }
+            ],
+            "type": "array"
+          },
+          "minItems": 0,
+          "type": "array"
+        },
+        "bindings": {
+          "additionalProperties": {
+            "$ref": "#/$defs/versioned"
+          },
+          "propertyNames": {
+            "$ref": "#/$defs/slot"
+          },
+          "type": "object"
+        },
+        "cores": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/norm"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "parameters": {
+          "additionalProperties": {
+            "$ref": "#/$defs/parameter"
+          },
+          "propertyNames": {
+            "$ref": "#/$defs/name"
+          },
+          "type": "object"
+        },
+        "priority": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/name"
+              },
+              "minItems": 0,
+              "type": "array",
+              "uniqueItems": true
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "resources": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/name"
+              },
+              "minItems": 0,
+              "type": "array",
+              "uniqueItems": true
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "tasks": {
+          "additionalProperties": {
+            "$ref": "#/$defs/normTask"
+          },
+          "maxProperties": 256,
+          "propertyNames": {
+            "$ref": "#/$defs/name"
+          },
+          "type": "object"
+        },
+        "tick_us": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/positive"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "tick_us",
+        "cores",
+        "resources",
+        "parameters",
+        "tasks",
+        "bindings",
+        "priority",
+        "assumptions"
+      ],
+      "type": "object"
+    },
+    "task": {
+      "additionalProperties": false,
+      "properties": {
+        "C": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/time"
+            },
+            {
+              "enum": [
+                null,
+                "unknown"
+              ]
+            }
+          ]
+        },
+        "D": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/time"
+            },
+            {
+              "enum": [
+                null,
+                "unknown"
+              ]
+            }
+          ]
+        },
+        "S": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/time"
+            },
+            {
+              "enum": [
+                null,
+                "unknown"
+              ]
+            }
+          ]
+        },
+        "T": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/time"
+            },
+            {
+              "enum": [
+                null,
+                "unknown"
+              ]
+            }
+          ]
+        },
+        "arrival": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/versioned"
+            },
+            {
+              "enum": [
+                null,
+                "unknown"
+              ]
+            }
+          ]
+        },
+        "body": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/versioned"
+            },
+            {
+              "enum": [
+                null,
+                "unknown"
+              ]
+            }
+          ]
+        },
+        "lock": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/name"
+            },
+            {
+              "type": "null"
+            },
+            {
+              "const": "unknown"
+            }
+          ]
+        },
+        "phase": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/time"
+            },
+            {
+              "enum": [
+                null,
+                "unknown"
+              ]
+            }
+          ]
+        },
+        "vertices": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "$ref": "#/$defs/vertex"
+              },
+              "maxProperties": 256,
+              "propertyNames": {
+                "$ref": "#/$defs/name"
+              },
+              "type": "object"
+            },
+            {
+              "enum": [
+                null,
+                "unknown"
+              ]
+            }
+          ]
+        }
+      },
+      "required": [],
+      "type": "object"
+    },
+    "time": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/natural"
+        },
+        {
+          "$ref": "#/$defs/symbol"
+        },
+        {
+          "pattern": "^[0-9]{1,18}(?:\\.[0-9]{1,12})?(?:us|ms|s)$",
+          "type": "string"
+        }
+      ]
+    },
+    "versioned": {
+      "pattern": "^[a-z][a-z0-9_]*(?:\\.[a-zA-Z][a-zA-Z0-9_]*)+@[1-9][0-9]{0,7}$",
+      "type": "string"
+    },
+    "vertex": {
+      "additionalProperties": false,
+      "properties": {
+        "after": {
+          "items": {
+            "$ref": "#/$defs/name"
+          },
+          "minItems": 0,
+          "type": "array",
+          "uniqueItems": true
+        },
+        "cost": {
+          "$ref": "#/$defs/time"
+        },
+        "lock": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/name"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "cost",
+        "after",
+        "lock"
+      ],
+      "type": "object"
+    }
+  },
+  "$id": "urn:autovisa:input:1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "oneOf": [
+    {
+      "$ref": "#/$defs/document"
+    },
+    {
+      "$ref": "#/$defs/request"
+    },
+    {
+      "$ref": "#/$defs/initial"
+    },
+    {
+      "$ref": "#/$defs/probe"
+    },
+    {
+      "$ref": "#/$defs/handoff"
+    }
+  ],
+  "title": "AutoVISA Input and read-only handoff"
+}

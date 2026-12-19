@@ -1,0 +1,4 @@
+interface:
+  display_name: "提取 Prosa 定义"
+  short_description: "从指定版本的 Prosa 定义提取条件并标出依赖和未核实的解释"
+  default_prompt: "使用 $prosa-inspect 检查给定 Prosa 定义的作用域与附加条件。"

@@ -1,0 +1,428 @@
+{
+  "format": "av.library/1",
+  "semantics": "av.discrete/1",
+  "prosa": {
+    "version": "0.7",
+    "sha256": "2edf6b9e8c5072532b4b708bf3759089901bffff34a0d3d1d16d8ecd94ac15aa",
+    "relation": "reference-only"
+  },
+  "components": {
+    "machine.unit@1": {
+      "slot": "machine",
+      "role": "defines",
+      "target": "capacity",
+      "reads": [
+        "cores"
+      ],
+      "scope": "system",
+      "requires": [],
+      "summary": "同速单位核，空初态，全局迁移，零开销。每个执行单元每时隙至多获一次服务。",
+      "refs": []
+    },
+    "arrive.sporadic@1": {
+      "slot": "arrival",
+      "role": "constrains",
+      "target": "environment",
+      "reads": [
+        "T",
+        "releases"
+      ],
+      "scope": "task",
+      "requires": [],
+      "summary": "对已出现的相邻作业，r[k+1]−r[k] ≥ T，T > 0。",
+      "refs": [
+        "prosa.model.task.arrival.sporadic.respects_sporadic_task_model",
+        "prosa.model.task.arrival.sporadic.valid_task_min_inter_arrival_time"
+      ]
+    },
+    "arrive.periodic@1": {
+      "slot": "arrival",
+      "role": "constrains",
+      "target": "environment",
+      "reads": [
+        "T",
+        "phase",
+        "releases"
+      ],
+      "scope": "task",
+      "requires": [],
+      "summary": "半开窗口 [0,H) 内恰有所有 phase+kT，k≥0，T>0。比仅约束已出现的相邻作业更强。",
+      "refs": [
+        "prosa.model.task.arrival.periodic.respects_periodic_task_model",
+        "prosa.model.task.arrival.periodic.valid_period"
+      ]
+    },
+    "arrive.exact@1": {
+      "slot": "arrival",
+      "role": "constrains",
+      "target": "environment",
+      "reads": [
+        "T",
+        "releases"
+      ],
+      "scope": "task",
+      "requires": [],
+      "summary": "已出现的相邻作业满足 r[k+1]−r[k]=T。不要求首个或后继一定存在。",
+      "refs": [
+        "prosa.model.task.arrival.periodic.respects_periodic_task_model"
+      ]
+    },
+    "body.job@1": {
+      "slot": "body",
+      "role": "defines",
+      "target": "units",
+      "reads": [
+        "demand"
+      ],
+      "scope": "task",
+      "requires": [],
+      "summary": "单个作业构成一个执行单元，0 ≤ c ≤ C。",
+      "refs": [
+        "prosa.model.task.concept.valid_job_cost"
+      ]
+    },
+    "body.dag@1": {
+      "slot": "body",
+      "role": "defines",
+      "target": "units",
+      "reads": [
+        "vertices",
+        "edges"
+      ],
+      "scope": "task",
+      "requires": [],
+      "summary": "静态无环作业图。前驱全部完成后顶点才可运行，顶点需求精确给定。",
+      "refs": []
+    },
+    "pause.service@1": {
+      "slot": "pause",
+      "role": "constrains",
+      "target": "environment",
+      "reads": [
+        "service",
+        "suspension"
+      ],
+      "scope": "system",
+      "requires": [],
+      "summary": "给定获得的服务量，按作业暂停计划挂起。总时长不超过该任务的 S。",
+      "refs": [
+        "prosa.model.readiness.suspension.JobSuspension",
+        "prosa.model.task.suspension.dynamic.valid_dynamic_suspensions"
+      ]
+    },
+    "mutex.hold@1": {
+      "slot": "resources",
+      "role": "constrains",
+      "target": "run",
+      "reads": [
+        "holders",
+        "locks",
+        "running"
+      ],
+      "scope": "system",
+      "requires": [],
+      "summary": "执行单元首次运行时获得唯一指定锁，直至完成才释放，锁不可共享。",
+      "refs": []
+    },
+    "ready.pending@1": {
+      "slot": "readiness",
+      "role": "defines",
+      "target": "ready",
+      "reads": [
+        "pending"
+      ],
+      "scope": "system",
+      "requires": [
+        "simple_unblocked"
+      ],
+      "summary": "就绪当且仅当待完成。限未挂起且没有锁、无顶点依赖的普通作业。",
+      "refs": [
+        "prosa.model.readiness.basic.basic_readiness"
+      ]
+    },
+    "ready.head@1": {
+      "slot": "readiness",
+      "role": "defines",
+      "target": "ready",
+      "reads": [
+        "pending",
+        "prior"
+      ],
+      "scope": "system",
+      "requires": [
+        "simple_unblocked"
+      ],
+      "summary": "就绪当且仅当待完成且同任务中严格早到作业已完成。仅普通无挂起、无锁作业。",
+      "refs": [
+        "prosa.model.readiness.sequential.basic_sequential_readiness",
+        "prosa.model.task.sequentiality.prior_jobs_complete"
+      ]
+    },
+    "ready.eligible@1": {
+      "slot": "readiness",
+      "role": "defines",
+      "target": "ready",
+      "reads": [
+        "pending",
+        "unblocked"
+      ],
+      "scope": "system",
+      "requires": [],
+      "summary": "待完成、前驱完成、未挂起、可取得所需锁时就绪。",
+      "refs": []
+    },
+    "ready.eligibleHead@1": {
+      "slot": "readiness",
+      "role": "defines",
+      "target": "ready",
+      "reads": [
+        "pending",
+        "unblocked",
+        "prior"
+      ],
+      "scope": "system",
+      "requires": [],
+      "summary": "可就绪且所有同任务严格早到作业已完成。",
+      "refs": []
+    },
+    "order.serial@1": {
+      "slot": "order",
+      "role": "constrains",
+      "target": "run",
+      "reads": [
+        "prior",
+        "running"
+      ],
+      "scope": "system",
+      "requires": [],
+      "summary": "执行意味着同任务严格早到作业均已完成。",
+      "refs": [
+        "prosa.model.task.sequentiality.sequential_tasks"
+      ]
+    },
+    "order.free@1": {
+      "slot": "order",
+      "role": "constrains",
+      "target": "run",
+      "reads": [],
+      "scope": "system",
+      "requires": [],
+      "summary": "允许同任务的多个作业同时执行，不额外限定先后。",
+      "refs": []
+    },
+    "work.busy@1": {
+      "slot": "work",
+      "role": "constrains",
+      "target": "run",
+      "reads": [
+        "capacity",
+        "ready",
+        "running"
+      ],
+      "scope": "system",
+      "requires": [],
+      "summary": "任意就绪执行单元等待时全部核忙。",
+      "refs": [
+        "prosa.model.schedule.work_conserving.work_conserving"
+      ]
+    },
+    "work.maximal@1": {
+      "slot": "work",
+      "role": "constrains",
+      "target": "run",
+      "reads": [
+        "capacity",
+        "ready",
+        "locks",
+        "running",
+        "prior"
+      ],
+      "scope": "system",
+      "requires": [],
+      "summary": "没有可在空闲核上额外加入、同时满足顺序和锁约束的就绪执行单元。",
+      "refs": [],
+      "uses_slots": [
+        "order",
+        "resources"
+      ]
+    },
+    "work.optional@1": {
+      "slot": "work",
+      "role": "constrains",
+      "target": "run",
+      "reads": [],
+      "scope": "system",
+      "requires": [],
+      "summary": "允许空闲。此项不保证进展。",
+      "refs": []
+    },
+    "policy.fp@1": {
+      "slot": "policy",
+      "role": "defines",
+      "target": "rank",
+      "reads": [
+        "priority"
+      ],
+      "scope": "system",
+      "requires": [
+        "priority_permutation"
+      ],
+      "summary": "按严格任务次序排序，同任务平级。数值更小者优先。",
+      "refs": [
+        "prosa.model.schedule.priority_driven.respects_FP_policy"
+      ]
+    },
+    "policy.edf@1": {
+      "slot": "policy",
+      "role": "defines",
+      "target": "rank",
+      "reads": [
+        "release",
+        "deadline"
+      ],
+      "scope": "system",
+      "requires": [],
+      "summary": "按绝对截止期升序，同截止期平级。",
+      "refs": [
+        "prosa.model.priority.edf.policy_is_EDF",
+        "prosa.model.task.absolute_deadline.job_deadline_from_task_deadline"
+      ]
+    },
+    "tie.any@1": {
+      "slot": "tie",
+      "role": "constrains",
+      "target": "run",
+      "reads": [
+        "rank"
+      ],
+      "scope": "system",
+      "requires": [],
+      "summary": "平级时保留全部选择。",
+      "refs": []
+    },
+    "tie.id@1": {
+      "slot": "tie",
+      "role": "constrains",
+      "target": "run",
+      "reads": [
+        "rank",
+        "identifier"
+      ],
+      "scope": "system",
+      "requires": [],
+      "summary": "同级时按可见作业 ID 和顶点 ID 的字典序选择。",
+      "refs": []
+    },
+    "preempt.full@1": {
+      "slot": "preemption",
+      "role": "constrains",
+      "target": "run",
+      "reads": [
+        "running"
+      ],
+      "scope": "system",
+      "requires": [],
+      "summary": "每时隙可重新选择。",
+      "refs": [
+        "prosa.model.preemption.fully_preemptive.fully_preemptive_job_model"
+      ]
+    },
+    "preempt.segment@1": {
+      "slot": "preemption",
+      "role": "constrains",
+      "target": "run",
+      "reads": [
+        "running",
+        "unblocked",
+        "previous_running",
+        "ready"
+      ],
+      "scope": "system",
+      "requires": [],
+      "summary": "连续就绪的执行单元从上一次派发运行至完成或挂起。",
+      "refs": [
+        "prosa.model.schedule.nonpreemptive.nonpreemptive_schedule"
+      ]
+    },
+    "dispatch.strict@1": {
+      "slot": "dispatch",
+      "role": "constrains",
+      "target": "run",
+      "reads": [
+        "rank",
+        "ready",
+        "running"
+      ],
+      "scope": "system",
+      "requires": [],
+      "summary": "每个新派发的执行单元优先级不低于任何就绪且等待的执行单元。",
+      "refs": [
+        "prosa.model.schedule.priority_driven.respects_JLDP_policy"
+      ],
+      "uses_slots": [
+        "preemption",
+        "tie"
+      ]
+    },
+    "dispatch.feasible@1": {
+      "slot": "dispatch",
+      "role": "constrains",
+      "target": "run",
+      "reads": [
+        "rank",
+        "ready",
+        "running",
+        "locks",
+        "prior"
+      ],
+      "scope": "system",
+      "requires": [],
+      "summary": "只与替换后满足执行顺序和锁约束的等待执行单元比较。",
+      "refs": [],
+      "uses_slots": [
+        "preemption",
+        "tie",
+        "order",
+        "resources"
+      ]
+    }
+  },
+  "templates": {
+    "global.fp@1": [
+      "machine.unit@1",
+      "pause.service@1",
+      "mutex.hold@1",
+      "ready.head@1",
+      "order.serial@1",
+      "work.busy@1",
+      "policy.fp@1",
+      "tie.any@1",
+      "preempt.full@1",
+      "dispatch.strict@1"
+    ],
+    "global.edf@1": [
+      "machine.unit@1",
+      "pause.service@1",
+      "mutex.hold@1",
+      "ready.head@1",
+      "order.serial@1",
+      "work.busy@1",
+      "policy.edf@1",
+      "tie.any@1",
+      "preempt.full@1",
+      "dispatch.strict@1"
+    ],
+    "graph.edf@1": [
+      "machine.unit@1",
+      "pause.service@1",
+      "mutex.hold@1",
+      "ready.eligibleHead@1",
+      "order.serial@1",
+      "work.maximal@1",
+      "policy.edf@1",
+      "tie.any@1",
+      "preempt.full@1",
+      "dispatch.feasible@1"
+    ]
+  }
+}
