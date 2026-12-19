@@ -14,6 +14,9 @@ GitHub 的[实时提交记录](https://github.com/RTS-SYSU/AutoVISA/commits/dev/
 
 <!-- commit history -->
 
+- 2026-12-19 · AutoVISA Input · input: ground statements, isolate skills and gate reviewed snapshots ([ee6c349](https://github.com/RTS-SYSU/AutoVISA/commit/ee6c34979c698d6c68e061a416b5034446b03eac)) <!-- commit:ee6c34979c698d6c68e061a416b5034446b03eac -->
+  - 文件变更：新增 input/agents/input.json、新增 input/agents/system.md、新增 input/avinput/\_\_main\_\_.py、新增 input/avinput/agent.py、新增 input/avinput/comparison.py，共涉及 34 个文件。
+
 - 2026-12-19 · AutoVISA Input · input: quote pinned Prosa definitions and verify local translations with Rocq ([0fd20ef](https://github.com/RTS-SYSU/AutoVISA/commit/0fd20ef195382680d0ad5a63f7ded4ffbbad46b3)) <!-- commit:0fd20ef195382680d0ad5a63f7ded4ffbbad46b3 -->
   - 文件变更：新增 input/avinput/prosa.py、新增 input/avinput/quotation.py、新增 input/avinput/readiness.py、新增 input/design/formal.md、新增 input/formal/CheckMapping.v，共涉及 17 个文件。
 
