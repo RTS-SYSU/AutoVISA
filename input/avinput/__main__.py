@@ -20,6 +20,7 @@ from .providers import live
 
 def parser():
     p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--managed-store",type=Path,help="Load active local library and candidate-only profile")
     p.add_argument("--bundle",type=Path,action="append",default=[],help="Operator-managed extension bundle")
     p.add_argument("--out",type=Path,help="Create a new JSON file, never replace one")
     sub = p.add_subparsers(dest="cmd",required=True)
@@ -37,6 +38,9 @@ def parser():
     add("interpretation-subject","request","decision")
     add("resolve","request","decision","review")
     add("compile","document")
+    add("choices")
+    q=add("selection","packet")
+    q.add_argument("--document",type=Path)
     add("questions","document")
     q = add("rocq-data","request")
     q.add_argument("--index",type=int,default=0)
@@ -92,7 +96,18 @@ def parser():
 
 
 def dispatch(a):
-    lib = Library([read(p) for p in a.bundle])
+    if a.managed_store:
+        from .agent import use_profile
+        from .management import runtime
+        lib,profile=runtime(a.managed_store)
+        for p in a.bundle:
+            lib.install(read(p))
+        with use_profile(profile):
+            return _dispatch(a,lib)
+    return _dispatch(a,Library([read(p) for p in a.bundle]))
+
+
+def _dispatch(a,lib):
     cmd = a.cmd
     if cmd=="demo":
         return run(read(ROOT/"examples/request.json"),lib)
@@ -106,6 +121,11 @@ def dispatch(a):
         return resolve(read(a.request),read(a.decision),read(a.review))
     if cmd=="compile":
         return compile_input(read(a.document),lib)
+    if cmd in ("choices","selection"):
+        from .selection import catalog,project
+        if cmd=="choices":
+            return catalog(lib)
+        return project(read(a.packet),read(a.document) if a.document else None,lib)
     if cmd=="questions":
         from .applicability import agenda
         return agenda(compile_input(read(a.document),lib),{},lib)

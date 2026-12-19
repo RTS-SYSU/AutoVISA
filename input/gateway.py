@@ -1,0 +1,44 @@
+"""One UTF-8 message over stdio from the loopback workbench. No general CLI dispatch."""
+import sys
+from pathlib import Path
+
+ROOT=Path(__file__).resolve().parent
+sys.path.insert(0,str(ROOT))
+
+from avinput.base import Invalid, need, parse, shape, encode
+from avinput.library import Library
+from avinput.selection import catalog, project
+
+
+def call(req,store,control=False):
+    shape(req,["op","data"])
+    op,body=req["op"],req["data"]
+    if control:
+        from avinput.management import dispatch
+        return dispatch(store,op,body)
+    need(op in ("choices","selection"),"unknown_operation")
+    if store.is_file():
+        from avinput.management import runtime
+        lib=runtime(store)[0]
+    else:
+        lib=Library()
+    if op=="choices":
+        shape(body,[])
+        return catalog(lib)
+    out=project(body,None,lib)
+    # The browser gets a candidate plus a replay anchor. No guesses about
+    # freeform notes, task identities, quantities or source confirmations.
+    return {"selection":out["selection"],"anchor":out["mir"]["id"],
+            "pending":out["pending_scope"],"authority":out["authority"]}
+
+
+if __name__=="__main__":
+    try:
+        need(len(sys.argv)==3 and sys.argv[1] in ("editor","control"),"invalid_channel")
+        req=parse(sys.stdin.buffer.read(300001))
+        answer={"ok":True,"value":call(req,Path(sys.argv[2]),sys.argv[1]=="control")}
+    except Invalid as exc:
+        answer={"ok":False,"code":exc.code[:80]}
+    except Exception:
+        answer={"ok":False,"code":"service_unavailable"}
+    print(encode(answer))

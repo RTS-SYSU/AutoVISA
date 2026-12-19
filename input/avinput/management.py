@@ -1,0 +1,222 @@
+"""Local versioned Input registry. Concrete execution rights are fixed in code."""
+from __future__ import annotations
+import sqlite3
+from datetime import datetime, timezone
+from pathlib import Path
+
+from .agent import CONFIG
+from .base import ROOT, Invalid, digest, encode, integer, need, parse, read, shape, validate_json
+from .library import Library, attest, reference
+
+# All stores are selected by the trusted launcher. No path is accepted from a browser.
+DEFAULT="input-researcher"
+SKILLS={"inspect":"prosa-inspect","mapping":"prosa-check-mapping"}
+KINDS=("library","skill","agent")
+MODES=("draft","active","inactive")
+LIMIT=128
+
+
+def connect(path,create=False):
+    path=Path(path).resolve()
+    if create:
+        path.parent.mkdir(parents=True,exist_ok=True)
+        db=sqlite3.connect(path,timeout=2,isolation_level=None)
+    else:
+        need(path.is_file(),"registry_unavailable")
+        db=sqlite3.connect(path.as_uri()+"?mode=ro",timeout=2,isolation_level=None,uri=True)
+    db.row_factory=sqlite3.Row
+    db.execute("PRAGMA trusted_schema=OFF")
+    if create:
+        db.executescript("""
+        CREATE TABLE IF NOT EXISTS registry(
+          position INTEGER PRIMARY KEY, kind TEXT NOT NULL, name TEXT UNIQUE NOT NULL,
+          spec TEXT NOT NULL, fingerprint TEXT NOT NULL, state TEXT NOT NULL, activation TEXT
+        ) STRICT;
+        CREATE TABLE IF NOT EXISTS history(
+          revision INTEGER PRIMARY KEY, changed TEXT NOT NULL, actor TEXT NOT NULL, operation TEXT NOT NULL,
+          name TEXT NOT NULL, fingerprint TEXT NOT NULL, reason TEXT NOT NULL
+        ) STRICT;
+        CREATE INDEX IF NOT EXISTS history_name ON history(name,revision);
+        """)
+    return db
+
+
+def text(v,n,code):
+    need(type(v) is str and 0<len(v.strip())<=n and "\0" not in v,code)
+    return v
+
+
+def validate(kind,spec,lib,skills):
+    validate_json(spec)
+    need(kind in KINDS,"registry_kind")
+    need(isinstance(spec,dict) and len(encode(spec).encode())<=65536,"registry_size")
+    key=reference(spec.get("key"))
+    need(key.startswith("custom."),"custom_name")
+    if kind=="library":
+        lib.draft(spec)
+    elif kind=="skill":
+        shape(spec,["key","context","summary","guidance"])
+        need(spec["context"] in ("mapping","inspect"),"skill_context")
+        text(spec["summary"],240,"summary")
+        text(spec["guidance"],6000,"guidance")
+    else:
+        shape(spec,["key","summary","instructions","skills","max_attempts"])
+        text(spec["summary"],240,"summary")
+        text(spec["instructions"],3000,"instructions")
+        integer(spec["max_attempts"],"/max_attempts",1,read(CONFIG)["max_attempts"])
+        shape(spec["skills"],SKILLS)
+        for role,base in SKILLS.items():
+            k=spec["skills"][role]
+            need(isinstance(k,str) and (k==base or k in skills and skills[k]["context"]==role),
+                 "missing_skill",role)
+    return key
+
+
+def all_rows(db):
+    results=[]
+    for row in db.execute("SELECT kind,name,spec,fingerprint,state,activation FROM registry ORDER BY position"):
+        spec=parse(row["spec"])
+        need(row["state"] in MODES and row["kind"] in KINDS and spec.get("key")==row["name"]
+             and digest(spec)==row["fingerprint"],"registry_drift")
+        results.append({"kind":row["kind"],"key":row["name"],"spec":spec,"id":row["fingerprint"],
+                        "state":row["state"],"activation":parse(row["activation"]) if row["activation"] else None})
+    return results
+
+
+def compose(rows):
+    """Reconstruct all active dependencies. Reject dangling or modified definitions."""
+    lib=Library()
+    skills={}
+    profile=None
+    for r in rows:
+        if r["state"]!="active":
+            continue
+        spec,kind=r["spec"],r["kind"]
+        validate(kind,spec,lib,skills)
+        receipt=r["activation"]
+        shape(receipt,["action","subject","actor","reason"])
+        need(receipt==attest("register",spec,receipt["actor"],receipt["reason"],receipt["subject"]),
+             "activation_invalid")
+        if kind=="library":
+            lib.install({"spec":spec,"review":receipt})
+        elif kind=="skill":
+            skills[r["key"]]=spec
+        else:
+            need(profile is None,"multiple_agents")
+            selected={role:skills[k] for role,k in spec["skills"].items() if k!=SKILLS[role]}
+            profile={"agent":spec,"skills":selected}
+    return lib,profile,skills
+
+
+def runtime(path):
+    db=connect(path)
+    try:
+        lib,profile,_=compose(all_rows(db))
+        return lib,profile
+    finally:
+        db.close()
+
+
+def core_info():
+    lib=Library()
+    items=[{"key":k,"kind":"library","slot":v["slot"],"summary":v["summary"],"spec":v,
+            "state":"builtin","id":digest(v)} for k,v in sorted(lib.items.items())]
+    descriptions={
+        "global.edf@1":"全局 EDF，按绝对截止期排序。适用于无挂起、无锁的普通作业。",
+        "global.fp@1":"全局固定优先级，按任务次序排序。适用于无挂起、无锁的普通作业。",
+        "graph.edf@1":"按绝对截止期排序。判断就绪时考虑前驱、挂起和锁。"}
+    for key,ids in sorted(lib.templates.items()):
+        items.append({"key":key,"slot":"template","kind":"library","state":"builtin",
+                      "spec":lib.select({"template":key}),"summary":descriptions.get(key,key),"id":digest(ids)})
+    for role,key in SKILLS.items():
+        body=(ROOT.parent/"skills"/key/"SKILL.md").read_text(encoding="utf8")
+        items.append({"key":key,"kind":"skill","state":"builtin","slot":role,
+                      "summary":"定义解读" if role=="inspect" else "原文与映射核对",
+                      "spec":{"context":role,"guidance":body},"id":digest(body)})
+    config=read(CONFIG)
+    data={"configuration":config,"instructions":(ROOT/"agents/system.md").read_text(encoding="utf8")}
+    items.append({"key":config["id"],"kind":"agent","state":"builtin","slot":"agent",
+                  "spec":data,"id":digest(data),"summary":"单个 Agent，分离解读和映射上下文"})
+    return items
+
+
+def version(db):
+    return db.execute("SELECT COALESCE(MAX(revision),0) FROM history").fetchone()[0]
+
+
+def inventory(db):
+    rows=all_rows(db)
+    lib,profile,_=compose(rows)
+    for row in rows:
+        s=row["spec"]
+        row.update(slot=s.get("slot",s.get("context",row["kind"])),summary=s["summary"])
+        row["recent"]=[dict(event) for event in db.execute(
+            "SELECT changed,actor,operation,reason FROM history WHERE name=? ORDER BY revision DESC LIMIT 3",
+            (row["key"],))]
+    events=[dict(r) for r in db.execute("SELECT * FROM history ORDER BY revision DESC LIMIT 100")]
+    current=profile["agent"]["key"] if profile else DEFAULT
+    return {"revision":version(db),"builtins":core_info(),"rows":rows,"events":events,
+            "profile":current,"signature":digest([lib.core,lib.specs]),"limit":LIMIT}
+
+def apply(db,op,body):
+    rows=all_rows(db)
+    lib,_,skills=compose(rows)
+    expected=["actor","revision","reason"]
+    shape(body,expected+(["kind","spec"] if op=="create" else ["key","id"]))
+    need(integer(body["revision"],"revision")==version(db),"stale_registry")
+    actor=text(body["actor"],80,"actor")
+    reason=text(body["reason"],600,"reason")
+    if op=="create":
+        need(len(rows)<LIMIT,"registry_capacity")
+        spec=body["spec"]
+        kind=body["kind"]
+        key=validate(kind,spec,lib,skills)
+        need(not any(r["key"]==key for r in rows),"immutable_version")
+        fp=digest(spec)
+        db.execute("INSERT INTO registry(kind,name,spec,fingerprint,state) VALUES(?,?,?,?,'draft')",
+                   (kind,key,encode(spec),fp))
+    else:
+        key=reference(body["key"])
+        selected=next((r for r in rows if r["key"]==key),None)
+        need(selected and selected["id"]==body["id"],"stale_record")
+        fp=selected["id"]
+        if op=="enable":
+            need(selected["state"]!="active","already_active")
+            if selected["kind"]=="agent":
+                # The swap is atomic. A failed activation restores the original profile.
+                for old in rows:
+                    if old["kind"]=="agent" and old["state"]=="active":
+                        db.execute("INSERT INTO history(changed,actor,operation,name,fingerprint,reason) "
+                                   "VALUES(?,?,?,?,?,?)",
+                                   (datetime.now(timezone.utc).isoformat(timespec="seconds"),actor,
+                                    "disable",old["key"],old["id"],"切换到 "+key+"。"+reason))
+                db.execute("UPDATE registry SET state='inactive' WHERE kind='agent' AND state='active'")
+            activation=attest("register",selected["spec"],actor,reason,fp)
+            db.execute("UPDATE registry SET state='active',activation=? WHERE name=?",(encode(activation),key))
+        else:
+            need(op=="disable" and selected["state"]=="active","not_active")
+            db.execute("UPDATE registry SET state='inactive' WHERE name=?",(key,))
+        try:
+            compose(all_rows(db))
+        except Invalid as exc:
+            raise Invalid("required_by_active_record" if op=="disable" else "missing_dependency") from exc
+    db.execute("INSERT INTO history(changed,actor,operation,name,fingerprint,reason) VALUES(?,?,?,?,?,?)",
+              (datetime.now(timezone.utc).isoformat(timespec="seconds"),actor,op,key,fp,reason))
+
+
+def dispatch(path,op,body):
+    need(op in ("inventory","enable","disable","create"),"unknown_operation")
+    validate_json(body)
+    if op=="inventory":
+        shape(body,[])
+    db=connect(path,True)
+    try:
+        db.execute("BEGIN" if op=="inventory" else "BEGIN IMMEDIATE")
+        if op!="inventory":
+            apply(db,op,body)
+        response=inventory(db)
+        need(len(encode(response).encode())<=2200000,"registry_capacity")
+        db.execute("COMMIT")
+        return response
+    finally:
+        db.close()

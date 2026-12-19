@@ -7,7 +7,7 @@
 <meta name="color-scheme" content="light">
 <script src="/appearance.js"></script>
 <title>AutoVISA Workspace</title>
-<link rel="stylesheet" href="/read-extract.css"><script src="/read-extract.js"></script>
+<link rel="stylesheet" href="/read-extract.css"><link rel="stylesheet" href="/input-picker.css"><script src="/input-picker.js"></script><script src="/read-extract.js"></script>
 <link rel="stylesheet" href="/paper-reasoning.css"><script src="/analysis-contract.js"></script><script src="/paper-reasoning.js"></script><link rel="stylesheet" href="/proof-canvas.css"><script src="/proof-graph.js"></script><script src="/proof-canvas.js"></script>
 <script defer src="/vendor/ui/lucide.js" crossorigin="anonymous"></script>
 <style>:root{color-scheme:light}body{margin:0}#rt-workspace{min-height:100vh}#rt-workspace .proof-tree{margin:12px 0;min-width:0;text-align:left}
@@ -2281,7 +2281,10 @@
           if(project.manualDraft?.entries){
             for(const [field,body] of Object.entries(input)){
               const row=project.manualDraft.entries.find(e=>e.manualField===field);
-              if(row&&project.manualDraft.entries.filter(e=>(field==='model'?['model','scheduler']:field==='assumptions'?['global','premise']:['claim']).includes(e.type)).length===1)row.body=body;
+              if(row&&project.manualDraft.entries.filter(e=>(field==='model'?['model','scheduler']:field==='assumptions'?['global','premise']:['claim']).includes(e.type)).length===1){
+                if(row.body!==body)delete row.inputSelection;
+                row.body=body;
+              }
             }
           }else Object.assign(state.inputDraft,input);
           project.manualGoal=v.statement;project.manualFormal=v.formal;remember();

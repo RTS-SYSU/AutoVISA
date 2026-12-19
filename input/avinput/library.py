@@ -57,10 +57,21 @@ def reference(key, path=""):
     return key
 
 
+def presentation(spec):
+    # Only this optional field can be exposed in the researcher's menu. Do
+    # not derive a title from the source, operator notes or private summary.
+    if "public_name" in spec:
+        title=spec["public_name"]
+        need(isinstance(title,str) and title==title.strip() and
+             re.fullmatch(r"[\w\-+ /·.,，。()（）]+",title) and 1<=len(title)<=60,
+             "public_name")
+
+
 def prepare(spec):
     """Generate a deterministic proposal, with a typed distinguishing test obligation."""
     validate_json(spec)
-    shape(spec, ["key", "slot", "expr", "summary", "examples", "source"])
+    shape(spec, ["key", "slot", "expr", "summary", "examples", "source"],["public_name"])
+    presentation(spec)
     key, slot = reference(spec["key"]), spec["slot"]
     need(key.startswith("custom.") and isinstance(slot, str) and slot in FIELDS, "extension_kind")
     for k in ("source", "summary"):
@@ -144,7 +155,8 @@ class Library:
     def draft(self, spec):
         if isinstance(spec,dict) and spec.get("slot")=="template":
             validate_json(spec)
-            shape(spec,["key","slot","components","summary","source"])
+            shape(spec,["key","slot","components","summary","source"],["public_name"])
+            presentation(spec)
             key = reference(spec["key"])
             need(key.startswith("custom."),"extension_kind")
             for name in ("source","summary"):

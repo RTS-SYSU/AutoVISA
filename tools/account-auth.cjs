@@ -97,7 +97,7 @@ function createAccountAuth({database, accounts, now = Date.now, publicOrigin, in
   function session(request) {
     const id = sessionId(request);
     const current = sessions.get(id);
-    if (current && current.expires > now()) return current;
+    if (current && current.expires > now() && accounts.localAdministration?.active(current.user.id)!==false) return current;
     if (current) endSession(id);
     return null;
   }
@@ -149,7 +149,8 @@ function createAccountAuth({database, accounts, now = Date.now, publicOrigin, in
       }
       const user = await accounts.find(username);
       const hash = await passwordHash(password, user?.salt || unknownUserSalt);
-      if (!timingSafeEqual(hash, user?.password_hash || unknownUserHash) || !user) {
+      if (!timingSafeEqual(hash, user?.password_hash || unknownUserHash) || !user ||
+          accounts.localAdministration?.active(user.id)===false) {
         throw authError(401, "The username or password is incorrect.");
       }
       attempts.delete("user:" + username);
@@ -208,7 +209,9 @@ function createAccountAuth({database, accounts, now = Date.now, publicOrigin, in
     return false;
   }
 
-  return {serve, allowWorkspace, close() {
+  const localOperator = publicOrigin ? null :
+    require('./input-accounts.cjs').operatorAccess(accounts,sessions,endSession,passwordHash,now);
+  return {serve, allowWorkspace, localOperator, close() {
     for (const id of sessions.keys()) endSession(id);
     return accounts.close();
   }};

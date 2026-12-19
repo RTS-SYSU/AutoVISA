@@ -1,0 +1,30 @@
+/* Scoped to the explicit selection transaction in the existing proof draft. */
+#rt-workspace .rx .av-choose{color:var(--rx-blue);font-weight:600;border:1px solid var(--rt-line);margin:8px 0 0 12px;padding:6px 10px}
+#rt-workspace .rx .av-picker{width:min(578px,94vw);max-height:90dvh;padding:0;margin:auto;color:var(--rt-ink);font:14px/1.5 "Segoe UI",Arial,sans-serif}
+#rt-workspace .av-picker form{display:flex;flex-direction:column;max-height:89dvh;gap:0}
+#rt-workspace .av-picker header,#rt-workspace .av-picker footer{flex:none;padding:12px 20px;gap:10px}
+#rt-workspace .av-picker header button{font-size:24px;line-height:1}
+#rt-workspace .av-picker h2{font-size:18px}
+#rt-workspace .av-pick-body{padding:17px 20px;min-height:0;overflow:auto;scrollbar-color:var(--rt-muted) transparent}
+#rt-workspace .av-picker fieldset{padding:0;min-width:0;border:0;margin:0}
+#rt-workspace .av-picker label{min-width:0;gap:5px}
+#rt-workspace .av-picker p{font-size:13px;color:var(--rt-muted);line-height:1.6}
+#rt-workspace .av-picker p:empty{display:none}
+#rt-workspace .av-picker [data-pick-state]{margin:0 0 14px}
+#rt-workspace .av-picker [data-pick-note],#rt-workspace .av-picker [data-pick-error]{margin-top:11px}
+#rt-workspace .av-picker [data-pick-error]{color:light-dark(#a03926,#ffab99)}
+#rt-workspace .av-picker .av-pick-grid{display:grid;align-items:start;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 16px;padding-top:14px}
+#rt-workspace .av-picker select,#rt-workspace .av-picker input{font-weight:400;font-size:14px;width:100%;min-width:0;min-height:39px;text-overflow:ellipsis;background:var(--rt-panel);color:var(--rt-ink);padding:7px 9px;border:1px solid var(--rt-line);border-radius:5px}
+#rt-workspace .av-picker select:disabled{opacity:1;color:var(--rt-muted);background:var(--rx-soft);cursor:default}
+#rt-workspace .av-picker select option:disabled{color:GrayText}
+#rt-workspace .av-picker summary{font-size:14px;font-weight:550;color:var(--rx-blue);cursor:pointer}
+#rt-workspace .av-picker details{border-top:1px solid var(--rt-line);padding-top:13px;margin-top:18px}
+#rt-workspace .av-picker :is(select,button,summary,input):focus-visible{outline:2px solid var(--rx-blue);outline-offset:2px}
+#rt-workspace .av-picker footer{justify-content:flex-end}
+#rt-workspace .av-picker footer .rx-save{padding:8px 15px}
+#rt-workspace .av-picker footer .rx-save:disabled{opacity:1;color:var(--rt-muted);background:var(--rx-soft)}
+@media(max-width:560px){
+  #rt-workspace .av-picker .av-pick-grid{grid-template-columns:minmax(0,1fr);gap:10px;padding-top:10px}
+  #rt-workspace .av-picker header,#rt-workspace .av-picker footer,#rt-workspace .av-picker .av-pick-body{padding:11px 14px}
+  #rt-workspace .av-picker select,#rt-workspace .av-picker input{font-size:16px;min-height:42px}
+}

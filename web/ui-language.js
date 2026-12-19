@@ -988,6 +988,8 @@ Inspect forward claims|检查正向结论
 Compare claims|比较结论
 Inspect bridge|检查桥梁
 Explore example route|浏览示例路线
+Select model|选择模型
+Change model|更改模型
 Open example model|打开示例模型
 Source fingerprints|来源指纹
 Prosa component|Prosa 组件

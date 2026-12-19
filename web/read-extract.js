@@ -269,7 +269,7 @@
       const title=sections[k]||'Scope to review';
       if(k==='unscoped'&&!items.length)return '';
       if(preview)return '<section class="rx-md-section"><h3>'+escape(title)+'</h3>'+(items.map(e=>this.renderEntry(e,true)).join('')||'<p class="rx-empty">No entries yet.</p>')+'</section>';
-      return `<details data-section="${k}" class="rx-section" ${this.folded.has(k)?'':'open'}><summary>${icon(glyphs[k]||'circle-help')}<strong>${title}</strong><span>${items.length}</span></summary>${items.map(e=>this.renderEntry(e,false)).join('')||'<p class="rx-empty">No entries yet.</p>'}${button('new-'+k,'Add entry','plus','rx-add')}</details>`;
+      return `<details data-section="${k}" class="rx-section" ${this.folded.has(k)?'':'open'}><summary>${icon(glyphs[k]||'circle-help')}<strong>${title}</strong><span>${items.length}</span></summary>${items.map(e=>this.renderEntry(e,false)).join('')||'<p class="rx-empty">No entries yet.</p>'}${button('new-'+k,'Add entry','plus','rx-add')}${k==='model'&&window.AutoVISAInput?button('select-model',items.some(x=>x.inputSelection)?'Change model':'Select model','list-filter','av-choose'):''}</details>`;
     }
     exportText(){
       const lines=['# '+this.host.querySelector('[data-paper-title]').textContent,''];
@@ -353,6 +353,7 @@
         if(['scheduler','algorithm'].includes(type)&&!/^[\w.+#-]*$/.test(language)){err.textContent='Enter a single language name.';return;}
         Object.assign(e,{type,body,title:form.get('title').trim(),note:form.get('note').trim(),language:['scheduler','algorithm'].includes(type)?language:'',checked:type==='equation'&&form.has('checked'),targets:form.getAll('target')});
         if(e.type!==entry.type){delete e.legacyField;delete e.manualField;}
+        if(e.inputSelection&&(e.body!==entry.body||e.type!==entry.type))delete e.inputSelection;
         if(this.a.manual){
           const field=Object.keys(manualTypes).find(key=>manualTypes[key]===type);
           if(field)e.manualField=field;
@@ -421,6 +422,22 @@
         else this.a.otherSource(b.dataset.cite);return;
       }
       const action=b.dataset.rx||'';
+      if(action==='select-model'){
+        const prior=this.notes.entries.find(e=>e.inputSelection);
+        const original=JSON.stringify(this.notes.entries);
+        window.AutoVISAInput.open(this.host,prior?.inputSelection,result=>{
+          if(this.closed||!this.host.isConnected||original!==JSON.stringify(this.notes.entries))return false;
+          const entry=prior||newEntry('model','');
+          entry.body=result.body;
+          if(this.a.manual)entry.manualField='model';
+          entry.inputSelection={selection:result.selection,anchor:result.anchor};
+          if(!prior)this.notes.entries.push(entry);
+          this.folded.delete('model');this.persist();this.side();
+          this.host.querySelector('[data-rx="select-model"]')?.focus({preventScroll:true});
+          return true;
+        });
+        return;
+      }
       if(action==='mode'){this.a.changeMode();return;}
       if(action==='prev'||action==='next')return this.goPage(this.page+(action==='next'?1:-1));
       if(['draft','markdown'].includes(action)){this.view=action;this.side();return;}

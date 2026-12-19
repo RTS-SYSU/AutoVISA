@@ -5,7 +5,7 @@ from copy import deepcopy
 from pathlib import Path
 import re
 
-from .agent import CONFIG, check, context, execute, prompt
+from .agent import CONFIG, attempt_limit, check, context, execute, guidance, prompt
 from .base import (ROOT, Invalid, Unknown, digest, encode, integer, need, read, sha,
                    shape, validate_json, write)
 from .comparison import align
@@ -99,7 +99,7 @@ def _candidate(role,data,out):
     """Replay structural checks on an advisory cache hit, including original quote locations."""
     shape(out,["status","events","result"])
     need(out["status"] in ("candidate","unknown") and isinstance(out["events"],list)
-         and 0<len(out["events"])<=read(CONFIG)["max_attempts"],"advisory_state")
+         and 0<len(out["events"])<=attempt_limit(),"advisory_state")
     for i,e in enumerate(out["events"],1):
         shape(e,["input","prompt","attempt","role","status"],["output","code"])
         need(e["input"]==digest(data) and type(e["attempt"]) is int and e["attempt"]==i and e["role"]==role,
@@ -155,6 +155,8 @@ def advise(request,mir,provider,name,checkpoint=None,lib=None):
             files = [ROOT.parent/"skills"/skill/"SKILL.md", ROOT/"agents/system.md",
                      ROOT/"avinput/agent.py",ROOT/"avinput/providers.py"]
             deps = [digest(config),digest(data),name]+[sha(p.read_bytes()) for p in files]
+            if guidance(role):
+                deps.append(digest(guidance(role)))
             out = _checkpoint(checkpoint,role,deps,lambda:execute(role,data,provider))
             _candidate(role,data,out)
             roles[role] = out

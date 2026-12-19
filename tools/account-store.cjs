@@ -25,6 +25,7 @@ function openSqliteAccounts(database) {
     RETURNING id, username, workspace_owner
   `);
   return {
+    localAdministration: require('./input-accounts.cjs').accountManagement(db,insert),
     find: username => find.get(username),
     insert: ({id, username, salt, hash, createdAt, claimLocalWorkspace = true}) => insert.get(id, username, salt, hash, Number(claimLocalWorkspace), createdAt),
     close: () => db.close()

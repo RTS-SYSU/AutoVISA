@@ -45,6 +45,7 @@ function serve(request, response, auth, site, workspaces) {
   if (route.startsWith('/api/')) {
     const dispatch = () => {
       if (route.startsWith('/api/workspace/') && workspaces) return workspaces(request, response, route, session.user.id);
+      if (route.startsWith('/api/input/')) return require('./input-bridge.cjs').serveSelection(request, response, route, site?.origin || 'http://' + request.headers.host);
       if (route === '/api/canvas-proof') return serveCanvasProof(request, response, port);
       if (route === '/api/proof-tools/status') return serveProofToolStatus(request, response);
       if (route === '/api/paper-verification') return servePaperVerification(request, response, port);
@@ -74,6 +75,7 @@ function serve(request, response, auth, site, workspaces) {
   }
   /** @type {Object<string,string>} Only the workspace and its local document readers are served. */
   const assets = {
+    "/input-picker.js":"input-picker.js", "/input-picker.css":"input-picker.css",
     "/login":"login.html", "/login.js":"login.js", "/workspace-storage.js":"workspace-storage.js",
     "/appearance.js":"appearance.js", "/ui-language.js":"ui-language.js", "/ui-language.css":"ui-language.css",
     "/analysis-contract.js":"analysis-contract.js",
@@ -97,6 +99,12 @@ function serve(request, response, auth, site, workspaces) {
 }
 async function start() {
   const connectionString = process.env.AUTOVISA_DATABASE_URL;
+  const opt=process.argv.indexOf('--input-admin-port');
+  const adminPort=opt===-1?null:Number(process.argv[opt+1]);
+  if(opt!==-1&&(connectionString||process.env.AUTOVISA_PUBLIC_ORIGIN||adminPort===port||
+      !Number.isInteger(adminPort)||adminPort<1||adminPort>65535)){
+    throw Error('The Input developer console requires a distinct port and a local SQLite workspace.');
+  }
   const configuredOrigin = process.env.AUTOVISA_PUBLIC_ORIGIN;
   const site = configuredOrigin ? new URL(configuredOrigin) : null;
   if (site && (site.protocol !== 'https:' || ![site.origin, site.origin + '/'].includes(configuredOrigin) || !connectionString)) {
@@ -111,14 +119,19 @@ async function start() {
       database:process.env.AUTOVISA_AUTH_DB || path.resolve(__dirname, '../artifacts/accounts.sqlite')});
   } catch (error) { if (accounts) await accounts.close(); throw error; }
   const server = http.createServer({requestTimeout:60000}, (request, response) => serve(request, response, auth, site, workspaces));
-  server.once("close", () => auth.close());
+  let admin;
+  server.once("close", () => {admin?.close();auth.close();});
   server.once("error", async error => {
     console.error(error.message);
     process.exitCode = 1;
     await auth.close();
   });
-  server.listen(port, "127.0.0.1", () => {
+  server.listen(port, "127.0.0.1", async () => {
     console.log(`AutoVISA workspace: ${site?.origin || `http://127.0.0.1:${port}`}/ (accounts: ${connectionString?"PostgreSQL":"SQLite"})`);
+    if(adminPort){
+      try {admin=await require('./input-admin.cjs').listen(adminPort,auth.localOperator);}
+      catch {console.error('Input developer console could not start. Check the admin port.');process.exitCode=1;server.close();}
+    }
   });
 }
 start().catch(error => {

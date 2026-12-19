@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>开发者控制台 · AutoVISA Input</title>
+<link rel="stylesheet" href="/admin.css">
+<script defer src="/icons.js"></script>
+<script defer src="/input-json.js"></script>
+<script defer src="/admin.js"></script>
+</head>
+<body>
+<main id="gate">
+  <form id="unlock" autocomplete="off">
+    <div class="brand"><span class="av-brand-mark" aria-hidden="true"></span>AutoVISA</div>
+    <h1>开发者控制台</h1>
+    <label>一次性口令<input type="password" name="code" required maxlength="64" autocomplete="off" spellcheck="false" aria-describedby="unlock-note"></label>
+    <p id="unlock-note">使用本机启动窗口中最新的管理口令。研究者账号在原工作区登录。</p>
+    <p role="alert" id="denied"></p>
+    <button class="primary" type="submit">打开控制台<i data-lucide="arrow-right"></i></button>
+  </form>
+</main>
+<div id="console" hidden>
+  <a class="skip" href="#main">跳到正文</a>
+  <aside>
+    <div class="brand"><span class="av-brand-mark" aria-hidden="true"></span>AutoVISA</div>
+    <nav aria-label="管理模块" id="nav"></nav>
+    <a href="/read/input.html#flow" id="research" target="_blank" rel="noopener noreferrer" hidden><i data-lucide="book-open"></i>研究资料<i data-lucide="arrow-up-right"></i></a>
+    <div class="local"><i data-lucide="monitor"></i>仅限本机</div>
+  </aside>
+  <div class="work">
+    <header>
+      <strong>开发者控制台</strong>
+      <select id="jump" aria-label="管理模块"></select>
+      <div class="actions">
+        <button id="refresh" title="刷新" aria-label="刷新"><i data-lucide="refresh-cw"></i></button>
+        <button id="theme"><i data-lucide="moon"></i></button>
+        <button id="lock"><i data-lucide="lock-keyhole"></i>锁定</button>
+      </div>
+    </header>
+    <main id="main" tabindex="-1">
+      <div class="lead"><h1 id="title"></h1><button class="primary" id="create"></button></div>
+      <p role="status" id="message"></p>
+      <section class="workspace" aria-labelledby="title">
+        <div class="index">
+          <div class="filters">
+            <input id="query" placeholder="搜索名称或标识" type="search" autocomplete="off" aria-label="搜索">
+            <select id="filter" aria-label="筛选"></select>
+          </div>
+          <div id="list"></div>
+        </div>
+        <article id="detail" tabindex="-1"></article>
+      </section>
+    </main>
+    <a href="/read/input.html#flow" class="mobile-research" target="_blank" rel="noopener noreferrer" hidden>查看本地研究资料<i data-lucide="arrow-up-right"></i></a>
+  </div>
+</div>
+<dialog id="editor" aria-labelledby="action-name"></dialog>
+</body>
+</html>

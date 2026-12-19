@@ -1,11 +1,40 @@
 """One logical agent, two independent contexts. No model output is an authority token."""
 from __future__ import annotations
+from contextlib import contextmanager
+from contextvars import ContextVar
 
 from .base import ROOT, Invalid, Unknown, digest, encode, need, parse, read, shape
 from .intake import anchor, make_claim, source
 from .prosa import expand
 
 CONFIG = ROOT/"agents"/"input.json"
+_profile=ContextVar("avinput_guidance",default=None)
+
+
+@contextmanager
+def use_profile(profile):
+    """An operator-selected instruction layer. No tools or authority are configurable."""
+    token=_profile.set(profile)
+    try:
+        yield
+    finally:
+        _profile.reset(token)
+
+
+def guidance(role):
+    current=_profile.get()
+    if not current:
+        return ""
+    agent=current["agent"]
+    record=current["skills"].get(role)
+    return ("Local profile "+agent["key"]+" ("+digest(agent)+")\n"+agent["instructions"]+
+            ("\nLocal guidance "+record["key"]+"\n"+record["guidance"] if record else ""))
+
+
+def attempt_limit():
+    cap=read(CONFIG)["max_attempts"]
+    profile=_profile.get()
+    return min(cap,profile["agent"]["max_attempts"]) if profile else cap
 ROLES = ("inspect","mapping")
 CATEGORIES = {"omission","scope_widened","additional","ambiguity","conflict"}
 INSPECT = """Return {"relation":"=","additional":[{"if":["pending"],"then":"job_ready"}],"unknown":[]}.
@@ -40,7 +69,8 @@ def prompt(role,data,skill=True,feedback=None):
         encoding="utf-8") if skill else ""
     contract = INSPECT if role=="inspect" else MAPPING
     problem = "" if not feedback else "Correct this validation failure: "+feedback
-    return "\n\n".join([intro,help_text,contract,problem,"DATA\n"+encode(data)])
+    optional=guidance(role) if skill else ""
+    return "\n\n".join([intro,help_text,*([optional] if optional else []),contract,problem,"DATA\n"+encode(data)])
 
 
 def check(role,data,raw):
@@ -94,7 +124,7 @@ def execute(role,data,provider,*,skill=True,attempts=2):
     config = read(CONFIG)
     need(type(attempts) is int and 1<=attempts<=config["max_attempts"],"attempt_budget")
     log, error = [], None
-    for n in range(attempts):
+    for n in range(min(attempts,attempt_limit())):
         request = prompt(role,data,skill=skill,feedback=error)
         evt = {"role":role,"input":digest(data),"prompt":digest(request),"attempt":n+1}
         try:
