@@ -14,6 +14,9 @@ GitHub 的[实时提交记录](https://github.com/RTS-SYSU/AutoVISA/commits/dev/
 
 <!-- commit history -->
 
+- 2026-12-19 · AutoVISA Input · input: certify finite Prosa data and replay observable choices with bounded evidence ([57690b2](https://github.com/RTS-SYSU/AutoVISA/commit/57690b28250efe2c56ef2f8f39005dd81b0f342a)) <!-- commit:57690b28250efe2c56ef2f8f39005dd81b0f342a -->
+  - 文件变更：修改 input/agents/input.json、修改 input/avinput/\_\_main\_\_.py、修改 input/avinput/comparison.py、修改 input/avinput/compiler.py、修改 input/avinput/composition.py，共涉及 50 个文件。
+
 - 2026-12-19 · AutoVISA Input · input: publish structural contracts, CPU and OpenCode study and linked Prosa views ([302f59b](https://github.com/RTS-SYSU/AutoVISA/commit/302f59b63d5a565bf655e95c063c2c0adc43eb38)) <!-- commit:302f59b63d5a565bf655e95c063c2c0adc43eb38 -->
   - 文件变更：修改 input/avinput/base.py、修改 input/avinput/compiler.py、修改 input/avinput/harness.py、修改 input/avinput/intake.py、修改 input/avinput/ledger.py，共涉及 33 个文件。
   - 文件变更：tools/serve-prototype.cjs 的函数变动涉及 serve。
