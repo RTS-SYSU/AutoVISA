@@ -14,6 +14,9 @@ GitHub 的[实时提交记录](https://github.com/RTS-SYSU/AutoVISA/commits/dev/
 
 <!-- commit history -->
 
+- 2026-12-19 · AutoVISA Input · input: establish research tree, evidence matrix and provisional decision log ([5f04367](https://github.com/RTS-SYSU/AutoVISA/commit/5f043671a0f8e7e587a25bee5f17d653afb380a1)) <!-- commit:5f043671a0f8e7e587a25bee5f17d653afb380a1 -->
+  - 文件变更：新增 input/research/decisions.json、新增 input/research/matrix.json、新增 input/research/state.json、新增 input/research/tree.json、新增 input/research/validation.json。
+
 - 2026-12-08 · On0124 · Merge local AutoVISA changes with upstream dev ([ef72ab3](https://github.com/RTS-SYSU/AutoVISA/commit/ef72ab3f7d4965d0dc4f1c2d1be17364856d8143)) <!-- commit:ef72ab3f7d4965d0dc4f1c2d1be17364856d8143 -->
   - 文件变更：文档（修改 README.md）、修改 tools/account-auth.cjs、修改 tools/account-auth.test.cjs、修改 tools/hosted-workspace.test.cjs、修改 tools/serve-prototype.cjs，共涉及 13 个文件。
   - 文件变更：tools/account-auth.cjs 的函数变动涉及 createAccountAuth。
