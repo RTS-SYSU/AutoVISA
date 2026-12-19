@@ -14,6 +14,12 @@ GitHub 的[实时提交记录](https://github.com/RTS-SYSU/AutoVISA/commits/dev/
 
 <!-- commit history -->
 
+- 2026-12-20 · AutoVISA Input · input: constrain choices in the original draft editor and separate local registry, profiles and account administration ([b9f35a6](https://github.com/RTS-SYSU/AutoVISA/commit/b9f35a6c1134017f1df8577b4d6c4de6f4514181)) <!-- commit:b9f35a6c1134017f1df8577b4d6c4de6f4514181 -->
+  - 文件变更：修改 input/avinput/\_\_main\_\_.py、修改 input/avinput/agent.py、修改 input/avinput/harness.py、修改 input/avinput/library.py、新增 input/avinput/management.py，共涉及 24 个文件。
+  - 文件变更：tools/account-auth.cjs 的函数变动涉及 createAccountAuth。
+  - 文件变更：tools/account-store.cjs 的函数变动涉及 openSqliteAccounts。
+  - 文件变更：tools/input-accounts.cjs 的函数变动涉及 normalizeName、text、accountManagement、active。
+
 - 2026-12-19 · AutoVISA Input · input: check mandated release domains and preserve explicit model evidence ([36f692a](https://github.com/RTS-SYSU/AutoVISA/commit/36f692ab895aa22b3fed1a1a4c653ccca16e348f)) <!-- commit:36f692ab895aa22b3fed1a1a4c653ccca16e348f -->
   - 文件变更：修改 input/avinput/applicability.py、修改 input/avinput/compiler.py、新增 input/avinput/domains.py、修改 input/avinput/intake.py、修改 input/avinput/ledger.py，共涉及 6 个文件。
 
