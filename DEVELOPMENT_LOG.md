@@ -14,6 +14,9 @@ GitHub 的[实时提交记录](https://github.com/RTS-SYSU/AutoVISA/commits/dev/
 
 <!-- commit history -->
 
+- 2026-12-19 · AutoVISA Input · input: add typed modeling harness, agent tools, component and Prosa libraries ([22b80ca](https://github.com/RTS-SYSU/AutoVISA/commit/22b80caa1fdb7905a72846170cd5ef6fa5fc06c2)) <!-- commit:22b80caa1fdb7905a72846170cd5ef6fa5fc06c2 -->
+  - 文件变更：新增 input/.gitattributes、新增 input/.gitignore、新增 input/agents/input.json、新增 input/agents/system.md、新增 input/avinput/\_\_init\_\_.py，共涉及 55 个文件。
+
 - 2026-12-19 · AutoVISA Input · input: fix the quote-level evaluation protocol and 24 synthetic fields before sampling ([3a69693](https://github.com/RTS-SYSU/AutoVISA/commit/3a696931593e1b5375f28dae1fbb5b20947581ac)) <!-- commit:3a696931593e1b5375f28dae1fbb5b20947581ac -->
   - 文件变更：修改 input/research/state.json、修改 input/research/tree.json、新增 input/study/claim-fixtures.json、新增 input/study/claim-protocol.md、新增 input/study/claim\_sample.py。
 
