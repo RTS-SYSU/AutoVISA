@@ -614,7 +614,8 @@
     canvas:['Proof canvas','workflow'],
     projects:['Projects','folder-open'],
     overview:['Overview','layout-dashboard'],
-    documents:['Documents','files'],
+    sources:['Documents','files'],
+    documents:['Model preparation','sliders-horizontal'],
     modeling:['Modeling','sliders-horizontal'],
     reasoning:['Reasoning','git-branch'],
     derivation:['Derivation','workflow'],
@@ -625,8 +626,8 @@
     settings:['Settings','settings']
   };
   /** @type {Array<string>} Modules scoped to the selected project, nested under Projects. */
-  const workspaceNavigation=['projects','resources'];
-  const projectNavigation=['overview','documents','reasoning','canvas','expert-audit','runs'];
+  const workspaceNavigation=['projects'];
+  const projectNavigation=['overview','sources','documents','reasoning','canvas','expert-audit','runs'];
   const runPages={modeling:'Inputs',derivation:'Derivation',verification:'Verification'};
   const projectPages=[...projectNavigation,...Object.keys(runPages)];
   /** @type {string} Local notification text; never interpreted as backend confirmation. */
@@ -1630,6 +1631,15 @@
       }
     });
   }
+  function sourceDirectory(){
+    const files=project.documents||[];
+    const rows=files.map(d=>`<button type="button" class="av-source-file" data-source-open="${esc(d.id)}">${icon('file-text')}<span data-i18n-ignore>${esc(d.name)}</span>${icon('arrow-right')}</button>`).join('');
+    return `<div class="surface stack av-documents"><div class="action-row">
+    <label class="control file-trigger">${icon('file-plus')} Add document<input id="av-file" type="file" accept=".pdf,.md,.markdown,.txt,.docx" aria-label="Choose a document"></label>
+    ${pageLink('documents','Model preparation',true)}</div>
+    <span class="local-feedback" role="status" data-read-status>${esc(readStatus)}</span>
+    ${rows||'<p>PDF, DOCX, Markdown or plain text.</p>'}</div>`;
+  }
   function inputPage(){
     if(readingPaper()||manualInputPage())return '<div id="read-extract-slot"></div>';
     const doc=selectedDocument(),manual=state.documentTab==='manual',editing=manual||state.documentTab==='extract';
@@ -1658,7 +1668,11 @@
       if(!existing)(project.documents??=[]).push(doc);project.selectedDocument=doc.id;
       if(existing)delete existing.paperVerification;
       if(!remember()){if(!existing)project.documents.pop();project.selectedDocument=previous;throw Error('Browser storage is full. Choose a shorter document or enter inputs manually.');}
-      state.documentTab='pdf';readStatus='';remember();
+      if(doc.unit==='Page'&&!existing&&project.documents.filter(d=>d.unit==='Page').length===1&&
+         !state.readingNotes&&!state.draftStarted&&!Object.values(state.inputDraft).some(Boolean)&&project.manualDraft?.entries){
+        ReadExtract.seedPaper(state,project.manualDraft);
+      }
+      state.documentTab='pdf';readStatus='';if(state.page==='sources')navigate('documents');remember();
       if(doc.unit==='Page')void checkPaperCertificate(owner,existing||doc,file);
     }catch(error){if(ticket===reading)readStatus=error.message||'Could not read this document.';}
     if(ticket===reading&&project===owner)render();
@@ -2004,6 +2018,7 @@
       return '<section class="surface stack"><h2>'+esc(project.name)+'</h2><p>'+esc(project.paperCanvasId?(project.paperRuns||[]).find(r=>r.id===project.paperCanvasId)?.paper:(project.manualGoal||state.inputDraft?.goal))+'</p>'+pageLink('canvas','Open proof canvas',true)+versionLinks(project)+'</section>';
     }
     if(state.page==='expert-audit')return ledger.page(project,active.id,argumentVersions.get(currentKey),true);
+    if(state.page==='sources')return sourceDirectory();
     if(!active.id&&projectPages.includes(state.page)&&state.page!=='documents'&&!(state.page==='modeling'&&state.reviewing)){
       return `<div class="stack"><div><h2>${esc(project.name)}</h2><p class="av-statement">${esc(project.description)}</p></div><div class="av-next"><div><h3>${state.draftStarted?'Input draft':'No inputs yet'}</h3><p>Import a paper or enter its model, assumptions and analysis.</p></div>${pageLink('documents',state.draftStarted?'Resume inputs':'Add inputs',true)}</div></div>`;
     }
@@ -2083,9 +2098,9 @@
     root.querySelector('[data-ai-setup]').hidden=!projectOpen;
     /** @type {string} Keep workspace destinations above the contextual project links. */
     const navigation=workspaceNavigation.map(navButton).join('')+
-      (projectOpen||sharedRecord?`<div class="project-nav" role="group" aria-label="Project navigation">${projectNavigation.map(id=>sharedRecord&&id!=='expert-audit'?navButton(id).replace('<button ','<button disabled title="Open this project in your workspace to navigate its pages" '):navButton(id)).join('')}</div>`:'');
+      (projectOpen||sharedRecord?`<div class="project-nav" role="group" aria-label="Project navigation">${projectOpen?`<span class="av-nav-project" data-i18n-ignore>${esc(project.name)}</span>`:''}${projectNavigation.map(id=>sharedRecord&&id!=='expert-audit'?navButton(id).replace('<button ','<button disabled title="Open this project in your workspace to navigate its pages" '):navButton(id)).join('')}</div>`:'');
     root.querySelector('#av-navigation').innerHTML=navigation;
-    const utilities=navButton('settings')+`<a class="navrow" href="/login">${icon('user-round')}Account</a>`;
+    const utilities=navButton('settings')+`<a class="navrow" href="/login">${icon('user-round')}Account</a>`+navButton('resources');
     root.querySelector('#av-utilities').innerHTML=utilities;
     root.querySelector('#av-mobile-links').innerHTML=navigation+utilities;
     root.querySelector('#av-breadcrumb').innerHTML=projectOpen?`<button type="button" data-page="projects">Projects</button><span>/</span><button type="button" data-page="overview">${esc(project.name)}</button><span>/</span>${Object.hasOwn(runPages,state.page)?`<button type="button" data-page="runs">Runs</button><span>/</span>`:''}<strong>${runPages[state.page]||pages[state.page][0]}</strong>`:`<strong>${pages[state.page][0]}</strong>`;
@@ -2093,7 +2108,7 @@
     const showGraph=state.page==='derivation'&&isExample()&&state.activeId===exampleRun.id;
     root.querySelector('#av-derivation-page').hidden=!showGraph;
     root.querySelector('#av-module-page').hidden=showGraph;
-    const title=creating?'New project':(readingPaper()||manualInputPage())?'Proof inputs':state.page==='documents'?({pdf:'Import paper',manual:'Enter analysis inputs',extract:'Review paper inputs'})[state.documentTab]:pages[state.page][0];
+    const title=creating?'New project':(readingPaper()||manualInputPage())?'Model preparation':state.page==='documents'?({pdf:'Import paper',manual:'Enter analysis inputs',extract:'Review paper inputs'})[state.documentTab]:pages[state.page][0];
     const recordsPage=['expert-audit','runs','resources'].includes(state.page);
     const panel=root.querySelector('#av-module-page');
     const directory=state.page==='projects'&&!creating;
@@ -2101,7 +2116,9 @@
     panel.classList.toggle('project-directory-page',directory);
     const scope=recordsPage?(state.page==='resources'?'Shared across projects':sharedRecord?'Saved review record':project.name):'';
     const history=state.page==='runs'&&recordFor(state.activeId).id&&project.paperRuns?.length?recordSection('Reasoning runs',paperFlow.history(project)):'';
-    panel.innerHTML=showGraph?'':`<div class="pagehead"><h1>${title}</h1>${scope?'<p class="record-context">'+esc(scope)+'</p>':''}${directory?projectDirectoryActions():''}</div><div class="page-content">${history}${moduleBody()}<p class="local-feedback" id="av-feedback" role="status">${esc(feedback)}</p></div>`;
+    const prepare=(readingPaper()||manualInputPage())&&window.AutoVISAInput;
+    const chooseModel=prepare?`<button type="button" data-rx="select-model" class="control primary av-model-open">${icon('sliders-horizontal')} Select model</button>`:'';
+    panel.innerHTML=showGraph?'':`<div class="pagehead"><h1>${title}</h1>${chooseModel}${scope?'<p class="record-context">'+esc(scope)+'</p>':''}${directory?projectDirectoryActions():''}</div><div class="page-content">${history}${moduleBody()}<p class="local-feedback" id="av-feedback" role="status">${esc(feedback)}</p></div>`;
   }
   /** Navigate without discarding the previously inspected derivation artifact.
    * @param {string} page Valid destination page.
@@ -2114,8 +2131,8 @@
     if(creating && new URLSearchParams(location.search).get('start')==='new'){
       history.replaceState(null,'','?view=projects');
     }
-    if(['canvas','documents','reasoning'].includes(page) && project.id)history.replaceState(null,'','?'+new URLSearchParams({view:page,project:project.id}));
-    else if(['canvas','documents','reasoning'].includes(new URLSearchParams(location.search).get('view')))history.replaceState(null,'',location.pathname);
+    if(['canvas','sources','documents','reasoning'].includes(page) && project.id)history.replaceState(null,'','?'+new URLSearchParams({view:page,project:project.id}));
+    else if(['canvas','sources','documents','reasoning'].includes(new URLSearchParams(location.search).get('view')))history.replaceState(null,'',location.pathname);
     if(page==='expert-audit'){const url=new URLSearchParams({view:'audit'});if(project.id&&!auditRecord)url.set('project',project.id);if(auditRecord)url.set('completion',auditRecord);history.replaceState(null,'','?'+url);}
     else if(['audit','expert-audit'].includes(new URLSearchParams(location.search).get('view')))history.replaceState(null,'',location.pathname);
     paperPane='report';
@@ -2569,6 +2586,13 @@
   },true);
   root.addEventListener('click',async event=>{
     if(event.target.closest('#proof-studio,#av-target-audit'))return;
+    if(event.target.closest('.av-model-open')){ReadExtract.choose();return;}
+    const sourceOpen=event.target.closest('[data-source-open]');
+    if(sourceOpen){
+      const doc=project.documents?.find(d=>d.id===sourceOpen.dataset.sourceOpen);
+      if(doc){project.selectedDocument=doc.id;reading++;state.documentTab='pdf';navigate('documents');render();remember();}
+      return;
+    }
     const flowButton=event.target.closest('[data-pr],[data-pr-run]');
     if(flowButton){await paperFlow.action(flowButton,project);return;}
     if(event.target.closest('[data-ai-setup]')){
@@ -2777,6 +2801,7 @@
     if(button.dataset.page){
       if(button.dataset.record&&state.page==='resources')openProject(projects.find(item=>item.id==='example'));
       if(button.dataset.record){selectRun(Number(button.dataset.record));state.runTab=button.dataset.page==='compare'?'compare':'summary';state.modelTab='model';}
+      if(button.dataset.page==='documents'&&(button.classList.contains('navrow')||state.page==='sources')&&!selectedDocument())state.documentTab='manual';
       if(button.dataset.page==='documents'&&selectedDocument()?.unit==='Page'&&state.documentTab==='extract')state.documentTab='pdf';
       if(button.dataset.page==='modeling')state.reviewing=false;
       navigate(button.dataset.page==='compare'?'runs':button.dataset.page);
@@ -2935,6 +2960,10 @@
     history.replaceState(null,'','?'+targetParams);
   }
   if(targetParams.get('view')==='audit')targetParams.set('view','expert-audit');
+  if(targetParams.get('view')==='sources'){
+    const target=projects.find(p=>p.id===targetParams.get('project'));
+    if(target){openProject(target);navigate('sources');}
+  }
   if(targetParams.get('view')==='documents'){
     const target=projects.find(p=>p.id===targetParams.get('project'));
     if(target){

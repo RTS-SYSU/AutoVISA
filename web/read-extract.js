@@ -2,17 +2,17 @@
    editable copy; only unaccepted suggestions are stored on the document. */
 (() => {
   const labels={model:'System model',goal:'Claims',assumptions:'Assumptions',analysis:'Analysis method'};
-  const glyphs={model:'boxes',goal:'crosshair',assumptions:'list-checks',analysis:'function-square'};
+  const glyphs={rules:'git-branch',model:'boxes',goal:'crosshair',assumptions:'list-checks',analysis:'function-square'};
   const kinds=Object.keys(labels);
   const escape=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const icon=name=>`<i data-lucide="${name}" aria-hidden="true"></i>`;
   const button=(action,label,glyph,cls='')=>`<button type="button" data-rx="${action}" class="${cls}" aria-label="${escape(label)}" title="${escape(label)}">${glyph?icon(glyph):''}${cls==='rx-icon'?'':escape(label)}</button>`;
   const graphics=()=>window.lucide?.createIcons({attrs:{width:16,height:16,'stroke-width':1.65}});
-  const sections={model:'System model',analysis:'Analysis',goal:'Claims'};
+  const sections={model:'System model',rules:'Rules',assumptions:'Assumptions',analysis:'Analysis method',goal:'Claims'};
   // Only system-wide assumptions map to the global MSA assumption field.
   const formats={
-    model:['System description','model','model'],scheduler:['Scheduler','model','model'],
-    global:['Model assumption','model','assumptions'],statement:['Analysis statement','analysis','analysis'],
+    model:['System description','model','model'],scheduler:['Scheduler','rules','model'],
+    global:['Model assumption','assumptions','assumptions'],statement:['Analysis statement','analysis','analysis'],
     equation:['Equation','analysis','analysis'],algorithm:['Algorithm / code','analysis','analysis'],
     condition:['Applicability condition','analysis','analysis'],claim:['Theorem / lemma','goal','goal'],
     premise:['Claim premise','goal','goal'],unscoped:['Scope to review','unscoped',null]
@@ -102,16 +102,41 @@
       const manual=this.a.manual;
       if(manual)host.classList.add('rx-manual-draft');
       const name=(doc?.units[0]||'').split('\n').map(t=>t.trim()).find(t=>t.length>15 && t.length<170);
+
+      const paper=button('show-paper','Paper','book-open');
+      const source=button('description','Description','pencil');
+      const tabs=()=>`<div class="rx-sources">${manual?button('import-paper','Add document','file-plus'):paper}${source}</div>`;
+      const draftText=`<section class="rx-description" ${manual?'':'hidden'}>
+        <header>${tabs()}</header>
+        <div class="rx-description-body"><label for="av-description">Describe your system</label>
+        <textarea id="av-description" rows="8" placeholder="Processors, tasks, scheduling rules or assumptions…">${escape(this.notes?.preparationText||'')}</textarea>
+        <div class="rx-describe-controls"><select aria-label="Entry type" data-description-type>
+          ${['model','scheduler','global','unscoped','statement','claim'].map(k=>'<option value="'+k+'">'+formats[k][0]+'</option>').join('')}</select>
+          ${button('insert-description','Add to draft','plus','rx-primary')}</div>
+        <p class="rx-help">You can also select a model without entering a description.</p></div></section>`;
       host.innerHTML=`<div class="rx-subhead"><span data-paper-title>${escape(manual?this.a.name:doc.title||name||doc.name)}</span><b>·</b><span>${manual?'Manual input':doc.units.length+' pages'}</span></div>
-      <div class="rx-layout">${manual?'':`<section class="rx-paper" aria-label="Paper reader">
-      <header><strong>${icon('book-open')} Paper</strong><div class="rx-controls">${button('prev','Previous page','chevron-left','rx-icon')}<span data-page-no></span>${button('next','Next page','chevron-right','rx-icon')}<em></em><label>${icon('zoom-in')} <select data-zoom aria-label="Page zoom"><option value="1">Fit width</option><option value="1.25">125%</option><option value="1.5">150%</option><option value="2">200%</option></select></label></div></header>
+      <div class="rx-layout">${this.a.preview?'':draftText}${manual?'':`<section class="rx-paper" aria-label="Paper reader">
+      <header>${this.a.preview?'<strong>'+icon('book-open')+' Paper</strong>':tabs()}<div class="rx-controls">${button('prev','Previous page','chevron-left','rx-icon')}<span data-page-no></span>${button('next','Next page','chevron-right','rx-icon')}<em></em><label>${icon('zoom-in')} <select data-zoom aria-label="Page zoom"><option value="1">Fit width</option><option value="1.25">125%</option><option value="1.5">150%</option><option value="2">200%</option></select></label></div></header>
       <div class="rx-scroll" tabindex="0" aria-label="PDF page"><div class="rx-sheet"><div class="rx-page"></div></div></div><div class="rx-popup" hidden></div>
-      </section>`}<aside class="rx-draft" aria-label="Proof draft"><header><strong>${icon('notebook-pen')} Proof draft</strong><div class="rx-tabs" aria-label="Draft view">${button('draft','Draft','')}${button('markdown','Markdown','')}</div></header><div class="rx-side"></div></aside></div>
+      </section>`}<aside class="rx-draft" aria-label="Model preparation"><header><div class="rx-tabs" aria-label="Draft view">${button('draft','Model','boxes')}${button('analysis-view','Analysis & claims','notebook-tabs')}${button('markdown','Markdown','code-xml')}</div></header><div class="rx-side"></div></aside></div>
       <footer class="rx-footer">${aDocumentOptions(this.a)}${button('review','Review inputs','arrow-right')}</footer>`;
       if(this.a.preview){
         host.querySelector('.rx-draft').remove();host.querySelector('.rx-footer').remove();
       }
       const signal=this.controller.signal;
+      if(!this.a.preview){
+        this.sourceMode(Boolean(manual));
+        const box=host.querySelector('#av-description');
+        box.addEventListener('input',()=>{
+          this.notes.preparationText=box.value;
+          if(!this.a.save()){
+            this.warnStorage();
+            const status=host.querySelector('.rx-status');
+            if(status)status.textContent=this.message;
+          }
+        });
+        window.addEventListener('autovisa-language-change',()=>this.side(),{signal});
+      }
       host.addEventListener('click',e=>{const b=e.target.closest('button');if(b){e.stopPropagation();this.click(b);}});
       host.addEventListener('toggle',e=>{
         const k=e.target.dataset.section;if(!k||!e.target.isConnected)return;
@@ -262,14 +287,67 @@
       return `<article class="rx-entry"><div class="rx-entry-head"><small>${escape(fmt)}</small>${preview?'':button('entry-'+e.id,'Edit entry','pencil','rx-icon')}</div>
         ${e.title?'<h4>'+escape(e.title)+'</h4>':''}${content}${e.note?'<p>'+escape(e.note)+'</p>':''}
         ${parents.length?'<p class="rx-applies">Applies to '+parents.map(p=>escape(p.title||p.body.slice(0,72))).join(', ')+'</p>':''}
-        ${e.type==='equation'?'<span class="rx-check">'+(e.checked?'Transcription checked':'Check transcription')+'</span>':''} ${this.cited(e)}</article>`;
+        ${e.type==='equation'?'<span class="rx-check">'+(e.checked?'Transcription checked':'Check transcription')+'</span>':''} ${e.sourceEdited?'<span class="rx-check">Edited · view source</span> ':''}${this.cited(e)}</article>`;
+    }
+
+    sourceMode(describing){
+      const paper=this.host.querySelector('.rx-paper');
+      if(paper)paper.hidden=describing;
+      this.host.querySelector('.rx-description').hidden=!describing;
+      for(const b of this.host.querySelectorAll('.rx-sources button')){
+        b.setAttribute('aria-pressed',String(b.dataset.rx===(describing?'description':'show-paper')));
+      }
+      if(!describing&&this.scroller)this.fit();
+    }
+    showType(type){
+      const group=formats[type][1];
+      this.view=['analysis','goal'].includes(group)?'analysis-view':'draft';
+      this.folded.delete(group);
+    }
+    choose(group){
+      const prior=this.notes.entries.find(e=>e.inputSelection);
+      const original=JSON.stringify(this.notes.entries);
+      window.AutoVISAInput.open(this.host,prior?.inputSelection,(result,additional,removed)=>{
+        if(this.closed||!this.host.isConnected||original!==JSON.stringify(this.notes.entries))return false;
+        const entries=this.notes.entries;
+        if(result&&!result.clear){
+          const entry=prior||newEntry('model','');
+          entry.body=result.body;
+          if(this.a.manual)entry.manualField='model';
+          entry.inputSelection=result.meta;
+          if(!prior)entries.push(entry);
+        }
+        const deleted=new Set(entries.filter(e=>removed.has(e.inputPreset)&&e.type==='global').map(e=>e.id));
+        if(result?.clear&&prior)deleted.add(prior.id);
+        if(deleted.size){
+          this.notes.entries=entries.filter(e=>!deleted.has(e.id));
+          for(const e of this.notes.entries)e.targets=e.targets.filter(id=>!deleted.has(id));
+        }
+        for(const ext of additional)this.notes.entries.push({...newEntry(ext.type,ext.body),...ext});
+        this.view='draft';
+        for(const key of ['model','rules','assumptions','unscoped'])this.folded.delete(key);
+        this.persist();this.side();
+        this.host.closest('#av-module-page')?.querySelector('.av-model-open')?.focus({preventScroll:true});
+        return true;
+      },group,this.notes.entries);
     }
     group(k,preview){
       const items=this.notes.entries.filter(e=>formats[e.type][1]===k);
       const title=sections[k]||'Scope to review';
       if(k==='unscoped'&&!items.length)return '';
       if(preview)return '<section class="rx-md-section"><h3>'+escape(title)+'</h3>'+(items.map(e=>this.renderEntry(e,true)).join('')||'<p class="rx-empty">No entries yet.</p>')+'</section>';
-      return `<details data-section="${k}" class="rx-section" ${this.folded.has(k)?'':'open'}><summary>${icon(glyphs[k]||'circle-help')}<strong>${title}</strong><span>${items.length}</span></summary>${items.map(e=>this.renderEntry(e,false)).join('')||'<p class="rx-empty">No entries yet.</p>'}${button('new-'+k,'Add entry','plus','rx-add')}${k==='model'&&window.AutoVISAInput?button('select-model',items.some(x=>x.inputSelection)?'Change model':'Select model','list-filter','av-choose'):''}</details>`;
+      const pick=this.notes.entries.find(e=>e.inputSelection?.fixed&&Array.isArray(e.inputSelection.simple)&&e.inputSelection.names&&e.inputSelection.selection?.values);
+      const rows=pick&&window.AutoVISAInput&&['model','rules','assumptions'].includes(k)?window.AutoVISAInput.rows(pick.inputSelection,k):'';
+      const typed=items.filter(e=>e!==pick||!window.AutoVISAInput);
+      const count=typed.length+(rows.match(/<button |<p /g)||[]).length;
+      const raw=pick&&window.AutoVISAInput&&k==='model'?`<div class="rx-entry av-structured"><div class="rx-entry-head"><small>Model selection</small>${button('entry-'+pick.id,'Edit entry','pencil','rx-icon')}</div>
+        ${pick.title?'<h4>'+escape(pick.title)+'</h4>':''}${pick.note?'<p>'+escape(pick.note)+'</p>':''}${this.cited(pick)}</div>`:'';
+      const config={model:'task',rules:'rules',assumptions:'assumption'}[k];
+      const action=config&&window.AutoVISAInput?button('configure-'+config,k==='assumptions'?'Choose assumptions':k==='rules'?'Choose rules':'Model settings','sliders-horizontal','av-configure'):'';
+      return `<details data-section="${k}" class="rx-section" ${this.folded.has(k)?'':'open'}><summary>${icon(glyphs[k]||'circle-help')}<strong>${title}</strong><span>${count||''}</span></summary>
+        ${typed.map(e=>this.renderEntry(e,false)).join('')}${raw}
+        ${rows?'<div class="av-view" data-i18n-ignore>'+rows+'</div>':''}
+        <div class="av-row-actions">${button('new-'+k,'Add entry','plus','rx-add')}${action}</div></details>`;
     }
     exportText(){
       const lines=['# '+this.host.querySelector('[data-paper-title]').textContent,''];
@@ -353,14 +431,18 @@
         if(['scheduler','algorithm'].includes(type)&&!/^[\w.+#-]*$/.test(language)){err.textContent='Enter a single language name.';return;}
         Object.assign(e,{type,body,title:form.get('title').trim(),note:form.get('note').trim(),language:['scheduler','algorithm'].includes(type)?language:'',checked:type==='equation'&&form.has('checked'),targets:form.getAll('target')});
         if(e.type!==entry.type){delete e.legacyField;delete e.manualField;}
-        if(e.inputSelection&&(e.body!==entry.body||e.type!==entry.type))delete e.inputSelection;
+        if(e.body!==entry.body||e.type!==entry.type){
+          delete e.inputSelection;delete e.inputPreset;
+          if(e.sources.length&&e.body!==entry.body)e.sourceEdited=true;
+        }
+        if(e.title||e.note||e.targets.length){delete e.inputPreset;delete e.inputSelection;}
         if(this.a.manual){
           const field=Object.keys(manualTypes).find(key=>manualTypes[key]===type);
           if(field)e.manualField=field;
         }
         if(existing)this.notes.entries[this.notes.entries.findIndex(x=>x.id===e.id)]=e;else this.notes.entries.push(e);
         if(proposal)this.pending.splice(this.pending.indexOf(proposal),1);
-        this.folded.delete(formats[type][1]);this.persist();d.close();this.side();
+        this.showType(type);this.persist();d.close();this.side();
         this.host.querySelector('[data-rx="entry-'+e.id+'"]')?.scrollIntoView({block:'nearest'});
       };
       d.onclose=()=>d.remove();d.showModal();
@@ -401,7 +483,7 @@
       side.innerHTML=`${this.a.manual?'':'<div class="rx-actions">'+button('auto',this.busy?'Extracting…':'Extract from paper','sparkles','rx-primary')+button('settings','Extraction AI setup','settings-2','rx-icon')+'</div>'}
       <p class="rx-status" role="status" tabindex="-1">${escape(this.message)}</p>
       ${!this.a.manual&&!this.notes.entries.length?'<p class="rx-help">Select a passage in the paper to add it to the draft.</p>':''}
-      ${[...Object.keys(sections),'unscoped'].map(k=>this.group(k,false)).join('')}
+      ${(this.view==='analysis-view'?['analysis','goal']:['model','rules','assumptions','unscoped']).map(k=>this.group(k,false)).join('')}
       ${this.pending.length?`<section class="rx-proposals"><header class="rx-proposal-heading"><h3>Suggested additions · ${this.pending.length}</h3>${button('accept-all','Accept all','list-checks','rx-accept-all')}</header>${this.pending.map((p,i)=>`<article><small>${labels[p.kind]} · p. ${this.pageOf(p.anchor[0])}</small>${this.a.markdown(p.body)}<div>${button('accept-'+i,'Review & accept','check')}${button('dismiss-'+i,'Dismiss','x')}</div></article>`).join('')}</section>`:''}`;
       if(!this.a.manual)side.querySelector('[data-rx=auto]').disabled=!!this.busy;
       for(const b of side.querySelectorAll('[data-cite]')){
@@ -417,30 +499,34 @@
     click(b){
       if(b.dataset.cite){
         const [doc,start,end]=b.dataset.cite.split(':');
-        if(doc===this.doc.id)this.goPage(this.pageOf(+start),[+start,+end]);
+        if(this.doc&&!this.a.preview)this.sourceMode(false);
+        if(doc===this.doc?.id)this.goPage(this.pageOf(+start),[+start,+end]);
         else if(this.a.docs.some(d=>d.id===doc&&d.unit==='Page')){this.a.changeDoc(doc);window.ReadExtract.goTo(+start,+end);}
         else this.a.otherSource(b.dataset.cite);return;
       }
       const action=b.dataset.rx||'';
-      if(action==='select-model'){
-        const prior=this.notes.entries.find(e=>e.inputSelection);
-        const original=JSON.stringify(this.notes.entries);
-        window.AutoVISAInput.open(this.host,prior?.inputSelection,result=>{
-          if(this.closed||!this.host.isConnected||original!==JSON.stringify(this.notes.entries))return false;
-          const entry=prior||newEntry('model','');
-          entry.body=result.body;
-          if(this.a.manual)entry.manualField='model';
-          entry.inputSelection={selection:result.selection,anchor:result.anchor};
-          if(!prior)this.notes.entries.push(entry);
-          this.folded.delete('model');this.persist();this.side();
-          this.host.querySelector('[data-rx="select-model"]')?.focus({preventScroll:true});
-          return true;
-        });
+      if(action.startsWith('configure-')){this.choose(action.slice(10));return;}
+      if(action==='description'||action==='show-paper'){this.sourceMode(action==='description');return;}
+      if(action==='import-paper'){this.host.querySelector('#av-file').click();return;}
+      if(action==='insert-description'){
+        const box=this.host.querySelector('#av-description');
+        const body=box.value.trim();
+        if(!body){box.focus();return;}
+        const type=this.host.querySelector('[data-description-type]').value;
+        const entry=newEntry(type,body);
+        if(this.a.manual){
+          const field=Object.keys(manualTypes).find(k=>manualTypes[k]===type);
+          if(field)entry.manualField=field;
+        }
+        this.notes.entries.push(entry);
+        box.value='';this.notes.preparationText='';
+        this.showType(type);this.persist();this.side();
+        this.host.querySelector('[data-rx="entry-'+entry.id+'"]')?.scrollIntoView({block:'nearest'});
         return;
       }
       if(action==='mode'){this.a.changeMode();return;}
       if(action==='prev'||action==='next')return this.goPage(this.page+(action==='next'?1:-1));
-      if(['draft','markdown'].includes(action)){this.view=action;this.side();return;}
+      if(['draft','analysis-view','markdown'].includes(action)){this.view=action;this.side();return;}
       if(action==='export'){this.exportFile();return;}
       if(action==='categories'||action.startsWith('group-')){
         const group=action.slice(6);
@@ -455,7 +541,7 @@
         this.clearSelection();getSelection()?.removeAllRanges();this.mark=span;this.restoreMark();
         this.editEntry(newEntry(type,body,[this.doc.id+':'+span.join(':')]));return;
       }
-      if(action.startsWith('new-')){const k=action.slice(4);this.editEntry(newEntry(defaults[k]||'unscoped',''));return;}
+      if(action.startsWith('new-')){const k=action.slice(4);this.editEntry(newEntry(k==='rules'?'scheduler':k==='assumptions'?'global':defaults[k]||'unscoped',''));return;}
       if(action.startsWith('entry-')){const e=this.notes.entries.find(e=>e.id===action.slice(6));if(e)this.editEntry(e);return;}
       if(action==='accept-all'){this.acceptAll();return;}
       if(action.startsWith('accept-')||action.startsWith('dismiss-')){
@@ -495,7 +581,7 @@
   }
   function aDocumentOptions(a){
     const picker=!a.manual&&a.docs.length>1?`<select data-doc-choice aria-label="Source document">${a.docs.map(d=>`<option value="${escape(d.id)}" ${a.doc.id===d.id?'selected':''}>${escape(d.name)}</option>`).join('')}</select>`:'';
-    return `<span>${picker}<label class="rx-import">${icon('file-plus')} Add document<input id="av-file" type="file" accept=".pdf,.md,.markdown,.txt,.docx"></label>${!a.preview&&(!a.manual||a.docs.some(d=>d.unit==='Page'))?button('mode',a.manual?'Open PDF':'Open manual input',''):''}</span>`;
+    return `<span>${picker}<label class="rx-import" ${a.manual?'hidden':''}>${icon('file-plus')} Add document<input id="av-file" type="file" accept=".pdf,.md,.markdown,.txt,.docx"></label>${!a.preview&&(!a.manual||a.docs.some(d=>d.unit==='Page'))?button('mode',a.manual?'Open PDF':'Open manual input',''):''}</span>`;
   }
   window.ReadExtract={mount(slot,a){if(current&&current.doc===a.doc&&current.a.owner===a.owner&&current.a.manual===a.manual){slot.replaceWith(current.host);return;}this.leave();current=new Reader(a);current.open(slot);},
     preview(slot,{doc,page,start,end},owner){
@@ -503,6 +589,16 @@
       reader.mark=[start,end];reader.scrollToMark=true;reader.open(slot);
       return reader;
     },
+    seedPaper(state,manual){
+      // Copy the initial hand-written entries once. Never merge over a pre-existing paper draft.
+      const entries=structuredClone(manual.entries),snapshot={};
+      for(const key of Object.keys(defaults)){
+        const row=snapshot[key]=projection(entries,key);
+        state.inputDraft[key]=row.text;state.draftRefs[key+'Ref']=row.ref;
+      }
+      state.readingNotes={entries,snapshot,preparationText:manual.preparationText||''};
+    },
+    choose(){return current?.choose();},
     extract(){return current?.extract();},
     goTo(start,end){if(current)current.goPage(current.pageOf(start),[start,end]);},
     leave(){current?.close();current=null;}};

@@ -13,6 +13,8 @@ TASK = ("arrival","body")
 FEATURES = ("suspension","sharing")
 BOUND = (*TASK,*FEATURES,"assumption")
 FORMAT = "av.selection/1"
+EXTENDED = "av.selection/2"
+RULES = (*SLOTS, "tie", "order", "dispatch", "work")
 
 
 def catalog(lib=None):
@@ -51,6 +53,25 @@ def catalog(lib=None):
     return {**data,"id":digest(data)}
 
 
+def preparation_catalog(lib=None, base=None):
+    """Version the new axes separately so saved v1 packets retain their identity."""
+    lib = lib or Library()
+    old = base if base is not None else catalog(lib)
+    axes = {**old["axes"], **{k: lib.find(k) for k in RULES if k not in SLOTS},
+            "unit": ["us", "ms"], "deadline": ["implicit", "constrained", "arbitrary"]}
+    # Text suggestions from the scope of machine.unit. These do not publish
+    # a managed assumption, or discharge any precondition of a template.
+    suggestions = {
+        "empty_origin": ["初始时刻没有积压作业", "No carry-in jobs at the initial instant"],
+        "unit_speed": ["所有处理器具有相同的单位速度", "All processors run at unit speed"],
+        "no_switch_cost": ["忽略抢占与迁移开销", "Ignore preemption and migration costs"],
+        "no_scheduler_cost": ["不计调度器执行开销", "Ignore scheduler execution costs"],
+    }
+    fields = {"format": "av.choices/2", "previous": old["id"], "axes": axes,
+              "draft_conditions": suggestions}
+    return {**old, **fields, "id": digest(fields)}
+
+
 def supported(values,choices):
     """Whether at least one supported setting extends all current selections."""
     axes=choices["axes"]
@@ -61,7 +82,7 @@ def supported(values,choices):
         if k!="cores":
             need(v in axes[k],"invalid_choice",k)
     template=choices["templates"].get(values.get("template"),{})
-    if any(k in values and k in template and values[k]!=template[k] for k in SLOTS):
+    if any(k in values and k in template and values[k]!=template[k] for k in RULES):
         return False
     effective={**values,**template}
     gap=choices["profiles"].get(values.get("assumption"))
@@ -85,7 +106,8 @@ def availability(values,choices):
 
 def packet(values,choices):
     need(supported(values,choices) and values,"invalid_selection")
-    return {"format":FORMAT,"catalog":choices["id"],"scope":"system_and_all_tasks",
+    version = EXTENDED if choices["format"] == "av.choices/2" else FORMAT
+    return {"format":version,"catalog":choices["id"],"scope":"system_and_all_tasks",
             "values":dict(sorted(values.items()))}
 
 
@@ -98,7 +120,9 @@ def project(selection,document=None,lib=None):
     lib=lib or Library()
     validate_json(selection)
     shape(selection,["format","catalog","scope","values"])
-    choices=catalog(lib)
+    extended = selection["format"] == EXTENDED
+    choices=preparation_catalog(lib) if extended else catalog(lib)
+    slots = RULES if extended else SLOTS
     need(selection["catalog"]==choices["id"],"stale_selection")
     vals=selection["values"]
     need(selection==packet(vals,choices),"selection_scope")
@@ -117,12 +141,14 @@ def project(selection,document=None,lib=None):
 
     if "cores" in vals:
         put(doc,"cores",vals["cores"],"/cores")
+    if "unit" in vals:
+        put(doc,"tick_us",{"us":1,"ms":1000}[vals["unit"]],"/tick_us")
     model=doc.get("model") or {}
     if model=="unknown":
         model={}
     prev=initial["system"]["bindings"]
     tpl=vals.get("template")
-    requested=lib.select({"template":tpl}) if tpl else {k:vals[k] for k in SLOTS if k in vals}
+    requested=lib.select({"template":tpl}) if tpl else {k:vals[k] for k in slots if k in vals}
     for k,value in requested.items():
         need(prev.get(k,value)==value,"selection_conflict","/model/"+k)
     if tpl:
@@ -145,11 +171,13 @@ def project(selection,document=None,lib=None):
             added.extend("/model/components/"+str(len(existing)+i) for i in range(len(extra)))
 
     effective=lib.select(doc["model"]) if isinstance(doc.get("model"),dict) else {}
-    facts={**vals,**{k:effective[k] for k in SLOTS if k in effective}}
+    facts={**vals,**{k:effective[k] for k in slots if k in effective}}
     need(supported(facts,choices),"selection_conflict","/model")
     tasks=doc.get("tasks") if isinstance(doc.get("tasks"),dict) else {}
     if not tasks:
         pending.extend(k for k in BOUND if k in vals)
+        if "deadline" in vals:
+            pending.append("deadline")
     if tasks and "assumption" in vals:
         key=vals["assumption"]
         bound={name for row in doc.get("assumptions",[]) if row["ref"]==key for name in row["tasks"]}
@@ -185,6 +213,19 @@ def project(selection,document=None,lib=None):
             else:
                 pending.append(path+"/lock")
     mir=compile_input(doc,lib)
+    # Check the declared relation on normalised values only. Never manufacture
+    # a deadline, infer a time scale or treat an unresolved symbol as evidence.
+    if "deadline" in vals:
+        relation=vals["deadline"]
+        for name,task in sorted(mir["system"]["tasks"].items()):
+            d,t=task.get("D"),task.get("T")
+            path="/tasks/"+name+"/D"
+            if not isinstance(d,int) or (relation!="arbitrary" and not isinstance(t,int)):
+                pending.append(path)
+                continue
+            need(d>0 and (relation=="arbitrary" or
+                          (d==t if relation=="implicit" else d<=t)),
+                 "selection_conflict",path)
     for issue in mir["issues"]:
         if issue["code"] in {"incompatible_readiness","unsupported_graph_suspension",
                 "empty_profile_domain","impossible_required_release"}:

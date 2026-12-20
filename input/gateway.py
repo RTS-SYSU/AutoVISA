@@ -7,7 +7,7 @@ sys.path.insert(0,str(ROOT))
 
 from avinput.base import Invalid, need, parse, shape, encode
 from avinput.library import Library
-from avinput.selection import catalog, project
+from avinput.selection import catalog, preparation_catalog, project
 
 
 def call(req,store,control=False):
@@ -24,7 +24,8 @@ def call(req,store,control=False):
         lib=Library()
     if op=="choices":
         shape(body,[])
-        return catalog(lib)
+        base=catalog(lib)
+        return {**base,"extended":preparation_catalog(lib,base)}
     out=project(body,None,lib)
     # The browser gets a candidate plus a replay anchor. No guesses about
     # freeform notes, task identities, quantities or source confirmations.

@@ -193,6 +193,18 @@ Zoom out|缩小
 Loading original page…|正在加载原始页面…
 Source text|来源文本
 Proof inputs|证明输入
+Model preparation|模型准备
+Description|手动描述
+Rules|规则
+Analysis & claims|分析与命题
+Describe your system|描述你的系统
+Processors, tasks, scheduling rules or assumptions…|描述处理器、任务、调度规则或假设…
+You can also select a model without entering a description.|也可直接选择模型，无需先填写描述。
+Model settings|模型设置
+Choose rules|选择规则
+Choose assumptions|选择假设
+Model selection|模型选择
+Edited · view source|已编辑 · 查看原文
 Proof draft|证明草稿
 Draft view|草稿视图
 Draft|草稿

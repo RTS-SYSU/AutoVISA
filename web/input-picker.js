@@ -1,36 +1,6 @@
-/* Original proof-input editor. The same support table is used at selection and on save. */
+/* One editor transaction. The server replays all selections against the current catalogue. */
 (function(){
-  'use strict';
-  const labels={
-    'global.edf@1':['Global EDF','全局 EDF'],
-    'global.fp@1':['Global FP','全局固定优先级（FP）'],
-    'graph.edf@1':['EDF with dependencies','考虑依赖关系的 EDF'],
-    'body.job@1':['Sequential job','普通串行作业'],
-    'body.dag@1':['Job graph (DAG)','作业图（DAG）'],
-    'arrive.sporadic@1':['Sporadic','偶发任务'],
-    'arrive.periodic@1':['Periodic, every release required','周期任务（每周期必到）'],
-    'arrive.exact@1':['Exact gaps between observed releases','已到达的相邻作业等距'],
-    'policy.fp@1':['Fixed priority (FP)','固定优先级（FP）'],
-    'policy.edf@1':['Earliest deadline first (EDF)','最早截止期优先（EDF）'],
-    'preempt.full@1':['Fully preemptive','完全抢占'],
-    'preempt.segment@1':['Non-preemptive until suspension or completion','运行至挂起或完成'],
-    'ready.pending@1':['All pending jobs','所有待完成作业'],
-    'ready.head@1':['Earliest pending jobs only','仅队首未完成作业'],
-    'ready.eligible@1':['All eligible units','全部未受阻的可执行单元'],
-    'ready.eligibleHead@1':['Eligible units of earliest jobs','仅队首作业中未受阻的单元'],
-    none:['None','无'],allowed:['Allowed','允许'],
-    cores:['Processors','处理器核数'],template:['Model template','模型模板'],
-    arrival:['Arrivals','到达方式'],body:['Job structure','作业结构'],
-    policy:['Scheduling policy','调度策略'],preemption:['Preemption','抢占方式'],
-    readiness:['Ready to run','就绪条件'],suspension:['Self-suspension','自挂起'],
-    sharing:['Mutex use','互斥锁'],assumption:['Additional assumption','附加假设']
-  };
-  const main=['cores','arrival','body','policy'];
-  const extra=['preemption','suspension','sharing','readiness','assumption'];
-  const fields=['template',...main,...extra];
-  const zh=()=>document.documentElement.lang.toLowerCase().startsWith('zh');
-  const tr=(en,cn)=>zh()?cn:en;
-  function label(k){return Object.hasOwn(labels,k)?tr(...labels[k]):String(k);}
+'use strict';
   const template=(c,v)=>Object.hasOwn(c.templates,v.template)?c.templates[v.template]:{};
   const fits=(row,v)=>Object.entries(row).every(([k,x])=>!(k in v)||x===v[k]);
   function supports(c,v){
@@ -54,36 +24,7 @@
     return c.axes[k].filter(x=>supports(c,{...v,[k]:x}));
   }
   if(typeof module!=='undefined'&&module.exports){module.exports={supports,valuesFor};return;}
-  function publicLabel(c,k){
-    return c.names?.[k]?c.names[k]+' ('+k+')':label(k);
-  }
-  function describe(c,v){
-    const lead=[];
-    const fixed=template(c,v);
-    if(v.template)lead.push(publicLabel(c,v.template));
-    if(v.cores)lead.push(v.cores+tr(v.cores===1?' processor':' processors',' 核'));
-    for(const key of ['policy','preemption','readiness']){
-      if(v[key]&&!v.template)lead.push(publicLabel(c,v[key]));
-    }
-    const group=[];
-    if(v.arrival)group.push(publicLabel(c,v.arrival));
-    if(v.body)group.push(label(v.body));
-    for(const key of ['suspension','sharing']){
-      if(v[key])group.push(v[key]==='none'?
-        (key==='sharing'?tr('No mutexes','无互斥锁'):tr('No self-suspension','无自挂起')):
-        (key==='sharing'?tr('Mutexes permitted','允许互斥锁'):tr('Self-suspension permitted','允许自挂起')));
-    }
-    if(v.assumption)group.push(publicLabel(c,v.assumption));
-    if(group.length)lead.push(tr('All tasks (','全部任务（')+group.join(tr(', ','、'))+tr(')','）'));
-    if(c.simple.includes(fixed.readiness||v.readiness)){
-      const pending=[];
-      if(!v.body)pending.push(tr('sequential jobs','普通串行作业'));
-      if(!v.suspension)pending.push(tr('no self-suspension','无自挂起'));
-      if(!v.sharing)pending.push(tr('no mutexes','无互斥锁'));
-      if(pending.length)lead.push(tr('Rule requires ','规则要求')+pending.join(tr(', ','、'))+tr(' (to verify)','（待核实）'));
-    }
-    return lead.join(' · ');
-  }
+
   async function request(type,selection){
     const init=selection?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(selection)}:{};
     const res=await window.WorkspaceStorage.request('/api/input/'+type,{cache:'no-store',...init});
@@ -91,184 +32,322 @@
     return res.json();
   }
 
-  function open(host,original,commit){
-    if(host.querySelector('dialog.av-picker[open]'))return;
-    const dialog=document.createElement('dialog');
-    dialog.className='rx-dialog av-picker';
-    dialog.setAttribute('data-i18n-ignore','');
-    dialog.setAttribute('aria-labelledby','av-picker-title');
-    host.append(dialog);
-    const choose=(q)=>dialog.querySelector(q);
-    const close=()=>dialog.close();
-    let values={},catalog=null,busy=false,stale=false,advanced=false;
-    function caption(task){
-      const map={
-        template:tr('Choose settings individually','逐项选择'),
-        cores:tr('Not specified','暂不确定')
-      };
-      return map[task]||tr('Not specified','暂不确定');
-    }
-    function field(key){
-      const el=document.createElement('label');
-      if(key==='assumption'&&!catalog.axes.assumption.length)el.hidden=true;
-      const title=document.createElement('span');
-      title.textContent=label(key);
-      const select=document.createElement('select');
-      select.name=key;
-      select.add(new Option(caption(key),''));
-      let opts=key==='cores'?[1,2,3,4,6,8,12,16,24,32,48,64]:[...catalog.axes[key]];
-      if(key==='cores'){
-        if(values.cores&&!opts.includes(values.cores))opts.push(values.cores);
-        opts.sort((a,b)=>a-b);
-      }else{
-        const order=Object.keys(labels);
-        const index=x=>order.includes(x)?order.indexOf(x):order.length;
-        opts.sort((a,b)=>index(a)-index(b));
-      }
-      for(const x of opts)select.add(new Option(publicLabel(catalog,x),x));
-      el.append(title,select);
-      if(key==='cores'){
-        select.add(new Option(tr('Other number…','其他核数…'),'other'));
-        const custom=document.createElement('input');
-        custom.type='number';custom.min='1';custom.max=String(Number.MAX_SAFE_INTEGER);custom.step='1';
-        custom.placeholder=tr('Positive integer','请输入正整数');
-        custom.setAttribute('aria-label',tr('Number of processors','处理器数量'));
-        custom.name='customCores';custom.hidden=true;
-        el.append(custom);
-      }
-      return el;
-    }
-    function notice(){
-      const effective={...values,...template(catalog,values)};
-      const msg=[];
-      if(values.template){
-        msg.push(tr('The template sets the scheduling policy, preemption and readiness.','模板已指定调度、抢占和就绪规则。'));
-      }
-      if(catalog.simple.includes(effective.readiness)){
-        msg.push(tr('This rule requires ordinary jobs without suspension or locks.','此就绪规则只适用于无自挂起、无锁的普通作业。'));
-      }else if(values.body==='body.dag@1'){
-        msg.push(tr('DAGs need dependency-aware readiness. This library does not yet support suspending DAGs.','DAG 需考虑前驱是否完成。当前库暂不支持 DAG 自挂起。'));
-      }else if(values.suspension==='allowed'||values.sharing==='allowed'){
-        msg.push(tr('Only readiness rules that account for blocking are available.','仅可选用能处理阻塞的就绪规则。'));
-        if(values.suspension==='allowed')msg.push(tr('Suspending DAGs are not supported yet.','当前库暂不支持 DAG 自挂起。'));
-      }else if(!values.template&&(values.policy||values.preemption||values.readiness)){
-        msg.push(tr('Only matching templates can be selected.','可选模板须与已选规则一致。'));
-      }
-      if(stale)msg.unshift(tr('The library changed. Select again to replace the prior choice.','模型库已变更。重新选择并应用后，才会更新原条目。'));
-      if(values.assumption&&Object.hasOwn(catalog.profiles,values.assumption))
-        msg.push(catalog.profiles[values.assumption]>0?
-          tr('These segments require suspension and ordinary jobs.','这个分段条件需要自挂起及普通作业。'):
-          tr('These segments require ordinary jobs.','这个分段条件只适用于普通作业。'));
-      return msg.join(tr(' ',''));
-    }
-    function refresh(){
-      const fixed=template(catalog,values);
-      for(const key of fields){
-        const el=choose('select[name='+key+']');
-        if(key==='cores')continue;
-        const forced=Object.hasOwn(fixed,key);
-        el.disabled=forced||busy;
-        el.value=fixed[key]||values[key]||'';
-        const allowed=valuesFor(catalog,values,key);
-        for(const op of el.options)op.disabled=!!op.value&&!allowed.includes(op.value);
-      }
-      const count=choose('[name=cores]');
-      const custom=choose('[name=customCores]');
-      custom.hidden=count.value!=='other';
-      const invalid=!custom.hidden&&(!custom.checkValidity()||!values.cores);
-      choose('[data-pick-note]').textContent=notice();
-      choose('[data-pick-apply]').disabled=busy||!Object.keys(values).length||!supports(catalog,values)||invalid;
-      choose('[data-pick-error]').textContent=invalid?tr('Use a positive whole number.','请输入正整数。'):'';
-    }
-    function render(){
-      dialog.innerHTML='<form><header><h2 id="av-picker-title"></h2><button type="button" data-dismiss><i data-lucide="x" aria-hidden="true"></i></button></header>'+
-        '<div class="av-pick-body"><p role="status" data-pick-state></p><fieldset hidden>'+
-        '<div class="av-pick-template"></div><div class="av-pick-grid" data-basic></div>'+
-        '<details><summary></summary><div class="av-pick-grid" data-extra></div></details>'+
-        '<p role="status" id="av-pick-reason" data-pick-note></p></fieldset>'+
-        '<p role="alert" data-pick-error></p></div>'+
-        '<footer><button type="button" data-dismiss></button><button type="submit" class="rx-save" data-pick-apply disabled></button></footer></form>';
-      choose('h2').textContent=original?tr('Change model','更改模型'):tr('Select model','选择模型');
-      choose('[data-dismiss]').setAttribute('aria-label',tr('Close','关闭'));
-      window.lucide?.createIcons({attrs:{width:18,height:18,'stroke-width':1.65}});
-      choose('footer [data-dismiss]').textContent=tr('Cancel','取消');
-      choose('[data-pick-apply]').textContent=original?tr('Update draft','更新草稿'):tr('Add to draft','加入草稿');
-      choose('[data-pick-state]').textContent=tr('Loading models…','正在读取模型…');
-      if(!catalog)return;
-      choose('fieldset').hidden=false;
-      choose('[data-pick-state]').textContent=tr('Task settings apply to all tasks. Leave unknown values open.','任务设置适用于全部任务。未明确的内容可留空。');
-      choose('.av-pick-template').append(field('template'));
-      for(const key of main)choose('[data-basic]').append(field(key));
-      for(const key of extra)choose('[data-extra]').append(field(key));
-      choose('summary').textContent=catalog.axes.assumption.length?
-        tr('Preemption, resources, readiness and assumptions','抢占、资源、就绪与附加假设'):
-        tr('Preemption, resources and readiness','抢占、资源与就绪条件');
-      choose('details').open=advanced;
-      choose('details').ontoggle=()=>{advanced=choose('details').open;};
-      choose('[name=cores]').value=String(values.cores||'');
-      refresh();
-    }
-    function failed(e){
-      if(!dialog.open)return;
-      busy=false;
-      choose('fieldset').disabled=false;
-      if(catalog)refresh();else choose('[data-pick-state]').textContent='';
-      choose('[data-pick-error]').textContent=e.message==='stale'?
-        tr('The library changed. Reopen the picker. Your draft is unchanged.','模型库已变更，请重新打开选择器。原稿未修改。'):
-        tr('Cannot load or save this model. Retry or use Add entry. Your draft is unchanged.','暂时无法读取或保存模型。请重试或手动添加条目。原稿未修改。');
-      if(e.message==='stale')choose('[data-pick-apply]').disabled=true;
-    }
-    dialog.addEventListener('click',e=>{if(e.target.closest('[data-dismiss]'))close();});
-    dialog.addEventListener('input',event=>{
-      const el=event.target;
-      if(!catalog||busy||!el.matches('select,[name=customCores]'))return;
-      const key=el.name==='customCores'?'cores':el.name;
-      if(key==='cores'){
-        const custom=choose('[name=customCores]');
-        const useInput=choose('[name=cores]').value==='other';
-        if(el.name==='cores')custom.value='';
-        const n=useInput?custom.valueAsNumber:Number(el.value);
-        if(Number.isSafeInteger(n)&&n>0)values.cores=n;else delete values.cores;
-        refresh();
-        if(useInput&&el.name==='cores')custom.focus();
-        return;
-      }
-      const next={...values};
-      if(el.value)next[key]=el.value;else delete next[key];
-      if(supports(catalog,next))values=next;
-      refresh();
-    });
-    dialog.addEventListener('submit',async event=>{
-      event.preventDefault();
-      if(!catalog||busy||choose('[data-pick-apply]').disabled||!supports(catalog,values))return;
-      busy=true;choose('fieldset').disabled=true;refresh();
-      const selection={format:'av.selection/1',catalog:catalog.id,scope:'system_and_all_tasks',values};
-      try{
-        const data=await request('selection',selection);
-        if(!dialog.open||!host.isConnected)return;
-        if(data.authority!=='candidate_only'||data.selection.catalog!==catalog.id||
-           !fits(data.selection.values,values)||!fits(values,data.selection.values))throw Error('stale');
-        const body=describe(catalog,values);
-        if(!commit({body,selection:data.selection,anchor:data.anchor}))throw Error('stale');
-        close();
-      }catch(e){failed(e);}
-    });
-    const language=()=>{if(!busy&&catalog)render();};
-    window.addEventListener('autovisa-language-change',language);
-    dialog.onclose=()=>{window.removeEventListener('autovisa-language-change',language);dialog.remove();};
-    render();dialog.showModal();
-    request('choices').then(c=>{
-      if(!dialog.open)return;
-      if(c.format!=='av.choices/1'||!c.supports.length)throw Error('no catalog');
-      if(original){
-        const stored=original.selection;
-        stale=stored?.catalog!==c.id||!supports(c,stored.values);
-        if(!stale)values={...stored.values};
-      }
-      catalog=c;advanced=extra.some(k=>values[k]!==undefined);
-      render();
-      choose('[name=template]').focus({preventScroll:true});
-    }).catch(failed);
+
+const zh=()=>document.documentElement.lang.toLowerCase().startsWith("zh");
+const L=(cn,en)=>zh()?cn:en;
+const esc=v=>String(v??'').replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]));
+const ico=name=>'<i aria-hidden="true" data-lucide="'+name+'"></i>';
+const graphics=()=>window.lucide?.createIcons({attrs:{width:16,height:16,'stroke-width':1.7}});
+const labs={
+  model:['系统模型','System model'],rules:['规则','Rules'],assumptions:['假设','Assumptions'],
+  template:['模型模板','Model template'], cores:['处理器核数','Processors'],unit:['每时隙时长','Duration of one tick'],
+  body:['作业结构','Job structure'],arrival:['到达方式','Arrival pattern'],deadline:['相对截止期','Relative deadlines'],
+  policy:['优先级规则','Priority policy'],preemption:['抢占方式','Preemption'],tie:['同级裁决','Tie-breaking'],
+  dispatch:['派发规则','Dispatch'],order:['同任务作业顺序','Job order within a task'],work:['工作守恒','Work conservation'],
+  suspension:['自挂起','Self-suspension'],sharing:['互斥锁','Mutexes'],readiness:['就绪条件','Readiness'],
+  'global.edf@1':['全局 EDF · 串行作业','Global EDF · sequential jobs'],'global.fp@1':['全局 FP · 串行作业','Global FP · sequential jobs'],'graph.edf@1':['考虑依赖关系的 EDF','EDF with dependencies'],
+  'body.job@1':['普通串行作业','Sequential job'],'body.dag@1':['作业图（DAG）','Job graph (DAG)'],
+  'arrive.sporadic@1':['偶发任务','Sporadic'],'arrive.periodic@1':['周期任务','Periodic'],'arrive.exact@1':['相邻释放等间隔','Exact gaps between observed releases'],
+  'policy.fp@1':['固定优先级（FP）','Fixed priority (FP)'],'policy.edf@1':['最早截止期优先（EDF）','Earliest deadline first (EDF)'],
+  'preempt.full@1':['完全抢占','Fully preemptive'],'preempt.segment@1':['运行至挂起或完成','Until suspension or completion'],
+  'ready.pending@1':['所有待完成作业','All pending jobs'],'ready.head@1':['仅队首未完成作业','Earliest pending jobs'],
+  'ready.eligible@1':['全部满足运行条件的单元','All eligible units'],'ready.eligibleHead@1':['队首作业中可运行的单元','Eligible units of the earliest jobs'],
+  'tie.any@1':['保留全部同级选择','Any tied job'],'tie.id@1':['按可见作业编号裁决','By visible job and vertex ID'],
+  'work.busy@1':['有就绪作业等待时所有核忙','No idle core while ready work waits'],
+  'work.maximal@1':['不能再加入可运行单元','Maximal feasible allocation'],'work.optional@1':['允许空闲','Idling permitted'],
+  'dispatch.strict@1':['在全部就绪单元中比较','Compare all ready units'],'dispatch.feasible@1':['仅与可替换的单元比较','Compare feasible replacements'],
+  'order.serial@1':['早到作业须先完成','Earlier jobs must finish first'],'order.free@1':['不限制先后','No additional order'],
+  none:['无','None'],allowed:['允许','Permitted'],ms:['1 毫秒','1 ms'],us:['1 微秒','1 μs'],ticks:['离散时隙','Discrete ticks'],
+  implicit:['隐式 · D = T','Implicit · D = T'],constrained:['受限 · D ≤ T','Constrained · D ≤ T'],arbitrary:['任意 · D > 0','Arbitrary · D > 0']
+};
+const text=k=>labs[k]?L(...labs[k]):String(k);
+const groups={
+ template:['模板','Templates','panels-top-left',['template']],
+ platform:['处理器与时间','Platform & time','cpu',['cores','unit']],
+ task:['任务模型','Task model','network',['body','arrival','deadline']],
+ rules:['调度规则','Scheduling','git-branch',['policy','preemption','tie','dispatch','order','work']],
+ ready:['就绪与资源','Readiness & resources','list-tree',['readiness','sharing','suspension']],
+ assumption:['附加假设','Assumptions','list-checks',['assumption']]
+};
+const gname=g=>L(...groups[g]);
+const byKey=k=>Object.keys(groups).find(g=>groups[g][3].includes(k))||'assumption';
+
+const explain={
+ 'global.edf@1':['普通串行作业，完全抢占，按截止期排序。','Fully preemptive EDF for sequential jobs.'],
+ 'global.fp@1':['普通串行作业，按任务固定优先级排序。','Sequential jobs with fixed task priorities.'],
+ 'graph.edf@1':['按截止期排序，派发时考虑前驱、锁和作业顺序。','EDF with precedence, locks and job order at dispatch.'],
+ 'arrive.sporadic@1':['相邻释放间隔至少为 T。','Successive releases are at least T apart.'],
+ 'arrive.periodic@1':['从给定相位开始，每个周期都释放作业。','One release every period, starting at the given phase.'],
+ 'arrive.exact@1':['相邻释放间隔为 T，不保证后续一定到达。','Observed releases are T apart. A next release is not required.'],
+ 'body.job@1':['一次释放对应一个串行执行单元。','One sequential unit per release.'],
+ 'body.dag@1':['一个作业包含多个有前驱关系的节点。','Vertices of a job obey precedence constraints.'],
+ 'ready.pending@1':['待完成即可就绪。','Pending implies ready.'],
+ 'ready.head@1':['同一任务中，严格早到的作业必须已完成。','All earlier jobs of the same task must be complete.'],
+ 'ready.eligible@1':['前驱已完成、未挂起且能获得所需的锁。','Predecessors completed, not suspended, locks available.'],
+ 'ready.eligibleHead@1':['还要求同任务先前到达的作业已完成。','In addition, all earlier jobs of that task must be complete.']
+};
+
+labs.assumption=['库中假设','Library assumption'];
+const buckets={model:['template','cores','unit','body','arrival','deadline'],rules:['policy','preemption','readiness','tie','dispatch','order','work'],assumptions:['sharing','suspension','assumption']};
+const presetsFor=(entries,presets)=>new Set(entries.filter(e=>Object.hasOwn(presets,e.inputPreset)&&presets[e.inputPreset].includes(e.body)&&e.type==='global').map(e=>e.inputPreset));
+function display(v,names={}){
+  if(typeof v==='number')return v+L(' 核',v===1?' core':' cores');
+  return names&&Object.hasOwn(names,v)?String(names[v]):text(v);
+}
+function conditions(v,simple){
+  const list=[];
+  if(v.template)list.push(L('模板预设同速单位核、空初态、零开销和全局迁移','Template assumes unit-speed cores, an empty initial state, zero overhead and global migration'));
+  if(simple.includes(v.readiness)){
+    const missing=[!v.body&&L('串行作业','sequential jobs'),!v.suspension&&L('无自挂起','no self-suspension'),!v.sharing&&L('无互斥锁','no mutexes')].filter(Boolean);
+    if(missing.length)list.push(L('就绪规则要求','Readiness requires ')+missing.join(L('、',', ')));
   }
-  window.AutoVISAInput={open};
+  return list;
+}
+function snapshot(c,v){
+  const fixed=template(c,v),full={...v,...fixed};
+  return {fixed,names:Object.fromEntries(Object.values(full).filter(x=>Object.hasOwn(c.names,x)).map(x=>[x,c.names[x]])),simple:c.simple};
+}
+function describe(c,v){
+  const full={...v,...template(c,v)};
+  const parts=[];
+  for(const group in buckets){
+    const rows=buckets[group].filter(k=>full[k]).map(k=>text(k)+' · '+display(full[k],c.names));
+    if(rows.length)parts.push((group==='rules'?text('rules'):group==='model'?text('model'):text('assumptions'))+' — '+rows.join(L('，',', ')));
+  }
+  for(const reason of conditions(full,c.simple))parts.push(L('待核实 · ','To verify · ')+reason);
+  return L('系统及全部任务','System and all tasks')+'\n'+parts.join('\n');
+}
+function rows(meta,bucket,inDialog=false){
+  const v={...meta.selection.values,...meta.fixed};
+  const cells=buckets[bucket].filter(k=>v[k]).map(k=>{
+    const key=byKey(k);
+    const attr=inDialog?'data-group="'+key+'"':'data-rx="configure-'+key+'"';
+    const what=meta.fixed?.[k]?L('来自模板','Template'):L('已选','Selected');
+    return `<button type="button" class="av-value" ${attr}><span>${esc(text(k))}</span><b>${esc(display(v[k],meta.names))}</b>${inDialog?'':'<small>'+what+'</small>'}</button>`;
+  });
+  if(bucket==='assumptions'){
+    for(const item of conditions(v,meta.simple||['ready.head@1','ready.pending@1'])){
+      cells.push(`<p class="av-require">${L('待核实','to verify')} · ${esc(item)}</p>`);
+    }
+  }
+  return cells.join('');
+}
+function reason(c,v,k,x){
+  if(supports(c,{...v,[k]:x}))return '';
+  const fixed=template(c,v);
+  if(fixed[k])return L('由模板指定。解除绑定后可编辑。','Defined by the template. Detach it to edit.');
+  const next={...v,[k]:x}, w={...next,...template(c,next)};
+  if(w.body==='body.dag@1'&&c.simple.includes(w.readiness))return L('这条就绪规则不处理 DAG 前驱关系。','This readiness rule does not account for DAG predecessors.');
+  if(w.body==='body.dag@1'&&w.suspension==='allowed')return L('当前库尚未覆盖自挂起的 DAG。','This library does not cover suspending DAGs.');
+  if(c.simple.includes(w.readiness)){
+    if(w.sharing==='allowed')return L('此规则要求无互斥锁。','This rule requires no mutexes.');
+    if(w.suspension==='allowed')return L('此规则要求无自挂起。','This rule requires no self-suspension.');
+  }
+  if(k==='template'){
+    const conflict=Object.keys(c.templates[x]).find(a=>v[a]&&v[a]!==c.templates[x][a]);
+    if(conflict)return L('请先调整已选的','Change the selected ')+text(conflict);
+  }
+  return L('与当前任务或附加假设不兼容。','Incompatible with this task or assumption.');
+}
+const btn=(attr,body,cls='',extra='')=>`<button type="button" ${attr} class="${cls}" ${extra}>${body}</button>`;
+function open(host,original,commit,group='task',entries=[]){
+  if(host.querySelector('dialog.av-picker[open]'))return;
+  const d=document.createElement('dialog');
+  d.className='rx-dialog av-picker';d.setAttribute('data-i18n-ignore','');d.setAttribute('aria-labelledby','av-picker-title');
+  host.append(d);
+  const q=s=>d.querySelector(s);
+  let presets={},given=new Set(),chosen=new Set();
+  let c,v={},busy=false,stale=false,refreshRequired=false,loading=true,numeric='',tab=Object.hasOwn(groups,group)?group:'task',summary=false;
+  let error='',custom='',scope='',kind='global',adding=false,invalid=false;
+  function choice(k,x){
+    const fixed=template(c,v),on=(fixed[k]||v[k])===x;
+    const why=reason(c,v,k,x);
+    const note=why||(Object.hasOwn(explain,x)?L(...explain[x]):'');
+    const disabled=!!fixed[k]||!!why;
+    const content=`<span class="av-dot"></span><span class="av-label"><strong>${esc(display(x,c.names))}</strong>${note?'<small>'+esc(note)+'</small>':''}</span>${disabled?ico('lock-keyhole'):''}`;
+    return btn(`data-field="${k}" data-choice="${esc(x)}"`,content,'av-option',`aria-pressed="${on}" ${disabled?'disabled':''}`);
+  }
+  function field(k){
+    const fixed=template(c,v);
+    if(k!=='cores'&&!c.axes[k]?.length)return '';
+    const clear=fixed[k]?btn('data-detach',L('解除模板绑定','Detach template'),'av-text'):
+      (v[k]||k==='cores'&&numeric)?btn('data-clear="'+k+'"',L('清除','Clear'),'av-text'):'';
+    const labels=Object.keys(labs);
+    const index=x=>labels.includes(x)?labels.indexOf(x):labels.length;
+    const items=k==='cores'?`<div class="av-count">${btn('data-delta="-1"',ico('minus'),'','aria-label="'+L('减少','Fewer')+'"')}<input name="customCores" type="number" min="1" step="1" max="9007199254740991" placeholder="—" value="${esc(numeric)}" aria-label="${text(k)}">${btn('data-delta="1"',ico('plus'),'','aria-label="'+L('增加','More')+'"')}</div>`:
+      `<div class="av-options ${['template','readiness','body','arrival','assumption'].includes(k)?'av-list':''}">${[...c.axes[k]].sort((a,b)=>index(a)-index(b)).map(x=>choice(k,x)).join('')}</div>`;
+    return `<section class="av-field"><div class="av-key"><h3>${text(k)}</h3>${clear}</div>${items}</section>`;
+  }
+  function customEntry(){
+    const question=L('自定义条目','Custom entry');
+    if(!adding)return btn('data-add',ico('plus')+question,'av-text');
+    const opts={model:text('model'),scheduler:text('rules'),global:L('全系统假设','System-wide assumption'),unscoped:L('局部假设 · 待核实','Local assumption · review scope')};
+    return `<div class="av-extra"><label>${question}<select name="kind">${Object.entries(opts).map(([val,t])=>`<option value="${val}" ${val===kind?'selected':''}>${t}</option>`).join('')}</select></label>
+      <label data-scope-row ${kind==='unscoped'?'':'hidden'}>${L('适用范围','Applies to')}<input name="scope" maxlength="128" value="${esc(scope)}" placeholder="${L('例如，仅任务 τ₂','For example, task τ₂ only')}"></label>
+      <textarea name="custom" aria-label="${question}" rows="3" maxlength="4000" placeholder="${L('记录原文、条件或数学表达式','Original wording, condition or formula')}">${esc(custom)}</textarea>${btn('data-drop',L('取消添加','Discard entry'),'av-text')}</div>`;
+  }
+  function options(){
+    const help={
+      template:L('模板会预填一组规则。也可跳过模板，逐项选择。','Templates supply a set of rules. You can choose individual settings instead.'),
+      platform:L('时隙长度决定数值的单位。未知时留空。','The tick length sets the time scale. Leave it open if unknown.'),
+      task:L('以下条件适用于全部任务。未明确的内容可以留空。','These choices apply to all tasks. Leave unknown fields open.'),
+      rules:L('先确定优先级和抢占方式，其他规则可按需补充。','Choose priority and preemption. Add other rules when needed.'),
+      ready:L('按前驱、挂起与资源条件决定可选规则。','Choices depend on precedence, suspension and resources.'),
+      assumption:L('勾选项会加入全系统假设草稿。未选中表示暂不确定。','Selections become draft assumptions for the system. Unchecked conditions remain unspecified.')
+    };
+    const list=Object.entries(presets).map(([j,pair])=>btn('data-preset="'+esc(j)+'"','<span class="av-box">'+(chosen.has(j)?ico('check'):'')+'</span>'+L(...pair),'av-option','aria-pressed="'+chosen.has(j)+'"')).join('');
+    return `<h2>${gname(tab)}</h2><p>${help[tab]}</p>${groups[tab][3].map(field).join('')}
+      ${tab==='assumption'?'<section class="av-field"><h3>'+L('常用条件草稿 · 可多选','Draft conditions · select any')+'</h3><div class="av-options av-list">'+list+'</div></section>':''}${customEntry()}`;
+  }
+
+  function live(){
+    const meta={...snapshot(c,v),selection:{values:v}};
+    const parts=Object.keys(buckets).map(k=>{
+      let content=rows(meta,k,true);
+      if(k==='assumptions')for(const j of chosen)content+=`<p>${esc(L(...presets[j]))}</p>`;
+      if((k==='model'&&kind==='model'||k==='rules'&&kind==='scheduler'||k==='assumptions'&&['global','unscoped'].includes(kind))&&custom.trim())
+        content+=`<p>${esc(custom.slice(0,140))}${custom.length>140?'…':''}</p>`;
+      return `<section><h3>${text(k)}</h3>${content||'<p>'+L('暂未填写','Not specified')+'</p>'}</section>`
+    });
+    q('.av-live').innerHTML=`<h2>${L('当前选择','Current selection')}</h2>${parts.join('')}`;
+  }
+  function status(){
+    const selected=Object.keys(v).length>0;
+    const changed=Object.keys(presets).some(j=>given.has(j)!==chosen.has(j));
+    const customMissing=adding&&(!custom.trim()||kind==='unscoped'&&!scope.trim());
+    const clear=original&&!stale&&c&&!selected;
+    if(!loading&&!stale)q('[data-pick-note]').textContent=clear?L('应用后将移除原模型选择，保留手写条目和原文引用。','Applying will remove the previous model selection. Handwritten entries and citations are kept.'):'';
+    q('[data-pick-error]').textContent=invalid?L('请输入正整数。','Enter a positive whole number.'):error;
+    q('[data-pick-apply]').disabled=busy||!c||refreshRequired||invalid||customMissing||
+      (!selected&&!changed&&!custom.trim()&&(!original||stale))||!supports(c,v);
+  }
+  function render(retain=false){
+    const y=retain?q('.av-middle')?.scrollTop||0:0;
+    const right=retain?q('.av-live')?.scrollTop||0:0;
+    const title=original?L('更改模型','Change model'):L('选择模型','Select model');
+    const tabs=Object.keys(groups).map(k=>btn('data-group="'+k+'"',ico(groups[k][2])+gname(k),'','aria-pressed="'+(tab===k&&!summary)+'"')).join('');
+    const mobile=Object.keys(groups).map(k=>`<option ${tab===k?'selected':''} value="${k}">${gname(k)}</option>`).join('');
+    const close=L('关闭','Close');
+    d.innerHTML=`<form><header><h2 id="av-picker-title">${ico('sliders-horizontal')}${title}</h2>${btn('data-dismiss',ico('x'),'','aria-label="'+close+'"')}</header>
+      <p role="status" data-pick-note>${loading?L('正在读取模型…','Loading models…'):stale?L('库版本已更新。原选择保留在草稿中，重新选择后才会替换。','Library changed. The old selection stays in the draft until replaced.'):''}</p>
+      ${c?`<fieldset class="av-pick-body ${summary?'av-peek':''}"><nav aria-label="${title}">${tabs}</nav>
+        <div class="av-small-nav"><select name="group" aria-label="${title}">${mobile}</select>${btn('data-summary',summary?L('返回','Back'):L('查看已选','Summary'),'av-text')}</div>
+        <div class="av-middle">${options()}</div><aside class="av-live"></aside></fieldset>`:''}
+      <p role="alert" data-pick-error></p>
+      <footer>${btn('data-reset',L('清空选择','Clear selections'),'av-text',c?'':'hidden')}${btn('data-dismiss',L('取消','Cancel'))}
+      <button type="submit" data-pick-apply class="rx-save" disabled>${ico('check')}${L('应用到模型','Apply to model')}</button></footer></form>`;
+    if(c){
+      live();q('.av-middle').scrollTop=y;q('.av-live').scrollTop=right;
+      q('fieldset').disabled=busy;
+    }
+    status();graphics();
+  }
+  function switchTab(next){
+    tab=next;summary=false;render();
+    const active=q('nav [aria-pressed=true]');
+    (active.offsetWidth?active:q('[name=group]')).focus({preventScroll:true});
+  }
+  d.addEventListener('click',event=>{
+    const b=event.target.closest('button');
+    if(!b||b.disabled)return;
+    if(b.hasAttribute('data-dismiss')){d.close();return;}
+    if(!c||busy||b.type==='submit')return;
+    const a=b.dataset;
+    if(a.group){
+      if(!invalid)switchTab(a.group);
+      else q('[name=customCores]')?.focus();
+      return;
+    }
+    if('summary' in a){summary=!summary;render(true);q('[data-summary]').focus();return;}
+    if('reset' in a){v={};numeric='';invalid=false;chosen=new Set(given);summary=false;}
+    else if('detach' in a){
+      for(const [k,x] of Object.entries(template(c,v)))if(Object.hasOwn(c.axes,k))v[k]=x;
+      delete v.template;
+    }else if('clear' in a){
+      delete v[a.clear];if(a.clear==='cores'){numeric='';invalid=false;}
+    }else if(a.field){
+      const next={...v,[a.field]:a.choice};
+      if(!supports(c,next))return;
+      v=next;
+    }else if(a.delta){
+      v.cores=Math.max(1,Math.min(Number.MAX_SAFE_INTEGER,(v.cores||0)+Number(a.delta)));
+      numeric=String(v.cores);invalid=false;
+    }else if('preset' in a){
+      const index=a.preset;if(chosen.has(index))chosen.delete(index);else chosen.add(index);
+    }else if('add' in a){
+      adding=true;kind=['rules','ready'].includes(tab)?'scheduler':tab==='assumption'?'global':'model';
+    }else if('drop' in a){adding=false;custom='';scope='';}
+    else return;
+    error='';render(true);
+    if(a.field)q('[data-choice="'+CSS.escape(a.choice)+'"][data-field="'+a.field+'"]')?.focus({preventScroll:true});
+    if('preset' in a)q('[data-preset="'+a.preset+'"]').focus({preventScroll:true});
+    if('add' in a)q('[name=custom]').focus();
+    if(a.delta)q('[data-delta="'+a.delta+'"]').focus({preventScroll:true});
+  });
+  d.addEventListener('change',event=>{
+    if(event.target.name==='group'){
+      if(!invalid)switchTab(event.target.value);
+      else {event.target.value=tab; q('[name=customCores]')?.focus();}
+    }
+  });
+  d.addEventListener('input',event=>{
+    if(!c||busy)return;
+    const el=event.target;
+    if(el.name==='customCores'){
+      numeric=el.value;invalid=!el.validity.valid||Boolean(numeric)&&!Number.isSafeInteger(el.valueAsNumber);
+      if(numeric&&!invalid)v.cores=el.valueAsNumber;else delete v.cores;
+    }else if(el.name==='custom')custom=el.value;
+    else if(el.name==='kind'){kind=el.value;q('[data-scope-row]').hidden=kind!=='unscoped';}
+    else if(el.name==='scope')scope=el.value;
+    else return;
+    error='';live();status();
+  });
+  function failed(e){
+    if(!d.open)return;
+    busy=false;loading=false;refreshRequired=e.message==='stale';
+    error=refreshRequired?L('模型库或草稿已变更。请重新打开选择器。','The library or draft changed. Reopen the selector.'):
+      L('暂时无法读取或保存模型。请重试或添加条目。','Cannot load or save this model. Try again or add an entry.');
+    render(true);
+  }
+  d.addEventListener('submit',async event=>{
+    event.preventDefault();
+    if(!c||busy||q('[data-pick-apply]').disabled||!supports(c,v))return;
+    busy=true;q('fieldset').disabled=true;q('[data-reset]').disabled=true;status();
+    try{
+      let result=original&&!stale?{clear:true}:null;
+      if(Object.keys(v).length){
+        const selection={format:'av.selection/2',catalog:c.id,scope:'system_and_all_tasks',values:v};
+        const data=await request('selection',selection);
+        if(data.authority!=='candidate_only'||data.selection.catalog!==c.id||data.selection.format!==selection.format||
+           !fits(v,data.selection.values)||!fits(data.selection.values,v))throw Error('stale');
+        result={body:describe(c,v),meta:{selection:data.selection,anchor:data.anchor,...snapshot(c,v)}};
+      }
+      if(!d.open||!host.isConnected)return;
+      const notes=Array.from(chosen).filter(j=>!given.has(j)).map(j=>({type:'global',body:L(...presets[j]),inputPreset:j}));
+      if(custom.trim())notes.push({type:kind,body:custom.trim(),note:kind==='unscoped'?scope.trim():''});
+      if(!commit(result,notes,new Set([...given].filter(j=>!chosen.has(j)))))throw Error('stale');
+      d.close();
+    }catch(e){failed(e);}
+  });
+  const language=()=>{if(!busy)render(true);};
+  window.addEventListener('autovisa-language-change',language);
+  d.onclose=()=>{window.removeEventListener('autovisa-language-change',language);d.remove();};
+  render();d.showModal();
+  request('choices').then(data=>{
+    if(!d.open)return;
+    if(!data.extended||data.extended.format!=='av.choices/2'||!data.extended.supports.length)throw Error('catalog');
+    c=data.extended;presets=c.draft_conditions||{};
+    given=presetsFor(entries,presets);chosen=new Set(given);
+    if(original){
+      const stored=original.selection;
+      const old=stored?.format==='av.selection/1'&&stored.catalog===data.id&&supports(data,stored.values);
+      const current=stored?.format==='av.selection/2'&&stored.catalog===c.id&&supports(c,stored.values);
+      stale=!(old||current)||stored.scope!=='system_and_all_tasks';
+      if(!stale)v={...stored.values};
+    }
+    numeric=v.cores?String(v.cores):'';
+    loading=false;switchTab(tab);
+  }).catch(failed);
+}
+window.AutoVISAInput={open,rows};
 })();
