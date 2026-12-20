@@ -14,6 +14,12 @@ GitHub 的[实时提交记录](https://github.com/RTS-SYSU/AutoVISA/commits/dev/
 
 <!-- commit history -->
 
+- 2026-12-20 · ZH-Ther · Extract cited scheduling models into reviewable project candidates and prefill compatible choices ([cd5f4f7](https://github.com/RTS-SYSU/AutoVISA/commit/cd5f4f7812e97874303f71e8e7cb5d86e616dc90)) <!-- commit:cd5f4f7812e97874303f71e8e7cb5d86e616dc90 -->
+  - 文件变更：新增 skills/extract-scheduling-model/SKILL.md、新增 skills/extract-scheduling-model/checkpoints.json、修改 skills/workflows.json、修改 tools/ai-registry.cjs、修改 tools/ai-runtime.cjs，共涉及 11 个文件。
+  - 文件变更：tools/ai-registry.cjs 的函数变动涉及 normalize、inventory。
+  - 文件变更：tools/ai-runtime.cjs 的函数变动涉及 methodSkill、publicPlan。
+  - 文件变更：tools/openai-service.cjs 的函数变动涉及 draft。
+
 - 2026-12-20 · ZH-Ther · Allow ordered per-function skills and optional agents with confirmed atomic unbinding ([bc95e2f](https://github.com/RTS-SYSU/AutoVISA/commit/bc95e2f98ce481ba3dad8109f0bd3c975fb1a27c)) <!-- commit:bc95e2f98ce481ba3dad8109f0bd3c975fb1a27c -->
   - 文件变更：修改 input/avinput/agent.py、修改 input/avinput/authoring.py、修改 input/avinput/harness.py、修改 input/avinput/management.py、修改 skills/workflows.json，共涉及 16 个文件。
   - 文件变更：tools/ai-registry.cjs 的函数变动涉及 effectiveSkills、layersFor、scopeFor、validate。
