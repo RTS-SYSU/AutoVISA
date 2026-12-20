@@ -10,7 +10,7 @@ from avinput.library import Library
 from avinput.selection import catalog, preparation_catalog, project
 
 
-def call(req,store,control=False):
+def call(req,store,control=False,*,include_release=False):
     shape(req,["op","data"])
     op,body=req["op"],req["data"]
     if control:
@@ -19,17 +19,18 @@ def call(req,store,control=False):
     need(op in ("choices","selection"),"unknown_operation")
     if store.is_file():
         from avinput.management import runtime
-        lib=runtime(store)[0]
+        lib,_,revision=runtime(store,with_release=True)
     else:
-        lib=Library()
+        lib,revision=Library(),0
+    metadata={"revision":revision} if include_release else {}
     if op=="choices":
         shape(body,[])
         base=catalog(lib)
-        return {**base,"extended":preparation_catalog(lib,base)}
+        return {**base,"extended":preparation_catalog(lib,base),**metadata}
     out=project(body,None,lib)
     # The browser gets a candidate plus a replay anchor. No guesses about
     # freeform notes, task identities, quantities or source confirmations.
-    return {"selection":out["selection"],"anchor":out["mir"]["id"],
+    return {**metadata,"selection":out["selection"],"anchor":out["mir"]["id"],
             "pending":out["pending_scope"],"authority":out["authority"]}
 
 
@@ -37,7 +38,7 @@ if __name__=="__main__":
     try:
         need(len(sys.argv)==3 and sys.argv[1] in ("editor","control"),"invalid_channel")
         req=parse(sys.stdin.buffer.read(300001))
-        answer={"ok":True,"value":call(req,Path(sys.argv[2]),sys.argv[1]=="control")}
+        answer={"ok":True,"value":call(req,Path(sys.argv[2]),sys.argv[1]=="control",include_release=True)}
     except Invalid as exc:
         answer={"ok":False,"code":exc.code[:80]}
     except Exception:

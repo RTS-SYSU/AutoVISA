@@ -25,7 +25,7 @@ function serveFile(res,file){
   res.end(data);
 }
 
-async function listen(port,operator,{clock=Date.now,issue=code=>console.log('Input admin sign-in code (local, single use): '+code)}={}){
+async function listen(port,operator,{workspacePort=null,clock=Date.now,issue=code=>console.log('Input admin sign-in code (local, single use): '+code)}={}){
   if(!operator||!Number.isInteger(port)||port<1||port>65535)throw Error('A distinct local port and SQLite workspace are required.');
   const origin='http://127.0.0.1:'+port;
   let login='',until=0,attempts=0,reset=0,session,active=0;
@@ -66,7 +66,7 @@ async function listen(port,operator,{clock=Date.now,issue=code=>console.log('Inp
         // future sign-in. A new sign-in revokes the prior session.
         rotate();
         res.setHeader('Set-Cookie','av_read='+session.read+'; HttpOnly; SameSite=Strict; Path=/read/; Max-Age=3600');
-        return respond(res,200,{ticket:session.id,reader:hasReader(),ttlMs:session.expires-clock()});
+        return respond(res,200,{ticket:session.id,reader:hasReader(),workspacePort,ttlMs:session.expires-clock()});
       }
       const permitted=()=>valid()&&equal(req.headers['x-av-session'],session.id);
       if(!permitted())throw fault('expired',401);
@@ -82,7 +82,7 @@ async function listen(port,operator,{clock=Date.now,issue=code=>console.log('Inp
         }
         if(!data||typeof data!=='object'||Array.isArray(data))throw fault('bad_request');
         if(accountOps.has(op))return respond(res,200,await operator(op,data));
-        if(['ai-inventory','ai-save','ai-publish','ai-preview','ai-version','ai-export'].includes(op))
+        if(['ai-inventory','ai-save','ai-publish','ai-preview','ai-version','ai-export','ai-inspect','ai-discard'].includes(op))
           return respond(res,200,require('./ai-registry.cjs').control(op,data));
         if(!registryOps.has(op))throw fault('not_found',404);
         return respond(res,200,await call('control',op,data));

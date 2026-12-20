@@ -292,6 +292,9 @@ Skills|技能
 Published skills|已发布技能
 New private skill|新建个人技能
 Undo model change|撤销模型修改
+Review model choices|核对模型选项
+Local condition|局部条件
+Some quotes could not be located.|部分引文无法定位。
 The source changed. Extract again.|原文已变更，请重新提取。
 The draft changed. Review new suggestions before merging.|草稿已修改，请先核对新增建议。
 Private skills|个人技能

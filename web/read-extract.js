@@ -329,6 +329,7 @@
         for(const ext of additional)this.notes.entries.push({...newEntry(ext.type,ext.body),...ext});
         this.view='draft';
         for(const key of ['model','rules','assumptions','unscoped'])this.folded.delete(key);
+        this.canPrefill=false;
         this.undoSelection.after=JSON.stringify(this.notes.entries);
         this.persist();this.side();
         this.host.closest('#av-module-page')?.querySelector('.av-model-open')?.focus({preventScroll:true});
@@ -465,6 +466,11 @@
       const body=proposal.body.trim();
       const entry=newEntry(defaults[proposal.kind],body,spans.map(span=>this.doc.id+':'+span.join(':')));
       if(['model','assumptions'].includes(proposal.kind)&&proposal.evidence){
+        const {scope,category}=proposal.evidence;
+        if(scope&&scope!=='system'){
+          entry.type='unscoped';
+          entry.note=scope==='local'?'Local condition':'Scope to review';
+        }else if(category==='rules')entry.type='scheduler';
         entry.paperEvidence={...proposal.evidence,body:entry.body,type:entry.type};
       }
       if(proposal.kind==='analysis'){
@@ -484,6 +490,7 @@
       }
       this.pending.length=0;
       this.message='Added '+entries.length+' suggestion'+(entries.length===1?'':'s')+' to the draft.';
+      this.canPrefill=window.AutoVISAInput?.sourceFacts(entries,this.a.docs||[]).length>0;
       this.persist();this.side();
       this.host.querySelector('.rx-status').focus();
     }
@@ -497,10 +504,11 @@
       }
       side.innerHTML=`${this.a.manual?'':'<div class="rx-actions">'+button('auto',this.busy?'Extracting…':'Extract from paper','sparkles','rx-primary')+button('settings','Extraction AI setup','settings-2','rx-icon')+'</div>'}
       <p class="rx-status" role="status" tabindex="-1">${escape(this.message)}</p>
+      ${this.canPrefill&&this.view==='draft'?button('configure-task','Review model choices','sliders-horizontal'):''}
       ${this.undoSelection?button('undo-selection','Undo model change','undo-2'):''}
       ${!this.a.manual&&!this.notes.entries.length?'<p class="rx-help">Select a passage in the paper to add it to the draft.</p>':''}
       ${(this.view==='analysis-view'?['analysis','goal']:['model','rules','assumptions','unscoped']).map(k=>this.group(k,false)).join('')}
-      ${this.pending.length?`<section class="rx-proposals"><header class="rx-proposal-heading"><h3>Suggested additions · ${this.pending.length}</h3>${button('accept-all','Accept all','list-checks','rx-accept-all')}</header>${this.pending.map((p,i)=>`<article><small>${labels[p.kind]} · p. ${this.pageOf(p.anchor[0])}</small>${this.a.markdown(p.body)}<div>${button('accept-'+i,'Review & accept','check')}${button('dismiss-'+i,'Dismiss','x')}</div></article>`).join('')}</section>`:''}`;
+      ${this.pending.length?`<section class="rx-proposals"><header class="rx-proposal-heading"><h3>Suggested additions · ${this.pending.length}</h3>${button('accept-all','Accept all','list-checks','rx-accept-all')}</header>${this.pending.map((p,i)=>`<article><small>${p.evidence?.category==='rules'?'Rules':labels[p.kind]}${p.evidence?.scope==='local'?' · Local condition':p.evidence?.scope==='unknown'?' · Scope to review':''} · <button type="button" class="rx-cite" data-cite="${escape(this.doc.id+':'+p.anchor.join(':'))}">p. ${this.pageOf(p.anchor[0])}</button></small>${this.a.markdown(p.body)}<div>${button('accept-'+i,'Review & accept','check')}${button('dismiss-'+i,'Dismiss','x')}</div></article>`).join('')}</section>`:''}`;
       if(!this.a.manual)side.querySelector('[data-rx=auto]').disabled=!!this.busy;
       for(const b of side.querySelectorAll('[data-cite]')){
         const [id,from]=b.dataset.cite.split(':'),doc=this.a.docs.find(d=>d.id===id);
@@ -599,14 +607,18 @@
           const items=k==='goal'&&result.targets?.length?result.targets:result.fields?.[k]||[];
           for(const item of items){
             if(!item.markdown?.trim()||!Array.isArray(item.anchor))continue;
-            if(this.pending.some(p=>p.kind===k&&p.body===item.markdown&&p.anchor.join()===item.anchor.join()))continue;
             const loc=originalDoc+':'+item.anchor.join(':');
             const evidence={loc,document:version,unit:this.pageOf(item.anchor[0]),quote:text.slice(...item.anchor),
+              category:item.category,scope:item.scope,choices:item.choices,
               release:result.publication?.revision??null,skills:result.publication?.skills||[],changed};
+            const same=e=>e?.loc===loc&&e?.document===version&&e?.scope===item.scope&&e?.category===item.category&&JSON.stringify(e.choices)===JSON.stringify(item.choices);
+            if(this.pending.some(p=>p.kind===k&&p.body===item.markdown&&same(p.evidence))||
+              this.notes.entries.some(e=>e.body===item.markdown&&same(e.paperEvidence)))continue;
             this.pending.push({kind:k,body:item.markdown,anchor:item.anchor,basis:item.basis,evidence});added++;
           }
         }
         this.message=changed?'The draft changed. Review new suggestions before merging.':added?'Review the suggested additions below.':'No new source-linked suggestions.';
+        if(result.skipped)this.message+=' Some quotes could not be located.';
         if(!this.a.save())this.warnStorage();
       }catch(err){this.message=err.message||'Extraction failed.';}
       finally{this.busy=false;if(!this.closed)this.side();}

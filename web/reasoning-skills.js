@@ -109,7 +109,7 @@ function createReasoningSkills({skillUsage,request,esc,render,context,openRecord
     const [stage,icon]=cardStages[skill.stage];
     return `<button type="button" class="skill-card" data-skill-action="details" data-skill-id="${esc(skill.id)}">
       <span class="skill-card-top"><span class="skill-card-icon"><i aria-hidden="true" data-lucide="${icon}"></i></span><i aria-hidden="true" data-lucide="chevron-right"></i></span>
-      <strong ${skill.builtin?'':'data-i18n-ignore'}>${esc(skill.name)}</strong><span class="skill-card-stage">${stage}</span></button>`;
+      <strong ${skill.builtin?'':'data-i18n-ignore'}>${esc(skill.name)}</strong><span class="skill-card-stage">${stage} · v${esc(String(skill.version))}</span></button>`;
   }
   /** @returns {string} Resource cards in workflow order, followed by user-created skills. */
   function libraryPage(){
@@ -117,7 +117,7 @@ function createReasoningSkills({skillUsage,request,esc,render,context,openRecord
     const entries=latest();
     function grid(skills){return '<div class="skill-grid">'+skills.map(skillCard).join('')+'</div>';}
     const custom=entries.filter(s=>!s.builtin);
-    return '<div class="skill-library"><header class="av-title"><h2>Published skills</h2><div>'+button('refresh','Refresh')+button('new','New private skill')+'</div></header>'+
+    return '<div class="skill-library"><header class="av-title"><h2><span>Published skills</span> <small data-i18n-ignore>R'+esc(catalog.publication?.revision??0)+'</small></h2><div>'+button('refresh','Refresh')+button('new','New private skill')+'</div></header>'+
       grid(entries.filter(s=>s.builtin))+(custom.length?'<h2>Private skills</h2>'+grid(custom):'')+'</div>';
   }
   /** @param {object} skill Catalog entry with the instructions used by its execution stage. */
@@ -405,5 +405,5 @@ function createReasoningSkills({skillUsage,request,esc,render,context,openRecord
     };
     status.textContent='';show();
   }
-  return {libraryPage,toolbar,evidence,handle,configureAI};
+  return {libraryPage,toolbar,evidence,handle,configureAI,refreshCatalog:()=>load(true).catch(()=>{})};
 }

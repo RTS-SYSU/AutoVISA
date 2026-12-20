@@ -19,13 +19,24 @@ const resultKinds = ['model','assumptions','analysis',...targetKinds,'evaluation
 const statements = {type:'array', items:record({...citation, section:{type:'string',enum:resultKinds}, title:{type:'string'}, markdown:{type:'string'}})};
 const schema = record({contributions:{type:'array',items:record({...citation,statements})}});
 
+// Same per-statement citation contract. Optional selection hints never change
+// the section, the proof target, or the authority of a source passage.
+const choices=['arrive.sporadic@1','arrive.periodic@1','body.dag@1','body.job@1',
+  'policy.edf@1','policy.fp@1','preempt.full@1','deadline.implicit','deadline.constrained',
+  'suspension.none','suspension.allowed','sharing.none','sharing.allowed'];
+const modelInputs={type:'array',items:record({...citation,
+  category:{type:'string',enum:['model','rules','assumptions']},
+  scope:{type:'string',enum:['system','local','unknown']},
+  choices:{type:'array',items:{type:'string',enum:choices}}})};
+const modelSchema=record({...schema.properties,modelInputs});
+
 /** @param {string} message Actionable extraction diagnostic. */
 function invalid(message) { return Object.assign(Error(message), {status:422}); }
 
 /** @param {object} output Contribution groups returned by the model.
  * @param {string[]} units Numbered original PDF text units.
  * @returns {object} Editable MSA fields with citations into the original text. */
-function review(output, units) {
+function review(output, units, annotated=false) {
   if (!Array.isArray(output?.contributions)) throw invalid('Invalid paper contribution response.');
   const fields = Object.fromEntries(sections.map(section => [section, []]));
   /** Formal claims stay selectable; only the first primary enters the initial draft. */
@@ -57,12 +68,30 @@ function review(output, units) {
       } else fields[item.section].push(statement);
     }
   }
+  let skipped=0;
+  if(annotated&&Array.isArray(output.modelInputs)){
+    for(const item of output.modelInputs.slice(0,200)){
+      if(!['model','rules','assumptions'].includes(item?.category)){skipped++;continue;}
+      let anchor;
+      try{anchor=locate(item);}catch{skipped++;continue;}
+      const scope=['system','local'].includes(item.scope)?item.scope:'unknown';
+      const section=item.category==='assumptions'?'assumptions':'model';
+      const match=fields[section].find(s=>s.anchor.join()===anchor.join());
+      const row=match||{anchor,markdown:item.quote.trim()};
+      const conflict=row.scope&&(row.scope!==scope||row.category!==item.category);
+      row.scope=conflict?'unknown':scope;
+      row.category=item.category;
+      row.choices=row.scope==='system'&&Array.isArray(item.choices)?
+        [...new Set([...(row.choices||[]),...item.choices.filter(x=>choices.includes(x))])].sort():[];
+      if(!match)fields[section].push(row);
+    }
+  }
   const first = targets.find(item=>item.kind==='primary_target');
   if (first) fields.goal.push(first);
   if (!targets.length && !notes.length && !sections.some(section => fields[section].length))
     throw invalid('No original contribution with supporting evidence was identified. Review the PDF or select passages manually.');
-  return {fields,targets,notes};
+  return {fields,targets,notes,...(skipped?{skipped}:{})};
 }
 /** Read-only Resources entry backed by the same instructions sent to the model. */
 const resource = {id:name, name:'Extract paper contributions', stage:'extraction', version:2, builtin:true, instructions};
-module.exports = {name, instructions, schema, review, resource, targetSkill};
+module.exports = {name, instructions, schema, modelSchema, review, resource, targetSkill};

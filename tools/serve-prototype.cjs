@@ -129,7 +129,7 @@ async function start() {
   server.listen(port, "127.0.0.1", async () => {
     console.log(`AutoVISA workspace: ${site?.origin || `http://127.0.0.1:${port}`}/ (accounts: ${connectionString?"PostgreSQL":"SQLite"})`);
     if(adminPort){
-      try {admin=await require('./input-admin.cjs').listen(adminPort,auth.localOperator);}
+      try {admin=await require('./input-admin.cjs').listen(adminPort,auth.localOperator,{workspacePort:port});}
       catch {console.error('Input developer console could not start. Check the admin port.');process.exitCode=1;server.close();}
     }
   });

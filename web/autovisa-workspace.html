@@ -1896,13 +1896,16 @@
    */
   function syncArgumentLink(version,step){
     const url=new URL(location.href);
-    url.search=new URLSearchParams({view:state.page==='runs'?'derivation-record':'derivation',project:project.name,run:String(state.activeId),version:String(version)});
+    url.search=new URLSearchParams({view:state.page==='runs'?'derivation-record':'derivation',project:project.id,run:String(state.activeId),version:String(version)});
     if(step)url.searchParams.set('step',step);
     const view=reasoningViews.get(argumentKey(project.irKeys?.[state.activeId],version));
     if(view?.lemma)url.searchParams.set('lemma',view.lemma);
     if(view?.goalContext)url.searchParams.set('goal',view.goalContext);
     if(Number.isInteger(view?.pairIndex))url.searchParams.set('route',String(view.pairIndex));
-    history.replaceState(null,'',url);
+    if(!applyingURL){
+      history[pagePending?'pushState':'replaceState'](null,'',url);
+      pagePending=false;
+    }
   }
   /** @param {object} active Selected run. @param {boolean} detail Open the complete run record. */
   function argumentPage(active,detail=false){
@@ -2125,28 +2128,48 @@
    * @returns {void}
    */
   let auditRecord=null,leaveAudit=null;
+  // Write history once after openProject and navigate have resolved the destination.
+  const tabRoutes={
+    resources:['resourceTab',['skills','libraries','models']],
+    settings:['settingsTab',['general','models','proof']],
+    runs:['runTab',['summary','proof-details','derivation','ir','versions','usage','compare']],
+    verification:['verificationTab',['status','obligations','audit','log']]
+  };
+  let pagePending=false,applyingURL=false;
+  function writePage(){
+    if(!pagePending||applyingURL)return;
+    pagePending=false;
+    const page=state.page;
+    if(page==='resources'&&state.resourceTab==='skills')void skillUI.refreshCatalog();
+    const query=creating?new URLSearchParams({start:'new'}):new URLSearchParams({view:page==='expert-audit'?'audit':page==='modeling'?'msa':page});
+    if(!creating){
+      if(auditRecord&&page==='expert-audit')query.set('completion',auditRecord);
+      else if(projectPages.includes(page)&&project.id)query.set('project',project.id);
+      if(page==='verification'&&!state.activeId&&selectedDocument()?.paperVerification)query.set('paper',selectedDocument().id);
+      if((Object.hasOwn(runPages,page)||page==='runs'||page==='expert-audit'&&!(project.manualCanvasId||project.paperCanvasId))&&state.activeId&&!auditRecord){
+        query.set('run',String(state.activeId));
+        const version=argumentVersions.get(project.irKeys?.[state.activeId]);
+        if(version)query.set('version',String(version));
+      }
+      if(tabRoutes[page]){
+        const [field,valid]=tabRoutes[page];
+        if(valid.includes(state[field]))query.set('tab',state[field]);
+      }
+    }
+    const path='?'+query;
+    if(location.search!==path){
+      const replace=new URLSearchParams(location.search).get('start')==='new';
+      history[replace?'replaceState':'pushState'](null,'',path);
+    }
+  }
   function navigate(page){
     if(!pages[page])return;
     if(page!=='expert-audit')auditRecord=null;
-    if(creating && new URLSearchParams(location.search).get('start')==='new'){
-      history.replaceState(null,'','?view=projects');
-    }
-    if(['canvas','sources','documents','reasoning'].includes(page) && project.id)history.replaceState(null,'','?'+new URLSearchParams({view:page,project:project.id}));
-    else if(['canvas','sources','documents','reasoning'].includes(new URLSearchParams(location.search).get('view')))history.replaceState(null,'',location.pathname);
-    if(page==='expert-audit'){const url=new URLSearchParams({view:'audit'});if(project.id&&!auditRecord)url.set('project',project.id);if(auditRecord)url.set('completion',auditRecord);history.replaceState(null,'','?'+url);}
-    else if(['audit','expert-audit'].includes(new URLSearchParams(location.search).get('view')))history.replaceState(null,'',location.pathname);
+    pagePending=true;
     paperPane='report';
     reportCitation='';
     if(creating)projectDraft=blankProjectDraft();
     creating=false;state.page=page;
-    if(page==='verification'&&!state.activeId&&selectedDocument()?.paperVerification){
-      history.replaceState(null,'','?'+new URLSearchParams({view:page,project:project.id,paper:selectedDocument().id}));
-    }else if(['verification','expert-audit'].includes(page)&&state.activeId&&!auditRecord&&!(page==='expert-audit'&&(project.manualCanvasId||project.paperCanvasId))){
-      const query=new URLSearchParams({view:page,project:project.id,run:state.activeId});
-      const version=argumentVersions.get(project.irKeys?.[state.activeId]);
-      if(version)query.set('version',version);
-      history.replaceState(null,'','?'+query);
-    }
     feedback='';
     root.querySelector('.mobile-nav').open=false;
   }
@@ -2278,6 +2301,7 @@
   }
 
   function render(){
+    writePage();
     const studio=document.getElementById('proof-studio');
     const canvas=state.page==='canvas' && Boolean(project.id);
     studio.hidden=!canvas;
@@ -2806,7 +2830,7 @@
       if(button.dataset.page==='modeling')state.reviewing=false;
       navigate(button.dataset.page==='compare'?'runs':button.dataset.page);
     }
-    if(button.dataset.tabField){state[button.dataset.tabField]=button.dataset.tabValue;feedback='';}
+    if(button.dataset.tabField){state[button.dataset.tabField]=button.dataset.tabValue;feedback='';if(tabRoutes[state.page]?.[0]===button.dataset.tabField)pagePending=true;}
     if(button.dataset.openStage){if(state.page!=='derivation')state.route=recordFor(state.activeId).route;navigate('derivation');selectStage(button.dataset.openStage,Number(button.dataset.openOutput||0));state.view='workflow';state.focus=false;}
     switch(button.dataset.moduleAction){
       case 'import-mode':state.documentTab='pdf';break;
@@ -2815,7 +2839,7 @@
       case 'source-pane':inputPane='source';break;
       case 'inputs-pane':inputPane='inputs';break;
       case 'scope-option':chooseTimeScope();return;
-      case 'new-project':projectDraft=blankProjectDraft();creating=true;history.replaceState(null,'','?start=new');break;
+      case 'new-project':projectDraft=blankProjectDraft();creating=true;pagePending=true;break;
       case 'prosa':openProject(projects.find(item=>item.id==='example'));selectRun(3);state.route='prosa';navigate('derivation');selectStage('proof');state.view='workflow';break;
       case 'revise':prepareDraft();editFields();break;
       case 'enter-fields':editFields();break;
@@ -2954,6 +2978,9 @@
   }catch{/* A fresh tab can run without storage. */}
   /** Optional deep link to a locally stored project and immutable run. */
   let argumentStart=null;
+  function readPage(){
+    applyingURL=true;creating=false;auditRecord=null;argumentStart=null;
+    try{
   const targetParams=new URLSearchParams(location.search);
   if(targetParams.get('view')==='help'){
     targetParams.set('view','projects');
@@ -2992,6 +3019,14 @@
       state.runTab=({'derivation-record':'derivation','proof-details':'proof-details',ir:'ir'})[targetParams.get('view')]||'summary';state.modelTab='model';navigate(({msa:'modeling',derivation:'derivation',verification:'verification','expert-audit':'expert-audit',overview:'overview'})[targetParams.get('view')]||'runs');}}
   }
   if(targetParams.get('view')==='projects'||(targetParams.has('project')&&!projects.some(item=>item.id===targetParams.get('project')||item.name===targetParams.get('project'))))navigate('projects');
+  if(targetParams.get('view')==='settings')navigate('settings');
+  if(['overview','modeling','runs','msa','verification','derivation'].includes(targetParams.get('view'))&&!targetParams.has('paper')){
+    const target=projects.find(p=>p.id===targetParams.get('project')||p.name===targetParams.get('project'));
+    if(target){
+      openProject(target);
+      navigate(targetParams.get('view')==='msa'?'modeling':targetParams.get('view'));
+    }
+  }
   if(targetParams.get('view')==='skills'){navigate('resources');state.resourceTab='skills';}
   if(['expert-audit','runs','resources'].includes(targetParams.get('view'))&&!targetParams.has('run')){
     const owner=projects.find(p=>p.id===targetParams.get('project'));
@@ -3006,6 +3041,17 @@
     navigate('expert-audit');
   }
   if(new URLSearchParams(location.search).get('start')==='new'){navigate('projects');creating=true;}
+    const tab=tabRoutes[state.page];
+    if(tab&&tab[1].includes(targetParams.get('tab')))state[tab[0]]=targetParams.get('tab');
+    }finally{applyingURL=false;pagePending=false;}
+  }
+  readPage();
+  if(!location.search){pagePending=true;writePage();}
+  window.addEventListener('popstate',()=>{
+    readPage();
+    root.querySelector('#rt-search').value=state.query;
+    render();remember();
+  });
   root.querySelector('#rt-search').value=state.query;
   render();
   const drawOnLoad=()=>{

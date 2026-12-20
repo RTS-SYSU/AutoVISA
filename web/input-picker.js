@@ -44,6 +44,35 @@
     const m=s.match(/^(?:the system has ([1-9]\d{0,5}) processors|系统有\s*([1-9]\d{0,5})\s*个处理器)$/i);
     return m?{cores:Number(m[1]||m[2])}:sentences.find(([re])=>re.test(s))?.[1]||{};
   }
+  // A suggestion needs both a registered choice and a literal cue in the source.
+  // Cue checks are deliberately conservative. Free-form ambiguity stays editable.
+  const cues=[
+    ['arrive.sporadic@1','arrival',/\bsporadic\b|偶发/i],
+    ['arrive.periodic@1','arrival',/\bperiodic\b|周期任务/i],
+    ['body.dag@1','body',/\bDAGs?\b|directed acyclic graph|有向无环图/i],
+    ['body.job@1','body',/\bsequential (?:jobs?|tasks?)\b|串行作业/i],
+    ['policy.edf@1','policy',/\bEDF\b|earliest[ -]deadline[ -]first|最早截止期优先/i],
+    ['policy.fp@1','policy',/\bfixed[ -]priority\b|\bFP\b|固定优先级/i],
+    ['preempt.full@1','preemption',/\bfully[ -]preempti(?:ve|ble)\b|完全抢占/i],
+    ['deadline.implicit','deadline',/\bimplicit[ -]deadlines?\b|隐式截止期|D(?:_i)?\s*=\s*T(?:_i)?\b/i,'implicit'],
+    ['deadline.constrained','deadline',/\bconstrained[ -]deadlines?\b|受限截止期|D(?:_i)?\s*(?:≤|\\leq?)\s*T(?:_i)?\b/i,'constrained'],
+    ['suspension.none','suspension',/\b(?:no|without) self[ -]suspensions?\b|无自挂起/i,'none'],
+    ['suspension.allowed','suspension',/\b(?:may|can) self[ -]suspend\b|允许自挂起/i,'allowed'],
+    ['sharing.none','sharing',/\b(?:no|without) (?:mutexes|locks)\b|无互斥锁/i,'none'],
+    ['sharing.allowed','sharing',/\b(?:may|can) (?:use|acquire) (?:mutexes|locks)\b|允许使用互斥锁/i,'allowed']
+  ];
+  function mapping(quote,ev){
+    if(ev?.scope&&ev.scope!=='system')return {};
+    const exact={...literal(quote)};
+    if(!Array.isArray(ev?.choices)||ev.scope!=='system')return exact;
+    if(/\b(?:not|never|unless|if|only when|baseline|theorem|lemma|example|experiment|simulation|alternative|either|instead|subset|some|or|except)\b|定理|引理|实验|基线|仿真|不采用|而非|部分|若|例如|或者/i.test(quote))return {};
+    const normalized=quote.replace(/[\${}]/g,'').replace(/\s+/g,' ');
+    const matches=cues.filter(([,k,re])=>re.test(normalized));
+    for(const [id,key,,value=id] of matches){
+      if(ev.choices.includes(id)&&matches.filter(row=>row[1]===key).length===1)exact[key]=value;
+    }
+    return exact;
+  }
   function sourceFacts(entries,docs){
     const facts=[],texts=new Map();
     for(const e of entries){
@@ -57,15 +86,15 @@
       const [id,start,end]=loc.split(':'),d=docs.find(x=>x.id===id);
       if(!d||!Array.isArray(d.units))continue;
       const a=Number(start),b=Number(end);
-      if(!Number.isInteger(a)||!Number.isInteger(b)||a<0||a>=b||b-a>300)continue;
+      if(!Number.isInteger(a)||!Number.isInteger(b)||a<0||a>=b||b-a>2400)continue;
       if(!texts.has(id))texts.set(id,d.units.join('\n'));
       const text=texts.get(id),quote=text.slice(a,b);
       if(b>text.length||!(ev?ev.quote===quote&&ev.loc===loc:quote.trim()===e.body.trim()))continue;
       const before=text.slice(0,a).trimEnd(),after=text.slice(b).trimStart();
       if(before&&!/[.。!?！？]$/.test(before)||after&&!/[.。]$/.test(quote.trim())&&!/^[.。]/.test(after))continue;
       if(/theorem|lemma|baseline|example|experiment|simulation|case study|定理|引理|实验|示例|对比|基线|仿真/i.test(before.slice(-250)))continue;
-      for(const [field,value] of Object.entries(literal(quote))){
-        facts.push({field,value,entry:e.id,loc,quote,scope:'system_and_all_tasks',rule:'literal/1',release:ev?.release??null});
+      for(const [field,value] of Object.entries(mapping(quote,ev))){
+        facts.push({field,value,entry:e.id,loc,quote,scope:'system_and_all_tasks',rule:ev?.scope?'verified-cue/1':'literal/1',release:ev?.release??null});
       }
     }
     return facts;
@@ -89,7 +118,7 @@
     if(!supports(c,{...current,...added}))return {added:{},conflicts:[...conflicts,...Object.keys(added)]};
     return {added,conflicts};
   }
-  if(typeof module!=='undefined'&&module.exports){module.exports={supports,valuesFor,literal,sourceFacts,proposals};return;}
+  if(typeof module!=='undefined'&&module.exports){module.exports={supports,valuesFor,literal,mapping,sourceFacts,proposals};return;}
 
   async function request(type,selection){
     const init=selection?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(selection)}:{};
@@ -225,6 +254,7 @@ function open(host,original,commit,group='task',entries=[],source=[]){
   host.append(d);
   const q=s=>d.querySelector(s);
   let suggested={},conflicts=[];
+  const adopted=new Set();
   const considered=new Set();
   const applicable=k=>source.filter(f=>f.field===k&&f.value===(template(c,v)[k]||v[k]));
   function evidence(){
@@ -234,15 +264,24 @@ function open(host,original,commit,group='task',entries=[],source=[]){
     if(!keys.length)return '';
     const list=keys.map(k=>'<p>'+esc(text(k))+' · '+source.filter(f=>f.field===k).map(f=>
       esc(display(f.value,c.names))+' — '+esc(f.quote)).join('<br>')+'</p>').join('');
+    const questions=problems.map(k=>{
+      const current=template(c,v)[k]||v[k];
+      const opts=[...new Set(source.filter(f=>f.field===k).map(f=>f.value))].filter(x=>x!==current&&supports(c,{...v,[k]:x}));
+      return '<div class="av-ask"><strong>'+esc(text(k))+'</strong>'+
+        (current?' · '+esc(display(current,c.names)):'')+
+        opts.map(x=>btn('data-use-source="'+esc(k)+'" data-next="'+esc(x)+'"',L('用原文的 ','Use ')+esc(display(x,c.names)),'av-text')).join('')+
+        btn('data-keep="'+esc(k)+'"',current?L('保留已选','Keep selection'):L('暂不确定','Leave open'),'av-text')+'</div>';
+    }).join('');
     return '<div class="av-evidence">'+(links.length?'<p>'+L('按原文预填，应用前请核对范围。','From source passages. Check the scope before applying.')+' '+
       btn('data-skip-source',L('撤销预填','Undo prefill'),'av-text')+'</p>':'')+
       (problems.length?'<p>'+L('保留现有选择，请核对','Current choices kept. Review')+' · '+esc(problems.map(text).join('、'))+'</p>':'')+
-      '<details><summary>'+L('查看依据','View evidence')+'</summary>'+list+'</details></div>';
+      questions+'<details><summary>'+L('查看依据','View evidence')+'</summary>'+list+'</details></div>';
   }
   function origins(){
     return Object.fromEntries(Object.entries({...v,...template(c,v)}).map(([k,value])=>{
       const old=!stale&&original?.origins?.[k],sources=applicable(k);
       let mode=Object.hasOwn(template(c,v),k)?'template':'manual';
+      if(adopted.has(k)&&sources.length)mode='paper';
       if(!considered.has(k)&&sources.length&&(suggested[k]===value||old?.value===value&&old.mode==='paper'))mode='paper';
       return [k,{mode,value,sources}];
     }));
@@ -319,7 +358,7 @@ function open(host,original,commit,group='task',entries=[],source=[]){
     const tabs=Object.keys(groups).map(k=>btn('data-group="'+k+'"',ico(groups[k][2])+gname(k),'','aria-pressed="'+(tab===k&&!summary)+'"')).join('');
     const mobile=Object.keys(groups).map(k=>`<option ${tab===k?'selected':''} value="${k}">${gname(k)}</option>`).join('');
     const close=L('关闭','Close');
-    d.innerHTML=`<form><header><h2 id="av-picker-title">${ico('sliders-horizontal')}${title}</h2>${btn('data-dismiss',ico('x'),'','aria-label="'+close+'"')}</header>
+    d.innerHTML=`<form><header><h2 id="av-picker-title">${ico('sliders-horizontal')}${title}${c?' · R'+c.revision:''}</h2>${btn('data-dismiss',ico('x'),'','aria-label="'+close+'"')}</header>
       <p role="status" data-pick-note>${loading?L('正在读取模型…','Loading models…'):stale?L('库版本已更新。原选择保留在草稿中，重新选择后才会替换。','Library changed. The old selection stays in the draft until replaced.'):''}</p>
       ${c?`<fieldset class="av-pick-body ${summary?'av-peek':''}"><nav aria-label="${title}">${tabs}</nav>
         <div class="av-small-nav"><select name="group" aria-label="${title}">${mobile}</select>${btn('data-summary',summary?L('返回','Back'):L('查看已选','Summary'),'av-text')}</div>
@@ -344,13 +383,21 @@ function open(host,original,commit,group='task',entries=[],source=[]){
     if(b.hasAttribute('data-dismiss')){d.close();return;}
     if(!c||busy||b.type==='submit')return;
     const a=b.dataset;
+    if(a.field||a.clear)adopted.delete(a.field||a.clear);
     if(a.group){
       if(!invalid)switchTab(a.group);
       else q('[name=customCores]')?.focus();
       return;
     }
     if('summary' in a){summary=!summary;render(true);q('[data-summary]').focus();return;}
-    if('skipSource' in a){
+    if(a.useSource){
+      const field=a.useSource;
+      const candidate=source.find(f=>f.field===field&&String(f.value)===a.next);
+      if(!candidate||!supports(c,{...v,[field]:candidate.value}))return;
+      considered.add(field);adopted.add(field);v[field]=candidate.value;
+      if(field==='cores'){numeric=String(v.cores);invalid=false;}
+    }else if(a.keep){considered.add(a.keep);}
+    else if('skipSource' in a){
       for(const [k,value] of Object.entries(suggested))if(!considered.has(k)&&v[k]===value){delete v[k];considered.add(k);}
       numeric=v.cores?String(v.cores):'';invalid=false;
     }else if('reset' in a){for(const f of source)considered.add(f.field);v={};numeric='';invalid=false;chosen=new Set(given);summary=false;}
@@ -412,9 +459,9 @@ function open(host,original,commit,group='task',entries=[],source=[]){
       if(Object.keys(v).length){
         const selection={format:'av.selection/2',catalog:c.id,scope:'system_and_all_tasks',values:v};
         const data=await request('selection',selection);
-        if(data.authority!=='candidate_only'||data.selection.catalog!==c.id||data.selection.format!==selection.format||
+        if((data.revision??0)!==c.revision||data.authority!=='candidate_only'||data.selection.catalog!==c.id||data.selection.format!==selection.format||
            !fits(v,data.selection.values)||!fits(data.selection.values,v))throw Error('stale');
-        result={body:describe(c,v),meta:{selection:data.selection,anchor:data.anchor,...snapshot(c,v),origins:origins(),reviewedSources:source}};
+        result={body:describe(c,v),meta:{revision:c.revision,selection:data.selection,anchor:data.anchor,...snapshot(c,v),origins:origins(),reviewedSources:source.filter(f=>!conflicts.includes(f.field)||considered.has(f.field))}};
       }
       if(!d.open||!host.isConnected)return;
       const notes=Array.from(chosen).filter(j=>!given.has(j)).map(j=>({type:'global',body:L(...presets[j]),inputPreset:j}));
@@ -430,7 +477,7 @@ function open(host,original,commit,group='task',entries=[],source=[]){
   request('choices').then(data=>{
     if(!d.open)return;
     if(!data.extended||data.extended.format!=='av.choices/2'||!data.extended.supports.length)throw Error('catalog');
-    c=data.extended;presets=c.draft_conditions||{};
+    c={...data.extended,revision:data.revision??0};presets=c.draft_conditions||{};
     given=presetsFor(entries,presets);chosen=new Set(given);
     if(original){
       const stored=original.selection;

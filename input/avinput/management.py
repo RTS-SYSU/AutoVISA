@@ -37,6 +37,10 @@ def connect(path,create=False):
           name TEXT NOT NULL, fingerprint TEXT NOT NULL, reason TEXT NOT NULL
         ) STRICT;
         CREATE INDEX IF NOT EXISTS history_name ON history(name,revision);
+        CREATE TABLE IF NOT EXISTS av_catalog_changes(
+          revision INTEGER PRIMARY KEY,changed TEXT NOT NULL,actor TEXT NOT NULL,reason TEXT NOT NULL,
+          kind TEXT NOT NULL,name TEXT NOT NULL,operation TEXT NOT NULL,active TEXT NOT NULL
+        ) STRICT;
         """)
     return db
 
@@ -129,7 +133,14 @@ def attach_publication(profile,envelope):
     return {**(profile or {}),"publication":plan}
 
 
-def runtime(path):
+def publication_number(db):
+    """Both writers allocate numbers inside BEGIN IMMEDIATE. Drafts and accounts are separate."""
+    tables={r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    return max([0]+[db.execute("SELECT coalesce(max(revision),0) FROM "+table).fetchone()[0]
+                    for table in ("ai_publications","av_catalog_changes") if table in tables])
+
+
+def runtime(path,*,with_release=False):
     db=connect(path)
     try:
         db.execute("BEGIN")
@@ -142,7 +153,10 @@ def runtime(path):
             if release:
                 profile=attach_publication(profile,{"payload":release["guidance"],"signature":release["signature"]})
                 need(profile["publication"]["revision"]==release["revision"],"invalid_release")
-        return lib,profile
+        revision=publication_number(db)
+        if profile and "publication" in profile:
+            profile["publication"]["revision"]=revision
+        return (lib,profile,revision) if with_release else (lib,profile)
     finally:
         db.close()
 
@@ -185,14 +199,16 @@ def inventory(db):
             (row["key"],))]
     events=[dict(r) for r in db.execute("SELECT * FROM history ORDER BY revision DESC LIMIT 100")]
     current=profile["agent"]["key"] if profile else DEFAULT
-    return {"revision":version(db),"builtins":core_info(),"rows":rows,"events":events,
+    return {"revision":version(db),"publication":publication_number(db),"builtins":core_info(),"rows":rows,"events":events,
             "profile":current,"signature":digest([lib.core,lib.specs]),"limit":LIMIT}
 
 def apply(db,op,body):
     rows=all_rows(db)
     lib,_,skills=compose(rows)
     expected=["actor","revision","reason"]
-    shape(body,expected+(["kind","spec"] if op=="create" else ["key","id"]))
+    shape(body,expected+(["kind","spec"] if op=="create" else ["key","id"]),["publication"])
+    if "publication" in body:
+        need(integer(body["publication"],"/publication")==publication_number(db),"stale_registry")
     need(integer(body["revision"],"revision")==version(db),"stale_registry")
     actor=text(body["actor"],80,"actor")
     reason=text(body["reason"],600,"reason")
@@ -230,6 +246,12 @@ def apply(db,op,body):
             compose(all_rows(db))
         except Invalid as exc:
             raise Invalid("required_by_active_record" if op=="disable" else "missing_dependency") from exc
+        # Keep a compact, immutable reference to the active versions. Their definitions
+        # already live in the append-only registry. One profile swap is one publication.
+        active=sorted(r["key"] for r in all_rows(db) if r["state"]=="active")
+        db.execute("INSERT INTO av_catalog_changes VALUES(?,?,?,?,?,?,?,?)",
+                   (publication_number(db)+1,datetime.now(timezone.utc).isoformat(timespec="milliseconds"),
+                    actor,reason,selected["kind"],key,op,encode(active)))
     db.execute("INSERT INTO history(changed,actor,operation,name,fingerprint,reason) VALUES(?,?,?,?,?,?)",
               (datetime.now(timezone.utc).isoformat(timespec="seconds"),actor,op,key,fp,reason))
 

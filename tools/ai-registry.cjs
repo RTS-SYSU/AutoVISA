@@ -23,7 +23,7 @@ const baseSkills=[paper.resource,paper.targetSkill,...require('../skills/builtin
 const fixed=Object.fromEntries(wf.operations.map(f=>[f.id,f]));
 const base={skill:Object.fromEntries(baseSkills.map(v=>[v.id,v])),
   agent:Object.fromEntries(wf.agents.map(v=>[v.id,v])),
-  binding:Object.fromEntries(wf.operations.map(({id,agent,skills})=>[id,{id,agent,skills,instructions:'',version:1}]))};
+  binding:Object.fromEntries(wf.operations.map(({id,agent,skills,instructions='',modelHints,hintInstructions})=>[id,{id,agent,skills,instructions,version:1,...(id==='draft'?{modelHints,hintInstructions}:{})}]))};
 const kindList=Object.keys(base);
 const baseHash=hash({base,wf});
 const stages=new Set(['agent',...baseSkills.map(v=>v.stage)]);
@@ -38,6 +38,8 @@ CREATE TABLE IF NOT EXISTS ai_publications(
  guidance TEXT NOT NULL, signature TEXT NOT NULL) STRICT;
 CREATE TABLE IF NOT EXISTS ai_receipts(
  seq INTEGER PRIMARY KEY, changed TEXT NOT NULL, operation TEXT NOT NULL, revision INTEGER NOT NULL, summary TEXT NOT NULL) STRICT;
+CREATE TABLE IF NOT EXISTS ai_closed(
+ seq INTEGER PRIMARY KEY, changed TEXT NOT NULL,actor TEXT NOT NULL,reason TEXT NOT NULL) STRICT;
 CREATE TABLE IF NOT EXISTS ai_sessions(
  id TEXT PRIMARY KEY, revision INTEGER NOT NULL, changed TEXT NOT NULL) STRICT;`;
 function connect(create=false){
@@ -50,7 +52,7 @@ function connect(create=false){
   try{
     db.exec('PRAGMA busy_timeout=2500; PRAGMA trusted_schema=OFF;');
     if(create)db.exec(sql);
-    else if(!db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='ai_publications'").get()){
+    else if(!db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name IN ('ai_publications','av_catalog_changes')").get()){
       db.close();return null;
     }
     return db;
@@ -60,21 +62,40 @@ function stored(r,key){
   check(r&&sha(r[key])===r.fingerprint,'invalid_release',503);
   return JSON.parse(r[key]);
 }
+function hasTable(db,name){
+  return !!db?.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(name);
+}
+function latest(db,table,rev){
+  if(!hasTable(db,table))return null;
+  return db.prepare('SELECT * FROM '+table+' WHERE revision<=? ORDER BY revision DESC LIMIT 1').get(rev);
+}
 function snapshot(db,rev){
-  if(!db||rev===0){
-    check(!rev,'missing_release',409);
-    return {plan:base,revision:0,fingerprint:baseHash};
-  }
-  const r=rev==null?db.prepare('SELECT * FROM ai_publications ORDER BY revision DESC LIMIT 1').get():
-    db.prepare('SELECT * FROM ai_publications WHERE revision=?').get(rev);
-  if(!r)return snapshot(null,rev);
-  const plan=stored(r,'plan');
+  check(rev==null||Number.isSafeInteger(rev)&&rev>=0,'missing_release',409);
+  const upper=rev??Number.MAX_SAFE_INTEGER;
+  const r=latest(db,'ai_publications',upper),lib=latest(db,'av_catalog_changes',upper);
+  check(!r||!lib||r.revision!==lib.revision,'publication_collision',503);
+  const revision=Math.max(r?.revision||0,lib?.revision||0);
+  check(rev==null||revision===rev,'missing_release',409);
+  const plan=r?stored(r,'plan'):base;
   validate(plan);
-  return {plan,revision:r.revision,fingerprint:r.fingerprint};
+  const active=lib?JSON.parse(lib.active):[];
+  const fingerprint=lib?hash([r?.fingerprint||baseHash,lib.revision,active]):r?.fingerprint||baseHash;
+  return {plan,revision,fingerprint,active};
 }
 function read(rev){
   const db=connect();
-  try{return snapshot(db,rev);}finally{db?.close();}
+  try{
+    db?.exec('BEGIN');
+    const value=snapshot(db,rev);
+    db?.exec('COMMIT');
+    return value;
+  }finally{db?.close();}
+}
+function inspect(db,d){
+  check(Number.isSafeInteger(d.revision)&&d.revision>=0,'missing_release');
+  const s=snapshot(db,d.revision);
+  const records=Object.values(s.plan.binding).map(b=>({id:b.id,...preview(s.plan,b.id),version:b.version}));
+  return {...s,records};
 }
 function validate(p){
   for(const id of Object.keys(fixed)){
@@ -104,7 +125,10 @@ function normalize(kind,s,existing){
   if(kind==='binding'){
     check(Object.hasOwn(fixed,id)&&typeof s.agent==='string'&&Array.isArray(s.skills)&&s.skills.length<=12&&
       s.skills.every(k=>typeof k==='string'&&k.length<100),'unknown_function');
-    return {id,agent:s.agent,skills:s.skills,instructions:text(s.instructions,16000,true)};
+    if(s.modelHints!=null)check(typeof s.modelHints==='boolean');
+    return {id,agent:s.agent,skills:s.skills,instructions:text(s.instructions,16000,true),
+      ...(id==='draft'?{modelHints:s.modelHints??existing?.modelHints??false,
+        hintInstructions:text(s.hintInstructions??existing?.hintInstructions??fixed.draft.hintInstructions,8000)}:{})};
   }
   const name=text(s.name,100);
   if(kind==='agent'){
@@ -158,13 +182,18 @@ function preview(p,id){
   return {name:fixed[id].name,contract:fixed[id].contract,agent:p.agent[b.agent].name,version:p.agent[b.agent].version,
     agents:agents.map(a=>({name:a.name,version:a.version})),
     stages:keys.map(k=>({id:k,name:p.skill[k].name,stage:p.skill[k].stage,version:p.skill[k].version})),
-    guidance:[...agents,...layers].map(v=>v.instructions).filter(Boolean).join('\n\n')};
+    guidance:[...agents,...layers].flatMap(v=>[v.instructions,v.modelHints&&v.hintInstructions]).filter(Boolean).join('\n\n')};
 }
 const now=()=>new Date().toISOString();
 function inventory(db){
   const current=snapshot(db);
   const versions=db.prepare('SELECT seq,kind,name,version,changed,actor,reason FROM ai_versions ORDER BY seq DESC').all();
   const released=db.prepare('SELECT revision,kind,name,version,changed,actor,reason FROM ai_publications ORDER BY revision DESC').all();
+  const closed=db.prepare('SELECT * FROM ai_closed').all();
+  const archived=new Set(closed.map(r=>r.seq));
+  const catalog=hasTable(db,'av_catalog_changes')?db.prepare('SELECT revision,changed,actor,reason,kind,name,operation FROM av_catalog_changes ORDER BY revision DESC').all():[];
+  const publications=[...released.map(r=>({...r,operation:'publish'})),...catalog].sort((a,b)=>b.revision-a.revision);
+  for(const r of versions)r.closed=archived.has(r.seq);
   const history=[...versions,...baseSkills.map(s=>({kind:'skill',name:s.id,version:s.version})),
     ...['agent','binding'].flatMap(kind=>Object.values(base[kind]).map(s=>({kind,name:s.id,version:1})))];
   for(const r of history)r.live=current.plan[r.kind][r.name]?.version===r.version;
@@ -173,19 +202,19 @@ function inventory(db){
     const k=r.kind+':'+r.name;
     releasedThrough.set(k,Math.max(r.version,releasedThrough.get(k)||0));
   }
-  const drafts=versions.filter(v=>v.version>(releasedThrough.get(v.kind+':'+v.name)||0));
+  const drafts=versions.filter(v=>!v.closed&&v.version>(releasedThrough.get(v.kind+':'+v.name)||0));
   const pending=drafts.filter((r,i)=>drafts.findIndex(v=>v.kind===r.kind&&v.name===r.name)===i)
     .map(r=>({kind:r.kind,record:available(db,r.kind,r.name,r.version)}));
   const calls=db.prepare('SELECT * FROM ai_receipts ORDER BY seq DESC LIMIT 60').all()
     .map(r=>({...r,summary:JSON.parse(r.summary)}));
-  return {...current,history,pending,operations:fixed,released:released.slice(0,100),
+  return {...current,history,pending,operations:fixed,released:released.slice(0,100),publications,closed,
     sequence:versions[0]?.seq||0,calls};
 }
 function control(op,data){
   const db=connect(true);
   check(db,'local_only',403);
   try{
-    db.exec(op==='ai-inventory'||op==='ai-version'||op==='ai-export'?'BEGIN':'BEGIN IMMEDIATE');
+    db.exec(op==='ai-inventory'||op==='ai-version'||op==='ai-export'||op==='ai-inspect'?'BEGIN':'BEGIN IMMEDIATE');
     const result=execute(db,op,data);
     db.exec('COMMIT');
     return result;
@@ -193,6 +222,7 @@ function control(op,data){
 }
 function execute(db,op,d){
   if(op==='ai-inventory')return inventory(db);
+  if(op==='ai-inspect')return inspect(db,d);
   const {plan,revision}=snapshot(db);
   if(op==='ai-export'){
     const payload=JSON.stringify(guidance(plan,revision));
@@ -205,6 +235,17 @@ function execute(db,op,d){
   check(d.revision===revision&&d.sequence===db.prepare('SELECT coalesce(max(seq),0) AS seq FROM ai_versions').get().seq,'stale_registry',409);
   const baseItem=plan[kind][id];
   const prior=db.prepare('SELECT * FROM ai_versions WHERE kind=? AND name=? ORDER BY version DESC LIMIT 1').get(kind,id);
+  const closed=db.prepare('SELECT 1 FROM ai_closed c JOIN ai_versions v ON v.seq=c.seq WHERE v.kind=? AND v.name=? AND v.version=?');
+  if(op==='ai-discard'){
+    const draft=inventory(db).pending.find(x=>x.kind===kind&&x.record.id===id)?.record;
+    check(draft&&draft.version===d.version&&prior,'stale_record',409);
+    const rows=db.prepare('SELECT seq,version FROM ai_versions WHERE kind=? AND name=? AND version<=?').all(kind,id,d.version);
+    const released=db.prepare('SELECT coalesce(max(version),0) AS ver FROM ai_publications WHERE kind=? AND name=?').get(kind,id);
+    for(const row of rows)if(row.version>released.ver)db.prepare('INSERT OR IGNORE INTO ai_closed VALUES(?,?,?,?)')
+      .run(row.seq,now(),text(d.actor,80),text(d.reason,320));
+    return inventory(db);
+  }
+  if(op==='ai-publish')check(!closed.get(kind,id,d.version),'stale_record',409);
   const record=op==='ai-publish'?available(db,kind,id,d.version):normalize(kind,d.spec,baseItem||(prior&&stored(prior,'spec')));
   check(record.id===id);
   if(op!=='ai-publish'){
@@ -227,8 +268,8 @@ function execute(db,op,d){
     check(op==='ai-publish'&&record.version!==baseItem?.version,'stale_record',409);
     const blob=JSON.stringify(next),input=JSON.stringify(guidance(next,revision+1));
     check(Buffer.byteLength(blob)<2000000,'registry_size');
-    db.prepare('INSERT INTO ai_publications(kind,name,version,plan,fingerprint,changed,actor,reason,guidance,signature) VALUES(?,?,?,?,?,?,?,?,?,?)')
-      .run(kind,id,record.version,blob,sha(blob),now(),author,reason,input,sha(input));
+    db.prepare('INSERT INTO ai_publications(revision,kind,name,version,plan,fingerprint,changed,actor,reason,guidance,signature) VALUES(?,?,?,?,?,?,?,?,?,?,?)')
+      .run(revision+1,kind,id,record.version,blob,sha(blob),now(),author,reason,input,sha(input));
   }
   return inventory(db);
 }
@@ -239,7 +280,7 @@ function skills(snap){
   if(snap.revision){
     const db=connect();
     try{
-      const old=db.prepare("SELECT DISTINCT v.spec,v.fingerprint FROM ai_versions v JOIN ai_publications p ON p.name=v.name AND p.version=v.version AND p.kind=v.kind WHERE v.kind='skill' AND p.revision<=?").all(snap.revision);
+      const old=!hasTable(db,'ai_versions')?[]:db.prepare("SELECT DISTINCT v.spec,v.fingerprint FROM ai_versions v JOIN ai_publications p ON p.name=v.name AND p.version=v.version AND p.kind=v.kind WHERE v.kind='skill' AND p.revision<=?").all(snap.revision);
       for(const r of old){const s=stored(r,'spec');rows.set(s.id+'@'+s.version,s);}
     }finally{db.close();}
   }
@@ -263,8 +304,11 @@ function forPaper(project,run){
   const db=connect(true);
   try{
     const key=hash([require('./workspace-context.cjs').workspace()?.accountId||'local',project,run]);
-    db.prepare('INSERT OR IGNORE INTO ai_sessions(id,revision,changed) VALUES(?,(SELECT coalesce(max(revision),0) FROM ai_publications),?)').run(key,now());
-    return snapshot(db,db.prepare('SELECT revision FROM ai_sessions WHERE id=?').get(key).revision);
+    db.exec('BEGIN IMMEDIATE');
+    db.prepare('INSERT OR IGNORE INTO ai_sessions(id,revision,changed) VALUES(?,?,?)').run(key,snapshot(db).revision,now());
+    const result=snapshot(db,db.prepare('SELECT revision FROM ai_sessions WHERE id=?').get(key).revision);
+    db.exec('COMMIT');
+    return result;
   }finally{db.close();}
 }
 module.exports={read,forPaper,control,skills,content,receipt,operations,canvasTasks,fixed,base,hash,baseSkills};
