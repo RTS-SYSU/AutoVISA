@@ -14,6 +14,11 @@ GitHub 的[实时提交记录](https://github.com/RTS-SYSU/AutoVISA/commits/dev/
 
 <!-- commit history -->
 
+- 2026-12-20 · ZH-Ther · input: integrate model preparation, source navigation and versioned rule selection ([81d0bf0](https://github.com/RTS-SYSU/AutoVISA/commit/81d0bf058c113bb08b17bf38398f37f370404dbf)) <!-- commit:81d0bf058c113bb08b17bf38398f37f370404dbf -->
+  - 文件变更：修改 input/avinput/selection.py、修改 input/gateway.py、工作台与导航（修改 web/autovisa-workspace.html）、修改 web/input-picker.css、修改 web/input-picker.js，共涉及 7 个文件。
+  - 文件变更：web/autovisa-workspace.html 的函数变动涉及 sourceDirectory。
+  - 文件变更：web/input-picker.js 的函数变动涉及 label、publicLabel、describe、open。
+
 - 2026-12-20 · AutoVISA Input · input: constrain choices in the original draft editor and separate local registry, profiles and account administration ([b9f35a6](https://github.com/RTS-SYSU/AutoVISA/commit/b9f35a6c1134017f1df8577b4d6c4de6f4514181)) <!-- commit:b9f35a6c1134017f1df8577b4d6c4de6f4514181 -->
   - 文件变更：修改 input/avinput/\_\_main\_\_.py、修改 input/avinput/agent.py、修改 input/avinput/harness.py、修改 input/avinput/library.py、新增 input/avinput/management.py，共涉及 24 个文件。
   - 文件变更：tools/account-auth.cjs 的函数变动涉及 createAccountAuth。
