@@ -14,6 +14,12 @@ GitHub 的[实时提交记录](https://github.com/RTS-SYSU/AutoVISA/commits/dev/
 
 <!-- commit history -->
 
+- 2026-12-20 · ZH-Ther · Manage shared skill and agent lifecycles with versioned links and dependency guards ([bd968c6](https://github.com/RTS-SYSU/AutoVISA/commit/bd968c657c722cef82637b4af8c15870edcef413)) <!-- commit:bd968c657c722cef82637b4af8c15870edcef413 -->
+  - 文件变更：修改 input/avinput/management.py、修改 tools/ai-registry.cjs、修改 tools/ai-runtime.cjs、修改 tools/input-admin.cjs、修改 web/input-admin.css，共涉及 6 个文件。
+  - 文件变更：tools/ai-registry.cjs 的函数变动涉及 inspect、enabled、effectiveSkills、validate。
+  - 文件变更：tools/ai-runtime.cjs 的函数变动涉及 bound、publicPlan。
+  - 文件变更：tools/input-admin.cjs 的函数变动涉及 listen。
+
 - 2026-12-20 · ZH-Ther · Unify release history, workspace navigation and source-backed model suggestions ([834fe5b](https://github.com/RTS-SYSU/AutoVISA/commit/834fe5bdffb562873e09bf27812ec75ae19c16e2)) <!-- commit:834fe5bdffb562873e09bf27812ec75ae19c16e2 -->
   - 文件变更：修改 input/avinput/management.py、修改 input/gateway.py、修改 skills/workflows.json、修改 tools/ai-registry.cjs、修改 tools/ai-runtime.cjs，共涉及 18 个文件。
   - 文件变更：tools/ai-registry.cjs 的函数变动涉及 connect、stored、hasTable、latest。
