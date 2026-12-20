@@ -192,7 +192,7 @@ function createReasoningSkills({skillUsage,request,esc,render,context,openRecord
     const stored=ctx.owner.skillSetups?.[ctx.key];
     return Object.fromEntries(stages.map(stage=>{
       const selection=stored?.[stage]||ctx.graph?.workflow?.[stage]?.skill||
-        (!ctx.graph&&catalog?catalog.publication?.bindings['run-skills']?.skills.find(s=>s.stage===stage)||latest().find(s=>s.id==='default-'+stage):null)||{id:'default-'+stage,version:ctx.graph?1:3};
+        {id:'av.binding',version:0};
       return [stage,{id:selection.id,version:selection.version}];
     }));
   }
@@ -202,15 +202,15 @@ function createReasoningSkills({skillUsage,request,esc,render,context,openRecord
       const options=latest().filter(s=>s.stage===stage);
       const pinned=revisions().find(s=>token(s)===token(config[stage]));
       if(pinned&&!options.some(s=>token(s)===token(pinned)))options.push(pinned);
-      return '<label>'+names[stage]+'<select name="'+stage+'">'+options.map(s=>'<option value="'+esc(token(s))+'" '+(token(s)===token(config[stage])?'selected':'')+'>'+esc(s.name)+(options.filter(o=>o.id===s.id).length>1?' · revision '+s.version:'')+'</option>').join('')+'</select><small>Inputs · '+esc(catalog.inputs[stage])+'</small></label>';
+      return '<label>'+names[stage]+'<select name="'+stage+'"><option value="av.binding@0">Use function default</option>'+options.map(s=>'<option value="'+esc(token(s))+'" '+(token(s)===token(config[stage])?'selected':'')+'>'+esc(s.name)+(options.filter(o=>o.id===s.id).length>1?' · revision '+s.version:'')+'</option>').join('')+'</select><small>Inputs · '+esc(catalog.inputs[stage])+'</small></label>';
     }).join('')+'<footer><button>Apply setup</button></footer></form>');
     d.querySelector('form').onsubmit=e=>{e.preventDefault();const fd=new FormData(e.target);
-      const next=Object.fromEntries(stages.map(stage=>{const s=revisions().find(s=>token(s)===fd.get(stage));return [stage,{id:s.id,version:s.version}];}));
+      const next=Object.fromEntries(stages.map(stage=>{const s=revisions().find(s=>token(s)===fd.get(stage));return [stage,s?{id:s.id,version:s.version}:{id:'av.binding',version:0}];}));
       (ctx.owner.skillSetups??={})[ctx.key]=next;ctx.persist();d.close();render();};
   }
   /** @param {object} ctx Current run. @returns {string} Launch or inspect configuration. */
   function toolbar(ctx){
-    const config=choices(ctx),custom=stages.filter(stage=>config[stage].id!=='default-'+stage);
+    const config=choices(ctx),custom=stages.filter(stage=>config[stage].id!=='av.binding');
     const job=pending.get(ctx.key);
     if(!job&&sessionStorage.getItem('autovisa.operation.'+ctx.key))queueMicrotask(()=>resume(ctx));
     const rerun=stages.slice(0,2).filter(stage=>token(config[stage])!==token(ctx.graph?.workflow?.[stage]?.skill||{id:'default-'+stage,version:1}));
@@ -374,8 +374,8 @@ function createReasoningSkills({skillUsage,request,esc,render,context,openRecord
     function show(){
       panel.querySelector('[data-inherit]').hidden=!active.startsWith('canvas-agent/');
       const live=resources.publication, binding=live?.bindings[active];
-      const route=active.startsWith('canvas-agent/')?[live?.bindings['canvas-agent'],binding]:[binding];
-      const describe=b=>[b.agent+' v'+b.agentVersion,...b.skills.map(s=>s.name+' v'+s.version)];
+      const route=active.startsWith('canvas-agent/')&&binding?.inherit!==false?[live?.bindings['canvas-agent'],binding]:[binding];
+      const describe=b=>[b.agent?b.agent+' v'+b.agentVersion:'No agent',...b.skills.map(s=>s.name+' v'+s.version+(s.scope?' ('+s.scope+')':''))];
       panel.querySelector('[data-live]').textContent=binding?'R'+live.revision+' · '+[...new Set(route.filter(Boolean).flatMap(describe))].join(' · '):'';
       const current=profiles[active],pin=current?.skill&&token(current.skill);
       skill.replaceChildren(new Option('Use function default',''));

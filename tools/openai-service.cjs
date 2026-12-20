@@ -198,7 +198,7 @@ function methodInstructions(method,stage=false) {
   if (typeof method !== 'object' || typeof method.agent !== 'string' || method.agent.length > 8000)
     throw failure(400, 'Agent instructions must contain at most 8,000 characters.');
   const parts = [];
-  if (method.skill) {
+  if (ai.activeRef(method.skill)) {
     const selected = resourceSkills().find(s => s.id === method.skill.id && s.version === method.skill.version);
     if (!selected) throw failure(400, 'The selected skill revision is unavailable. Choose another skill in AI setup.');
     if(ai.methodSkill(selected,stage))parts.push(...[selected.instructions, selected.when, selected.method, selected.acceptance, selected.example].filter(Boolean));
@@ -242,7 +242,7 @@ async function draft(doc,method){
   let output;
   try{output=JSON.parse(result.output.flatMap(message=>message.content||[]).filter(part=>part.type==='output_text').map(part=>part.text).join(''));}
   catch{throw failure(422,'OpenAI returned no readable MSA draft.');}
-  if(doc.pdf)return {model:result.model||model,publication:{revision:ai.pin(),skills:ai.boundIds()},skill:ai.current().plan.binding.draft.skills[0],targetSkill:ai.current().plan.binding.draft.skills[1],...paperSkill.review(output,doc.units,modelHints)};
+  if(doc.pdf)return {model:result.model||model,publication:{revision:ai.pin(),skills:ai.boundIds()},skill:ai.boundIds().join(' → '),...paperSkill.review(output,doc.units,modelHints)};
   const offsets=[];let offset=0;
   for(const unit of doc.units){offsets.push(offset);offset+=unit.length+1;}
   const fields={};let count=0;

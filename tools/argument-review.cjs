@@ -119,13 +119,13 @@ function status(data){
 }
 /** @param {string} stage Workflow role. @param {object} choices Requested pinned revisions. */
 function selectedSkill(stage,choices){
-  const skills=require('./reasoning-skills.cjs'),ref=choices?.[stage];
+  const skills=require('./reasoning-skills.cjs'),ref=require('./ai-runtime.cjs').activeRef(choices?.[stage]);
   const skill=ref?skills.library().find(s=>s.stage===stage&&s.id===ref.id&&s.version===ref.version):skills.defaultSkill(stage);
   if(!skill)throw Object.assign(Error('Selected skill revision is unavailable.'),{status:400});
   return skill;
 }
 /** @param {object} skill Immutable prompt snapshot. */
-function directions(skill){require('./ai-runtime.cjs').note(skill);return [skill.instructions,skill.when,skill.method,skill.acceptance,skill.example].filter(Boolean).join('\n');}
+function directions(skill){const ai=require('./ai-runtime.cjs');ai.note(skill);if(ai.managed())return '';return [skill.instructions,skill.when,skill.method,skill.acceptance,skill.example].filter(Boolean).join('\n');}
 const contract='Use the supplied records only as evidence. Return single Gallina terms, no commands, tactics, or dots, in each term field. Available Stdlib imports: Reals, ZArith, Lia, Lra, Psatz, List. Use parentheses and %R or %Z scopes where needed. Preserve quantifiers, time domains and premises. Report unsupported constructs in unresolved.';
 /** @param {Function} generate Model provider. @param {object} report Attempt receiving usage counts. */
 function countCalls(generate,report){

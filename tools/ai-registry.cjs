@@ -36,6 +36,9 @@ CREATE TABLE IF NOT EXISTS ai_publications(
  revision INTEGER PRIMARY KEY, kind TEXT NOT NULL,name TEXT NOT NULL,version INTEGER NOT NULL,
  plan TEXT NOT NULL, fingerprint TEXT NOT NULL, changed TEXT NOT NULL,actor TEXT NOT NULL,reason TEXT NOT NULL,
  guidance TEXT NOT NULL, signature TEXT NOT NULL) STRICT;
+CREATE TABLE IF NOT EXISTS ai_detached(
+ revision INTEGER NOT NULL,kind TEXT NOT NULL,name TEXT NOT NULL,version INTEGER NOT NULL,
+ PRIMARY KEY(revision,kind,name)) STRICT;
 CREATE TABLE IF NOT EXISTS ai_lifecycle(
  revision INTEGER PRIMARY KEY REFERENCES ai_publications(revision),operation TEXT NOT NULL) STRICT;
 CREATE TABLE IF NOT EXISTS ai_receipts(
@@ -104,30 +107,37 @@ function enabled(p,kind,id){
   return Object.hasOwn(p[kind],id)&&!p.availability?.[kind]?.[id];
 }
 function effectiveSkills(p,b){
-  return [...new Set([...b.skills,...(p.agent[b.agent].skills||[])])];
+  return [...new Set([...b.skills,...(b.includeAgentSkills===false?[]:p.agent[b.agent]?.skills||[])])];
+}
+function layersFor(p,id){
+  const b=p.binding[id];
+  return id.startsWith('canvas-agent/')&&b.inherit!==false?[p.binding['canvas-agent'],b]:[b];
+}
+// Old published plans had implicit per-phase defaults. New edits store the
+// scope of each step explicitly. Unscoped steps are sent in every request.
+function scopeFor(p,b,k){
+  if(!b.skills.includes(k))return '';
+  if(b.scopes)return b.scopes[k]||'';
+  const stage=p.skill[k]?.stage;
+  return fixed[b.id].phases?.includes(stage)?stage:'';
 }
 function validate(p){
   for(const a of Object.values(p.agent)){
     const ids=a.skills??[];
-    check(Array.isArray(ids)&&ids.length<=12&&new Set(ids).size===ids.length,'skill_order');
+    check(Array.isArray(ids)&&new Set(ids).size===ids.length,'skill_order');
     for(const id of ids){
-      check(typeof id==='string'&&Object.hasOwn(p.skill,id)&&p.skill[id].stage==='agent','skill_order');
+      check(typeof id==='string'&&Object.hasOwn(p.skill,id),'skill_order');
       if(enabled(p,'agent',a.id))check(enabled(p,'skill',id),'missing_dependency');
     }
   }
   for(const id of Object.keys(fixed)){
-    const b=p.binding[id],agent=b&&p.agent[b.agent];
-    check(enabled(p,'agent',b?.agent)&&agent&&b.id===id,'missing_dependency');
-    // Input command contracts and their tool permissions are fixed by the harness.
-    if(id.startsWith('input/'))check(agent.id==='input-researcher','agent_scope');
-    const expected=fixed[id].skills.map(k=>base.skill[k].stage);
-    check(b.skills.length>=expected.length&&new Set(b.skills).size===b.skills.length,'skill_order');
-    b.skills.forEach((key,i)=>{
-      check(enabled(p,'skill',key),'missing_dependency');
-      const s=p.skill[key];
-      check(s&&s.id===key&&s.stage===(expected[i]||'agent'),'skill_order');
-      if(id==='draft'&&i<2)check(key===fixed[id].skills[i]||key.startsWith('custom.'),'skill_order');
-    });
+    const b=p.binding[id];
+    check(b&&b.id===id&&(b.agent===null||enabled(p,'agent',b.agent)),'missing_dependency');
+    check(Array.isArray(b.skills)&&new Set(b.skills).size===b.skills.length,'skill_order');
+    for(const key of b.skills)check(typeof key==='string'&&enabled(p,'skill',key),'missing_dependency');
+    for(const [key,phase] of Object.entries(b.scopes||{})){
+      check(b.skills.includes(key)&&fixed[id].phases?.includes(phase),'invalid_phase');
+    }
   }
   check(Object.keys(p.binding).length===wf.operations.length,'unknown_function');
 }
@@ -141,10 +151,16 @@ function normalize(kind,s,existing){
   check(!Object.hasOwn(Object.prototype,id),'invalid_definition');
   if(!existing)check(/^custom\.[a-z][a-z0-9_.-]{1,80}$/.test(id),'custom_name');
   if(kind==='binding'){
-    check(Object.hasOwn(fixed,id)&&typeof s.agent==='string'&&Array.isArray(s.skills)&&s.skills.length<=12&&
+    check(Object.hasOwn(fixed,id)&&(s.agent===null||typeof s.agent==='string')&&Array.isArray(s.skills)&&
       s.skills.every(k=>typeof k==='string'&&k.length<100),'unknown_function');
     if(s.modelHints!=null)check(typeof s.modelHints==='boolean');
+    if(s.scopes!==undefined)check(s.scopes&&typeof s.scopes==='object'&&!Array.isArray(s.scopes),'invalid_phase');
+    if(s.includeAgentSkills!==undefined)check(typeof s.includeAgentSkills==='boolean');
+    if(s.inherit!==undefined)check(typeof s.inherit==='boolean');
     return {id,agent:s.agent,skills:s.skills,instructions:text(s.instructions,16000,true),
+      ...(s.scopes!==undefined?{scopes:s.scopes}:{}),
+      includeAgentSkills:s.includeAgentSkills??existing?.includeAgentSkills??true,
+      ...(id.startsWith('canvas-agent/')?{inherit:s.inherit??existing?.inherit??true}:{}),
       ...(id==='draft'?{modelHints:s.modelHints??existing?.modelHints??false,
         hintInstructions:text(s.hintInstructions??existing?.hintInstructions??fixed.draft.hintInstructions,8000)}:{})};
   }
@@ -170,13 +186,15 @@ function guidance(p,revision){
   const contexts={};
   for(const [id,b] of Object.entries(p.binding)){
     if(!id.startsWith('input/'))continue;
-    const [s,...extra]=effectiveSkills(p,b).map(k=>p.skill[k]);
-    const instructions=[p.agent[b.agent].instructions,b.instructions,...extra.map(content)].filter(Boolean);
-    const combined=instructions.join('\n\n');
-    check(combined.length<=900000,'registry_size');
-    contexts[id.slice(6)]={skill:s.id,version:s.version,body:content(s),instructions:combined};
+    const skills=effectiveSkills(p,b).map(k=>p.skill[k]);
+    const a=p.agent[b.agent];
+    const combined=[a?.instructions,b.instructions].filter(Boolean).join('\n\n');
+    const body=skills.map(content).join('\n\n');
+    check(body.length+combined.length<=900000,'registry_size');
+    contexts[id.slice(6)]={skill:skills[0]?.id??null,version:skills[0]?.version??null,body,instructions:combined,
+      agent:a?a.id+'@'+a.version:null,skills:skills.map(s=>s.id+'@'+s.version),attempts:a?.attempts||prosa.max_attempts};
   }
-  return {format:'av.guidance/1',revision,attempts:p.agent['input-researcher'].attempts||prosa.max_attempts,contexts};
+  return {format:'av.guidance/2',revision,attempts:Math.max(...Object.values(contexts).map(x=>x.attempts)),contexts};
 }
 function content(s){return [s.instructions,s.when,s.method,s.acceptance,s.example].filter(Boolean).join('\n\n');}
 function available(db,kind,id,version){
@@ -200,12 +218,12 @@ function compatible(p,kind,record){
 function preview(p,id){
   const b=p.binding[id];
   check(Object.hasOwn(p.binding,id),'unknown_function');
-  const layers=id.startsWith('canvas-agent/')?[p.binding['canvas-agent'],b]:[b];
-  const agents=[...new Set(layers.map(item=>item.agent))].map(k=>p.agent[k]);
+  const layers=layersFor(p,id);
+  const agents=[...new Set(layers.map(item=>item.agent))].filter(Boolean).map(k=>p.agent[k]);
   const keys=[...new Set(layers.flatMap(item=>effectiveSkills(p,item)))];
-  return {name:fixed[id].name,contract:fixed[id].contract,agent:p.agent[b.agent].name,version:p.agent[b.agent].version,
+  return {name:fixed[id].name,contract:fixed[id].contract,agent:p.agent[b.agent]?.name||'未指定 Agent',version:p.agent[b.agent]?.version??null,
     agents:agents.map(a=>({name:a.name,version:a.version})),
-    stages:keys.map(k=>({id:k,name:p.skill[k].name,stage:p.skill[k].stage,version:p.skill[k].version})),
+    stages:keys.map(k=>({id:k,name:p.skill[k].name,stage:p.skill[k].stage,scope:scopeFor(p,b,k),version:p.skill[k].version})),
     guidance:[...agents,...layers].flatMap(v=>[v.instructions,v.modelHints&&v.hintInstructions]).filter(Boolean).join('\n\n')};
 }
 const now=()=>new Date().toISOString();
@@ -224,7 +242,7 @@ function inventory(db){
     ...['agent','binding'].flatMap(kind=>Object.values(base[kind]).map(s=>({kind,name:s.id,version:1})))];
   for(const r of history)r.live=current.plan[r.kind][r.name]?.version===r.version;
   const releasedThrough=new Map();
-  for(const r of released){
+  for(const r of [...released,...db.prepare('SELECT kind,name,version FROM ai_detached').all()]){
     const k=r.kind+':'+r.name;
     releasedThrough.set(k,Math.max(r.version,releasedThrough.get(k)||0));
   }
@@ -240,7 +258,7 @@ function control(op,data){
   const db=connect(true);
   check(db,'local_only',403);
   try{
-    db.exec(op==='ai-inventory'||op==='ai-version'||op==='ai-export'||op==='ai-inspect'?'BEGIN':'BEGIN IMMEDIATE');
+    db.exec(op==='ai-inventory'||op==='ai-version'||op==='ai-export'||op==='ai-inspect'||op==='ai-links'?'BEGIN':'BEGIN IMMEDIATE');
     const result=execute(db,op,data);
     db.exec('COMMIT');
     return result;
@@ -252,6 +270,60 @@ function commitPlan(db,next,revision,kind,id,version,author,reason,operation='pu
   db.prepare('INSERT INTO ai_publications(revision,kind,name,version,plan,fingerprint,changed,actor,reason,guidance,signature) VALUES(?,?,?,?,?,?,?,?,?,?,?)')
     .run(revision+1,kind,id,version,blob,sha(blob),now(),author,reason,input,sha(input));
   if(operation!=='publish')db.prepare('INSERT INTO ai_lifecycle VALUES(?,?)').run(revision+1,operation);
+}
+// The dialog and the write transaction compute exactly the same dependency set.
+// Links in historical releases and explicitly pinned project runs stay intact.
+function impact(db,p,d){
+  const {kind,id,action,revision,sequence}=d;
+  check(['skill','agent'].includes(kind)&&Object.hasOwn(p[kind],id)&&['delete','disable'].includes(action));
+  const {pending}=inventory(db);
+  const links=[];
+  const hits=(type,r)=>r&&(kind==='skill'?r.skills?.includes(id):type==='binding'&&r.agent===id);
+  for(const type of ['binding','agent']){
+    if(kind==='agent'&&type==='agent')continue;
+    const drafts=new Map(pending.filter(x=>x.kind===type).map(x=>[x.record.id,x.record]));
+    for(const key of new Set([...Object.keys(p[type]),...drafts.keys()])){
+      const item=p[type][key],draft=drafts.get(key);
+      const live=!!hits(type,item),edit=!!hits(type,draft);
+      if(!live&&!edit)continue;
+      links.push({kind:type,id:key,name:fixed[key]?.name||item?.name||draft.name,
+        live,draft:edit,version:item?.version||0,pending:draft?.version||0});
+    }
+  }
+  const affected=Object.keys(p.binding).filter(k=>layersFor(p,k).some(b=>
+    kind==='agent'?b.agent===id:effectiveSkills(p,b).includes(id))).map(k=>fixed[k].name);
+  return {links,affected,confirm:hash({kind,id,action,revision,sequence,links,affected})};
+}
+function detach(db,p,next,d){
+  const {links,confirm}=impact(db,p,d);
+  check(!links.length||d.confirm===confirm,'confirm_links',409);
+  if(!links.length)return;
+  const {pending}=inventory(db);
+  const insert=db.prepare('INSERT INTO ai_versions(kind,name,version,spec,fingerprint,changed,actor,reason) VALUES(?,?,?,?,?,?,?,?)');
+  const last=db.prepare('SELECT coalesce(max(version),0) AS v FROM ai_versions WHERE kind=? AND name=?');
+  for(const link of links){
+    const {kind,id}=link;
+    let v=Math.max(last.get(kind,id).v,base[kind][id]?.version||0);
+    const save=record=>{
+      const item=structuredClone(record);
+      if(d.kind==='agent'){if(item.agent===d.id)item.agent=null;}
+      else{
+        item.skills=(item.skills||[]).filter(k=>k!==d.id);
+        if(item.scopes)delete item.scopes[d.id];
+      }
+      item.version=++v;
+      const spec=JSON.stringify(item);
+      insert.run(kind,id,v,spec,sha(spec),now(),text(d.actor,80),text(d.reason,320));
+      return item;
+    };
+    if(link.live){
+      next[kind][id]=save(p[kind][id]);
+      db.prepare('INSERT INTO ai_detached VALUES(?,?,?,?)').run(d.revision+1,kind,id,v);
+    }
+    // Always carry a pending edit forward separately, never publish its other fields.
+    const draft=pending.find(x=>x.kind===kind&&x.record.id===id)?.record;
+    if(draft)save(draft);
+  }
 }
 function changeState(db,plan,revision,d){
   const {kind,id,version,action}=d;
@@ -266,12 +338,8 @@ function changeState(db,plan,revision,d){
     check(!Object.hasOwn(base[kind],id),'protected_definition');
     check(!inventory(db).pending.some(v=>v.kind===kind&&v.record.id===id),'pending_changes',409);
   }
-  if(active){
-    check(!Object.values(plan.binding).some(b=>kind==='agent'?b.agent===id:b.skills.includes(id))&&
-      !(kind==='skill'&&Object.values(plan.agent).some(a=>enabled(plan,'agent',a.id)&&a.skills?.includes(id))),
-      'required_by_active_record',409);
-  }
   const next=structuredClone(plan);
+  if(action==='disable'||action==='delete')detach(db,plan,next,d);
   const states=(next.availability??={});
   const flags=(states[kind]??={});
   if(action==='enable')delete flags[id];
@@ -291,8 +359,9 @@ function execute(db,op,d){
   const {kind,id}=d;
   check(kindList.includes(kind)&&typeof id==='string'&&!Object.hasOwn(Object.prototype,id)&&id.length<=96);
   if(op==='ai-version')return available(db,kind,id,d.version);
-  check(typeof d.actor==='string'||op==='ai-preview');
+  check(typeof d.actor==='string'||op==='ai-preview'||op==='ai-links');
   check(d.revision===revision&&d.sequence===db.prepare('SELECT coalesce(max(seq),0) AS seq FROM ai_versions').get().seq,'stale_registry',409);
+  if(op==='ai-links')return impact(db,plan,d);
   if(op==='ai-state')return changeState(db,plan,revision,d);
   const state=plan.availability?.[kind]?.[id];
   check(state!=='deleted','restore_first',409);
@@ -303,7 +372,7 @@ function execute(db,op,d){
     const draft=inventory(db).pending.find(x=>x.kind===kind&&x.record.id===id)?.record;
     check(draft&&draft.version===d.version&&prior,'stale_record',409);
     const rows=db.prepare('SELECT seq,version FROM ai_versions WHERE kind=? AND name=? AND version<=?').all(kind,id,d.version);
-    const released=db.prepare('SELECT coalesce(max(version),0) AS ver FROM ai_publications WHERE kind=? AND name=?').get(kind,id);
+    const released=db.prepare('SELECT coalesce(max(version),0) AS ver FROM (SELECT kind,name,version FROM ai_publications UNION ALL SELECT kind,name,version FROM ai_detached) WHERE kind=? AND name=?').get(kind,id);
     for(const row of rows)if(row.version>released.ver)db.prepare('INSERT OR IGNORE INTO ai_closed VALUES(?,?,?,?)')
       .run(row.seq,now(),text(d.actor,80),text(d.reason,320));
     return inventory(db);
@@ -318,7 +387,7 @@ function execute(db,op,d){
   check(!db.prepare('SELECT 1 FROM ai_versions WHERE name=? AND kind<>?').get(id,kind),'duplicate_key');
   const next=compatible(plan,kind,record);
   const direct=b=>kind==='agent'?b.agent===id:kind==='skill'?effectiveSkills(next,b).includes(id):b.id===id;
-  const uses=Object.values(next.binding).filter(b=>direct(b)||(b.id.startsWith('canvas-agent/')&&direct(next.binding['canvas-agent'])));
+  const uses=Object.values(next.binding).filter(b=>layersFor(next,b.id).some(direct));
   if(op==='ai-preview')return {uses:uses.map(b=>preview(next,b.id)),version:record.version};
   const author=text(d.actor,80),reason=text(d.reason,320);
   if(op==='ai-save'){
@@ -372,4 +441,4 @@ function forPaper(project,run){
     return result;
   }finally{db.close();}
 }
-module.exports={enabled,effectiveSkills,read,forPaper,control,skills,content,receipt,operations,canvasTasks,fixed,base,hash,baseSkills};
+module.exports={layersFor,scopeFor,enabled,effectiveSkills,read,forPaper,control,skills,content,receipt,operations,canvasTasks,fixed,base,hash,baseSkills};

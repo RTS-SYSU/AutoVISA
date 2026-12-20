@@ -75,15 +75,15 @@ function createArgumentAudit({request,esc,refresh}){
     const dialog=document.createElement('dialog');dialog.className='skill-dialog';
     dialog.innerHTML='<form><h2>'+names[mode]+' settings</h2>'+stages.map(role=>{
       const choices=Array.from(new Map(skills.filter(s=>s.stage===role).map(s=>[s.id,s])).values());
-      const ref=opts.skills[role]||publication?.bindings[mode==='proof'?'argument-review':'start-audit']?.skills.find(s=>s.stage===role)||{id:'default-'+role};
+      const ref=opts.skills[role]||{};
       const pinned=skills.concat(retiredSkills).find(s=>s.stage===role&&s.id===ref.id&&s.version===ref.version);
       if(pinned&&!choices.includes(pinned))choices.push(pinned);
-      return '<section><label>'+(mode==='audit'?'<input type="checkbox" name="role" value="'+role+'" '+(opts.roles.includes(role)?'checked':'')+'> ':'')+names[role]+'</label><select aria-label="'+names[role]+' skill" name="'+role+'">'+choices.map(s=>'<option value="'+esc(s.id+'@'+s.version)+'" '+(s.id===ref.id&&(!ref.version||s.version===ref.version)?'selected':'')+'>'+esc(s.name)+(choices.filter(choice=>choice.id===s.id).length>1?' · revision '+s.version:'')+'</option>').join('')+'</select></section>';
+      return '<section><label>'+(mode==='audit'?'<input type="checkbox" name="role" value="'+role+'" '+(opts.roles.includes(role)?'checked':'')+'> ':'')+names[role]+'</label><select aria-label="'+names[role]+' skill" name="'+role+'"><option value="">Use function default</option>'+choices.map(s=>'<option value="'+esc(s.id+'@'+s.version)+'" '+(s.id===ref.id&&(!ref.version||s.version===ref.version)?'selected':'')+'>'+esc(s.name)+(choices.filter(choice=>choice.id===s.id).length>1?' · revision '+s.version:'')+'</option>').join('')+'</select></section>';
     }).join('')+'<p role="status"></p><footer><button type="button">Cancel</button><button>Apply</button></footer></form>';
     document.body.append(dialog);dialog.onclose=()=>dialog.remove();dialog.querySelector('button').onclick=()=>dialog.close();
     dialog.querySelector('form').onsubmit=e=>{e.preventDefault();const f=new FormData(e.target),selected=f.getAll('role');
       if(mode==='audit'&&!selected.length){dialog.querySelector('[role=status]').textContent='Choose a review dimension.';return;}
-      for(const stage of stages){const [id,v]=f.get(stage).split('@');opts.skills[stage]={id,version:Number(v)};}
+      for(const stage of stages){const [id,v]=f.get(stage).split('@');if(id)opts.skills[stage]={id,version:Number(v)};else delete opts.skills[stage];}
       if(mode==='audit')opts.roles=selected;dialog.close();refresh();
     };dialog.showModal();
   }

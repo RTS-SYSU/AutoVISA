@@ -113,7 +113,7 @@ def propose(request,provider,lib=None,attempts=2):
     """Use a fresh mapping invocation. No other model output is visible on a retry."""
     config = read(CONFIG)
     need(type(attempts) is int and 1<=attempts<=config["max_attempts"],"attempt_budget")
-    attempts=min(attempts,attempt_limit())
+    attempts=min(attempts,attempt_limit("author"))
     data = view(request,lib)
     events,error = [],None
     for attempt in range(1,attempts+1):

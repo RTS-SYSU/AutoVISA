@@ -99,7 +99,7 @@ def _candidate(role,data,out):
     """Replay structural checks on an advisory cache hit, including original quote locations."""
     shape(out,["status","events","result"])
     need(out["status"] in ("candidate","unknown") and isinstance(out["events"],list)
-         and 0<len(out["events"])<=attempt_limit(),"advisory_state")
+         and 0<len(out["events"])<=attempt_limit(role),"advisory_state")
     for i,e in enumerate(out["events"],1):
         tag=release_tag(role)
         shape(e,["input","prompt","attempt","role","status",*tag],["output","code"])

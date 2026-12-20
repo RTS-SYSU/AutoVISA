@@ -120,15 +120,32 @@ def attach_publication(profile,envelope):
     need(isinstance(raw,str) and sha(raw.encode("utf8"))==envelope["signature"],"invalid_release")
     plan=parse(raw)
     shape(plan,["format","revision","attempts","contexts"])
-    need(plan["format"]=="av.guidance/1","invalid_release")
+    need(plan["format"] in ("av.guidance/1","av.guidance/2"),"invalid_release")
     integer(plan["revision"],"/revision",0)
     integer(plan["attempts"],"/attempts",1,read(CONFIG)["max_attempts"])
     shape(plan["contexts"],["inspect","mapping","author","distinguish"])
     for row in plan["contexts"].values():
-        shape(row,["skill","version","body","instructions"])
-        integer(row["version"],"/version",1)
-        text(row["skill"],96,"invalid_release")
-        text(row["body"],90000,"invalid_release")
+        keys=["skill","version","body","instructions"]
+        if plan["format"]=="av.guidance/2":
+            shape(row,keys+["skills","agent","attempts"])
+            integer(row["attempts"],"/attempts",1,plan["attempts"])
+            ids=row["skills"]
+            need(isinstance(ids,list) and all(isinstance(k,str) and 0<len(k)<=120 for k in ids)
+                 and len(set(ids))==len(ids),"invalid_release")
+            if row["agent"] is not None:
+                text(row["agent"],120,"invalid_release")
+            if ids:
+                integer(row["version"],"/version",1)
+                text(row["skill"],96,"invalid_release")
+                need(ids[0]==row["skill"]+"@"+str(row["version"]),"invalid_release")
+                text(row["body"],900000,"invalid_release")
+            else:
+                need(row["skill"] is None and row["version"] is None and row["body"]=="","invalid_release")
+        else:
+            shape(row,keys)
+            integer(row["version"],"/version",1)
+            text(row["skill"],96,"invalid_release")
+            text(row["body"],90000,"invalid_release")
         need(isinstance(row["instructions"],str) and len(row["instructions"])<=900000,"invalid_release")
     return {**(profile or {}),"publication":plan}
 
@@ -202,11 +219,35 @@ def inventory(db):
     return {"revision":version(db),"publication":publication_number(db),"builtins":core_info(),"rows":rows,"events":events,
             "profile":current,"signature":digest([lib.core,lib.specs]),"limit":LIMIT}
 
+def detach_extra(db,rows,key,confirmed,lib,skills,actor,reason):
+    """Fork the active legacy profile, keeping its other supplemental context."""
+    active=[r for r in rows if r["kind"]=="agent" and r["state"]=="active"
+            and key in r["spec"]["skills"].values()]
+    if not active:
+        return
+    need(confirmed==[r["key"] for r in active],"required_by_active_record")
+    need(len(rows)<LIMIT,"registry_capacity")
+    for old in active:
+        prefix=old["key"].rsplit("@",1)[0]+"@"
+        version=max(int(r["key"].rsplit("@",1)[1]) for r in rows if r["key"].startswith(prefix))+1
+        spec={**old["spec"],"key":prefix+str(version),
+              "skills":{role:SKILLS[role] if k==key else k for role,k in old["spec"]["skills"].items()}}
+        name=validate("agent",spec,lib,skills)
+        fp=digest(spec)
+        proof=attest("register",spec,actor,reason,fp)
+        db.execute("UPDATE registry SET state='inactive' WHERE name=?",(old["key"],))
+        db.execute("INSERT INTO registry(kind,name,spec,fingerprint,state,activation) VALUES('agent',?,?,?,'active',?)",
+                   (name,encode(spec),fp,encode(proof)))
+        for action,item,checksum in (("disable",old["key"],old["id"]),("enable",name,fp)):
+            db.execute("INSERT INTO history(changed,actor,operation,name,fingerprint,reason) VALUES(?,?,?,?,?,?)",
+                       (datetime.now(timezone.utc).isoformat(timespec="seconds"),actor,action,item,checksum,reason))
+
+
 def apply(db,op,body):
     rows=all_rows(db)
     lib,_,skills=compose(rows)
     expected=["actor","revision","reason"]
-    shape(body,expected+(["kind","spec"] if op=="create" else ["key","id"]),["publication"])
+    shape(body,expected+(["kind","spec"] if op=="create" else ["key","id"]),["publication","detach"])
     if "publication" in body:
         need(integer(body["publication"],"/publication")==publication_number(db),"stale_registry")
     need(integer(body["revision"],"revision")==version(db),"stale_registry")
@@ -226,6 +267,8 @@ def apply(db,op,body):
         selected=next((r for r in rows if r["key"]==key),None)
         need(selected and selected["id"]==body["id"],"stale_record")
         fp=selected["id"]
+        if op in ("disable","delete") and selected["kind"]=="skill":
+            detach_extra(db,rows,key,body.get("detach"),lib,skills,actor,reason)
         if op in ("delete","restore"):
             need(selected["kind"] in ("skill","agent"),"registry_kind")
             need((selected["state"]=="deleted")==(op=="restore"),"stale_record")

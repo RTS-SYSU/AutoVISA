@@ -62,6 +62,7 @@
     },
     {
       "id": "paper-reasoning-step",
+      "phases": ["forward","backward","alignment"],
       "label": "Paper reasoning",
       "name": "论文推理",
       "agent": "reasoning",
@@ -90,6 +91,7 @@
     },
     {
       "id": "run-skills",
+      "phases": ["forward","backward","alignment"],
       "label": "Run reasoning skills",
       "name": "执行推理技能",
       "agent": "reasoning",
@@ -110,6 +112,7 @@
     },
     {
       "id": "argument-review",
+      "phases": ["proof"],
       "label": "Generate a proof",
       "name": "生成证明",
       "agent": "proof",
@@ -128,6 +131,7 @@
     },
     {
       "id": "start-audit",
+      "phases": ["fidelity","semantics","coverage"],
       "label": "Expert audit",
       "name": "专家审查",
       "agent": "review",

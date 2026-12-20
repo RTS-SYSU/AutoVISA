@@ -115,11 +115,11 @@ function createPaperReasoning({esc,request,refresh,save,go,current,connection}){
     return '<div class="pr-config"><label>AI model<input list="pr-models" data-pr-field="model" value="'+esc(r.model||settings.model)+'" autocomplete="off"></label><datalist id="pr-models">'+[...new Set([settings.model,...(catalogState.models||[])])].map(m=>'<option value="'+esc(m)+'"></option>').join('')+'</datalist><div class="pr-links">'+button('models','List available models')+button('connection','Model connection')+'</div>'+
       plans[r.strategy].map(phase=>{
         const stage=['coverage','support'].includes(phase)?'alignment':phase;
-        const chosen=r.skills[phase]||library.publication?.bindings['paper-reasoning-step']?.skills.find(s=>s.stage===stage)||library.skills.filter(s=>s.stage===stage&&s.builtin).at(-1);
+        const chosen=r.skills[phase];
         const opts=[...new Map(library.skills.filter(s=>[stage,'agent'].includes(s.stage)).map(s=>[s.id,s])).values()];
         const pinned=chosen&&revisions.find(s=>s.id===chosen.id&&s.version===chosen.version);
         if(pinned&&!opts.some(s=>s.id===pinned.id&&s.version===pinned.version))opts.push(pinned);
-        return '<div><label>'+names[phase]+' skill<select data-pr-skill="'+phase+'">'+opts.map(s=>'<option value="'+esc(s.id+'@'+s.version)+'" '+(s.id===chosen?.id&&s.version===chosen.version?'selected':'')+'>'+esc(s.name)+' · v'+s.version+'</option>').join('')+'</select></label><details class="pr-instructions"><summary>Skill instructions</summary><pre>'+esc(pinned?.instructions||'')+'</pre></details></div>';
+        return '<div><label>'+names[phase]+' skill<select data-pr-skill="'+phase+'"><option value="">Use function default</option>'+opts.map(s=>'<option value="'+esc(s.id+'@'+s.version)+'" '+(s.id===chosen?.id&&s.version===chosen.version?'selected':'')+'>'+esc(s.name)+' · v'+s.version+'</option>').join('')+'</select></label><details class="pr-instructions"><summary>Skill instructions</summary><pre>'+esc(pinned?.instructions||'')+'</pre></details></div>';
       }).join('')+'<details><summary>Agent instructions for this run</summary><textarea data-pr-field="agent" maxlength="8000" rows="3" aria-label="Agent instructions">'+esc(r.agent)+'</textarea></details></div>';
   }
   function page(owner){
@@ -177,7 +177,7 @@ function createPaperReasoning({esc,request,refresh,save,go,current,connection}){
     const r=runOf(owner);if(!r)return;
     if(el.name==='pr-strategy'){r.strategy=el.value;save();refresh();}
     if(el.dataset.prField){r[el.dataset.prField]=el.value;save();}
-    if(el.dataset.prSkill){const [id,v]=el.value.split('@');r.skills[el.dataset.prSkill]={id,version:Number(v)};save();refresh();}
+    if(el.dataset.prSkill){const [id,v]=el.value.split('@');if(id)r.skills[el.dataset.prSkill]={id,version:Number(v)};else delete r.skills[el.dataset.prSkill];save();refresh();}
   }
   async function action(b,owner){
     if(b.dataset.prRun){owner.paperRunId=b.dataset.prRun;go('reasoning');if(runOf(owner)?.screen==='config')await loadLibrary();return;}

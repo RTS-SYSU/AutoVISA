@@ -82,7 +82,7 @@ async function listen(port,operator,{workspacePort=null,clock=Date.now,issue=cod
         }
         if(!data||typeof data!=='object'||Array.isArray(data))throw fault('bad_request');
         if(accountOps.has(op))return respond(res,200,await operator(op,data));
-        if(['ai-inventory','ai-save','ai-publish','ai-preview','ai-version','ai-export','ai-inspect','ai-discard','ai-state'].includes(op))
+        if(['ai-inventory','ai-save','ai-publish','ai-preview','ai-version','ai-export','ai-inspect','ai-discard','ai-state','ai-links'].includes(op))
           return respond(res,200,require('./ai-registry.cjs').control(op,data));
         if(!registryOps.has(op))throw fault('not_found',404);
         return respond(res,200,await call('control',op,data));

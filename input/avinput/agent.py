@@ -28,7 +28,7 @@ def published(role):
 def release_tag(role):
     row=published(role)
     return {"release":_profile.get()["publication"]["revision"],"skill":row["skill"],
-            "version":row["version"]} if row else {}
+            "version":row["version"],**({"skills":row["skills"],"agent":row["agent"]} if "skills" in row else {})} if row else {}
 
 
 def guidance(role):
@@ -36,8 +36,9 @@ def guidance(role):
     parts=[]
     row=published(role)
     if row:
-        parts.append("Release "+str(current["publication"]["revision"])+" · "+row["skill"]+
-                     "@"+str(row["version"])+" ("+digest(row)+")\n"+row["instructions"])
+        label=", ".join(row["skills"]) or "no skill" if "skills" in row else row["skill"]+"@"+str(row["version"])
+        parts.append("Release "+str(current["publication"]["revision"])+" · "+label+
+                     " ("+digest(row)+")\n"+row["instructions"])
     if current.get("agent"):
         agent=current["agent"]
         record=current["skills"].get(role if role in ROLES else "mapping")
@@ -46,10 +47,10 @@ def guidance(role):
     return "\n".join(parts)
 
 
-def attempt_limit():
+def attempt_limit(role=None):
     cap=read(CONFIG)["max_attempts"]
     profile=_profile.get() or {}
-    return min(cap,profile.get("agent",{}).get("max_attempts",cap),profile.get("publication",{}).get("attempts",cap))
+    return min(cap,profile.get("agent",{}).get("max_attempts",cap),(published(role) or {}).get("attempts",profile.get("publication",{}).get("attempts",cap)))
 
 ROLES = ("inspect","mapping")
 CATEGORIES = {"omission","scope_widened","additional","ambiguity","conflict"}
@@ -142,7 +143,7 @@ def execute(role,data,provider,*,skill=True,attempts=2):
     config = read(CONFIG)
     need(type(attempts) is int and 1<=attempts<=config["max_attempts"],"attempt_budget")
     log, error = [], None
-    for n in range(min(attempts,attempt_limit())):
+    for n in range(min(attempts,attempt_limit(role))):
         request = prompt(role,data,skill=skill,feedback=error)
         evt = {"role":role,"input":digest(data),"prompt":digest(request),"attempt":n+1}
         if skill:

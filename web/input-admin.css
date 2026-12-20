@@ -172,3 +172,21 @@ form .hint{margin-top:3px}
 #detail dd .inline{white-space:normal}
 #detail [data-agent-skills]{color:var(--blue)}
 @media(max-width:520px){.link-edit label,.link-edit button{flex-basis:100%}}
+.step-editor,.step-row>div:first-of-type,#extra-steps{display:grid;gap:8px;min-width:0}
+.step-row,.add-skill{display:flex;align-items:center;gap:8px;min-width:0}
+.step-row{padding-block:8px;border-bottom:1px solid var(--line)}
+.step-row>div:first-of-type,.add-skill select{min-width:0;flex:1}
+.step-editor select{min-width:0;width:100%;text-overflow:ellipsis}
+.step-actions{display:flex;align-items:center;gap:4px}
+.step-actions button{padding:8px;min-height:36px}
+.step-actions [data-remove]{color:var(--red)}
+.step-no{font-weight:600;color:var(--blue);min-width:1.3em;text-align:center}
+.detach{padding:14px;background:var(--rail);border-left:3px solid var(--amber);border-radius:6px}
+.detach ul{padding-left:20px;margin:6px 0}
+.detach small{color:var(--muted)}
+#inherited:empty{display:none}
+@media(max-width:580px){
+ .step-row{display:grid;grid-template-columns:24px minmax(0,1fr)}
+ .step-actions{grid-column:2;justify-content:flex-end}
+ .step-actions button{min-width:40px}
+}
