@@ -14,6 +14,11 @@ GitHub 的[实时提交记录](https://github.com/RTS-SYSU/AutoVISA/commits/dev/
 
 <!-- commit history -->
 
+- 2026-12-21 · ZH-Ther · Group cited model facts, separate task streams from jobs and rematch saved drafts ([4fdb000](https://github.com/RTS-SYSU/AutoVISA/commit/4fdb0006e5933b79423f88e7f7de6a2576fc7dd2)) <!-- commit:4fdb0006e5933b79423f88e7f7de6a2576fc7dd2 -->
+  - 文件变更：修改 input/avinput/selection.py、修改 input/gateway.py、修改 tools/scheduling-input.cjs、修改 tools/serve-prototype.cjs、工作台与导航（修改 web/autovisa-workspace.html），共涉及 9 个文件。
+  - 文件变更：tools/scheduling-input.cjs 的函数变动涉及 gaps、review。
+  - 文件变更：tools/serve-prototype.cjs 的函数变动涉及 serve。
+
 - 2026-12-20 · ZH-Ther · Extract cited scheduling models into reviewable project candidates and prefill compatible choices ([cd5f4f7](https://github.com/RTS-SYSU/AutoVISA/commit/cd5f4f7812e97874303f71e8e7cb5d86e616dc90)) <!-- commit:cd5f4f7812e97874303f71e8e7cb5d86e616dc90 -->
   - 文件变更：新增 skills/extract-scheduling-model/SKILL.md、新增 skills/extract-scheduling-model/checkpoints.json、修改 skills/workflows.json、修改 tools/ai-registry.cjs、修改 tools/ai-runtime.cjs，共涉及 11 个文件。
   - 文件变更：tools/ai-registry.cjs 的函数变动涉及 normalize、inventory。
