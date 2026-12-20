@@ -30,7 +30,7 @@ def call(req,store,control=False,*,include_release=False):
     out=project(body,None,lib)
     # The browser gets a candidate plus a replay anchor. No guesses about
     # freeform notes, task identities, quantities or source confirmations.
-    return {**metadata,"selection":out["selection"],"anchor":out["mir"]["id"],
+    return {**metadata,"selection":out["selection"],"taskModel":out["taskModel"],"anchor":out["mir"]["id"],
             "pending":out["pending_scope"],"authority":out["authority"]}
 
 

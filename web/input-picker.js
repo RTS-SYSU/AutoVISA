@@ -1,6 +1,7 @@
 /* One editor transaction. The server replays all selections against the current catalogue. */
 (function(){
 'use strict';
+  const paper=typeof module!=='undefined'&&module.exports?require('./paper-model.js'):window.AutoVISAPaperModel;
   const template=(c,v)=>Object.hasOwn(c.templates,v.template)?c.templates[v.template]:{};
   const fits=(row,v)=>Object.entries(row).every(([k,x])=>!(k in v)||x===v[k]);
   function supports(c,v){
@@ -76,18 +77,21 @@
   function wholeSentence(text,a,b,quote){
     if(a<0||b>text.length||text.slice(a,b)!==quote)return false;
     const before=text.slice(0,a).trimEnd(),after=text.slice(b).trimStart();
-    if(before&&!/[.。!?！？]$/.test(before)||after&&!/[.。]$/.test(quote.trim())&&!/^[.。]/.test(after))return false;
+    if(before&&!/[.。!?！？][)"”’]?$/.test(before)||after&&!/[.。][)"”’]?$/.test(quote.trim())&&!/^[.。]/.test(after))return false;
     return !/theorem|lemma|baseline|example|experiment|simulation|case study|定理|引理|实验|示例|对比|基线|仿真/i.test(before.slice(-250));
   }
   // Match one axis only. A literal occurrence of an unfamiliar lock
   // discipline cannot select a CPU scheduler or a whole model template.
   function matchClaim(c,row,text){
-    const {facet:field,scope,quote,anchor}=row;
-    if(scope!=='system'||!wholeSentence(text,...anchor,quote)||field==='template'||
+    const {scope,anchor}=row,field=paper.axis(row),quote=paper.clean(row.quote);
+    if(scope!=='system'||!Array.isArray(anchor)||!wholeSentence(text,...anchor,row.quote)||field==='template'||
        field!=='cores'&&!Object.hasOwn(c.axes,field))return null;
+    const direct=paper.direct(field,row);
+    if(direct&&supports(c,{[field]:direct}))return {field,value:direct};
     if(/\b(?:not|never|unless|if|only when|baseline|theorem|lemma|example|experiment|simulation|alternative|either|instead|subset|some|or|except|previous work|compared|rather than|unlike|variant)\b|定理|引理|实验|基线|仿真|不采用|而非|部分|若|例如|或者|相比/i.test(quote))return null;
     if(/\b(?:cannot|neither|nor|non[- ](?:periodic|preemptive)|doesn['’]t|no longer)\b|非周期|不允许|禁止/i.test(quote))return null;
     if(!['sharing','suspension'].includes(field)&&/\b(?:no|without)\b/i.test(quote))return null;
+    if(field==='policy'&&/\b(?:feasible|schedulable|schedulability|response time|analysis|bound)\b/i.test(quote))return null;
     const values=new Set();
     const simple=mapping(quote,{scope,choices:cues.filter(x=>x[1]===field).map(x=>x[0])});
     if(Object.hasOwn(simple,field))values.add(simple[field]);
@@ -104,11 +108,28 @@
     const [value]=values;
     return supports(c,{[field]:value})?{field,value}:null;
   }
+  function matchRows(c,rows,text){
+    const next=rows.map(r=>({...r,match:c?matchClaim(c,r,text):null}));
+    // A generic explanation of priority assignment is not a competing
+    // policy. Block alternatives with positive evidence of a different value.
+    for(const r of next){
+      if(!r.match)continue;
+      const {field,value}=r.match;
+      const different=next.some(x=>{
+        if(x.match||x.scope!=='system'||paper.axis(x)!==field||paper.reference(x))return false;
+        const expr=paper.clean(x.expression);
+        return cues.some(([id,key,re,v=id])=>field===key&&re.test(expr)&&v!==value)||
+          /\b(?:instead|alternative|non.preemptive|nonpreemptive|other policy|arbitrary deadlines?)\b/i.test(expr);
+      });
+      if(different)r.match=null;
+    }
+    return next;
+  }
   function candidateFacts(d,mir=d.semanticDraft){
     if(mir?.suppressed||mir?.format!=='av.project-mir/1'||!Array.isArray(mir.claims)||!Array.isArray(d.units))return [];
     const text=d.units.join('\n');
     return mir.claims.flatMap(row=>{
-      if(!row.match||row.scope!=='system'||row.facet!==row.match.field||!Array.isArray(row.anchor)||
+      if(!row.match||row.scope!=='system'||paper.axis(row)!==row.match.field&&row.facet!==row.match.field||!Array.isArray(row.anchor)||
          !wholeSentence(text,...row.anchor,row.quote))return [];
       const loc=d.id+':'+row.anchor.join(':');
       return [{field:row.match.field,value:row.match.value,entry:'mir:'+mir.document+':'+loc+':'+row.facet,
@@ -174,7 +195,7 @@
     }
     return {added,conflicts};
   }
-  if(typeof module!=='undefined'&&module.exports){module.exports={supports,valuesFor,literal,mapping,sourceFacts,proposals,matchClaim,candidateFacts};return;}
+  if(typeof module!=='undefined'&&module.exports){module.exports={supports,valuesFor,literal,mapping,sourceFacts,proposals,matchClaim,matchRows,candidateFacts};return;}
 
   async function request(type,selection){
     const init=selection?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(selection)}:{};
@@ -192,13 +213,13 @@ const graphics=()=>window.lucide?.createIcons({attrs:{width:16,height:16,'stroke
 const labs={
   model:['系统模型','System model'],rules:['规则','Rules'],assumptions:['假设','Assumptions'],
   template:['模型模板','Model template'], cores:['处理器核数','Processors'],unit:['每时隙时长','Duration of one tick'],
-  body:['作业结构','Job structure'],arrival:['到达方式','Arrival pattern'],deadline:['相对截止期','Relative deadlines'],
+  body:['每次释放的执行结构','Execution per release'],arrival:['任务类型','Task type'],deadline:['相对截止期','Relative deadlines'],
   policy:['优先级规则','Priority policy'],preemption:['抢占方式','Preemption'],tie:['同级裁决','Tie-breaking'],
   dispatch:['派发规则','Dispatch'],order:['同任务作业顺序','Job order within a task'],work:['工作守恒','Work conservation'],
   suspension:['自挂起','Self-suspension'],sharing:['互斥锁','Mutexes'],readiness:['就绪条件','Readiness'],
   'global.edf@1':['全局 EDF · 串行作业','Global EDF · sequential jobs'],'global.fp@1':['全局 FP · 串行作业','Global FP · sequential jobs'],'graph.edf@1':['考虑依赖关系的 EDF','EDF with dependencies'],
   'body.job@1':['普通串行作业','Sequential job'],'body.dag@1':['作业图（DAG）','Job graph (DAG)'],
-  'arrive.sporadic@1':['偶发任务','Sporadic'],'arrive.periodic@1':['周期任务','Periodic'],'arrive.exact@1':['相邻释放等间隔','Exact gaps between observed releases'],
+  'arrive.sporadic@1':['偶发任务','Sporadic task'],'arrive.periodic@1':['周期任务','Periodic task'],'arrive.exact@1':['相邻释放等间隔','Exact gaps between observed releases'],
   'policy.fp@1':['固定优先级（FP）','Fixed priority (FP)'],'policy.edf@1':['最早截止期优先（EDF）','Earliest deadline first (EDF)'],
   'preempt.full@1':['完全抢占','Fully preemptive'],'preempt.segment@1':['运行至挂起或完成','Until suspension or completion'],
   'ready.pending@1':['所有待完成作业','All pending jobs'],'ready.head@1':['仅队首未完成作业','Earliest pending jobs'],
@@ -215,8 +236,9 @@ const text=k=>labs[k]?L(...labs[k]):String(k);
 const groups={
  template:['模板','Templates','panels-top-left',['template']],
  platform:['处理器与时间','Platform & time','cpu',['cores','unit']],
- task:['任务模型','Task model','network',['body','arrival','deadline']],
- rules:['调度规则','Scheduling','git-branch',['policy','preemption','tie','dispatch','order','work']],
+ task:['任务模型','Task model','network',['arrival','deadline']],
+ job:['作业执行','Job execution','blocks',['body','order']],
+ rules:['调度规则','Scheduling','git-branch',['policy','preemption','tie','dispatch','work']],
  ready:['就绪与资源','Readiness & resources','list-tree',['readiness','sharing','suspension']],
  assumption:['附加假设','Assumptions','list-checks',['assumption']]
 };
@@ -227,7 +249,7 @@ const explain={
  'global.edf@1':['普通串行作业，完全抢占，按截止期排序。','Fully preemptive EDF for sequential jobs.'],
  'global.fp@1':['普通串行作业，按任务固定优先级排序。','Sequential jobs with fixed task priorities.'],
  'graph.edf@1':['按截止期排序，派发时考虑前驱、锁和作业顺序。','EDF with precedence, locks and job order at dispatch.'],
- 'arrive.sporadic@1':['相邻释放间隔至少为 T。','Successive releases are at least T apart.'],
+ 'arrive.sporadic@1':['相邻释放间隔至少为 Tᵢ。','Successive releases are at least Tᵢ apart.'],
  'arrive.periodic@1':['从给定相位开始，每个周期都释放作业。','One release every period, starting at the given phase.'],
  'arrive.exact@1':['相邻释放间隔为 T，不保证后续一定到达。','Observed releases are T apart. A next release is not required.'],
  'body.job@1':['一次释放对应一个串行执行单元。','One sequential unit per release.'],
@@ -239,7 +261,7 @@ const explain={
 };
 
 labs.assumption=['库中假设','Library assumption'];
-const buckets={model:['template','cores','unit','body','arrival','deadline'],rules:['policy','preemption','readiness','tie','dispatch','order','work'],assumptions:['sharing','suspension','assumption']};
+const buckets={model:['template','cores','unit','arrival','deadline','body'],rules:['policy','preemption','readiness','tie','dispatch','order','work'],assumptions:['sharing','suspension','assumption']};
 const presetsFor=(entries,presets)=>new Set(entries.filter(e=>Object.hasOwn(presets,e.inputPreset)&&presets[e.inputPreset].includes(e.body)&&e.type==='global').map(e=>e.inputPreset));
 function display(v,names={}){
   if(typeof v==='number')return v+L(' 核',v===1?' core':' cores');
@@ -275,7 +297,7 @@ function rows(meta,bucket,inDialog=false){
     const attr=inDialog?'data-group="'+key+'"':'data-rx="configure-'+key+'"';
     const origin=meta.origins?.[k];
     const what=origin?.mode==='paper'?L('原文','Source'):origin?.mode==='detached'?L('依据已变','Review source'):meta.fixed?.[k]?L('来自模板','Template'):L('已选','Selected');
-    const citation=!inDialog&&origin?.sources?.length?origin.sources.map(s=>`<button type="button" data-cite="${esc(s.loc)}" class="rx-cite" title="${esc(s.quote)}">${ico('bookmark')}${L('原文','Source')}</button>`).join(''):'';
+    const citation=!inDialog&&origin?.sources?.length?[...new Map(origin.sources.map(s=>[s.loc,s])).values()].map(s=>`<button type="button" data-cite="${esc(s.loc)}" class="rx-cite" title="${esc(s.quote)}">${ico('bookmark')}${L('原文','Source')}</button>`).join(''):'';
     return `<button type="button" class="av-value" ${attr}><span>${esc(text(k))}</span><b>${esc(display(v[k],meta.names))}</b>${inDialog?'':'<small>'+what+'</small>'}</button>`+citation;
   });
   if(bucket==='assumptions'){
@@ -376,7 +398,9 @@ function open(host,original,commit,group='task',entries=[],source=[]){
     const help={
       template:L('模板会预填一组规则。也可跳过模板，逐项选择。','Templates supply a set of rules. You can choose individual settings instead.'),
       platform:L('时隙长度决定数值的单位。未知时留空。','The tick length sets the time scale. Leave it open if unknown.'),
-      task:L('以下条件适用于全部任务。未明确的内容可以留空。','These choices apply to all tasks. Leave unknown fields open.'),
+      task:L('任务 τᵢ 定义作业的释放规律。Tᵢ 表示周期或间隔，Dᵢ 是相对截止期，Cᵢ 是串行作业的执行需求上界。仅选择适用于全部任务的条件。',
+        'Task τᵢ defines a stream of jobs. Tᵢ is the period or gap, Dᵢ the relative deadline and Cᵢ the execution bound for sequential jobs. Select only shared constraints.'),
+      job:L('Jᵢ,ₖ 是任务 τᵢ 的第 k 次释放。先后约束与单个作业能否并行执行分别设置。','Jᵢ,ₖ is release k of τᵢ. Job order and parallelism within a job are separate choices.'),
       rules:L('先确定优先级和抢占方式，其他规则可按需补充。','Choose priority and preemption. Add other rules when needed.'),
       ready:L('按前驱、挂起与资源条件决定可选规则。','Choices depend on precedence, suspension and resources.'),
       assumption:L('勾选项会加入全系统假设草稿。未选中表示暂不确定。','Selections become draft assumptions for the system. Unchecked conditions remain unspecified.')
@@ -556,7 +580,7 @@ async function checkedSelection(c,v){
   if((data.revision??0)!==c.revision||data.authority!=='candidate_only'||data.selection.catalog!==c.id||
     data.selection.format!==selection.format||data.selection.scope!==selection.scope||
     !fits(v,data.selection.values)||!fits(data.selection.values,v))throw Error('stale');
-  return {revision:c.revision,selection:data.selection,anchor:data.anchor,...snapshot(c,v)};
+  return {revision:c.revision,selection:data.selection,taskModel:data.taskModel,anchor:data.anchor,...snapshot(c,v)};
 }
 async function autoFill(original,d,mir,other){
   const source=candidateFacts(d,mir);
@@ -580,5 +604,11 @@ async function autoFill(original,d,mir,other){
   meta.reviewedSources=prior;
   return {conflicts,body:describe(c,v),meta};
 }
-window.AutoVISAInput={open,rows,sourceFacts,autoFill};
+async function rematch(d,mir){
+  const data=await request('choices'),c=data.extended;
+  if(!c||c.format!=='av.choices/2'||mir.catalog!==c.id||mir.publication.revision!==(data.revision??0))throw Error('stale');
+  const claims=matchRows(c,mir.claims,d.units.join('\n'));
+  return {...mir,claims,lookup:'ready',matchVersion:2,suppressed:false};
+}
+window.AutoVISAInput={open,rows,sourceFacts,autoFill,rematch,display};
 })();

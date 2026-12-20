@@ -111,6 +111,36 @@ def packet(values,choices):
             "values":dict(sorted(values.items()))}
 
 
+# A task describes a stream of releases. Its job body has an independent
+# binding. These are symbolic views of the registered predicates, not extra
+# predicates, numeric values or synthetic tasks in the initial model.
+TASK_STREAMS = {
+    "arrive.sporadic@1": ("sporadic", "r[i,k+1] - r[i,k] >= T[i]", "minimum_gap"),
+    "arrive.periodic@1": ("periodic", "r[i,k] = phase[i] + k*T[i]", "period"),
+    "arrive.exact@1": ("exact_gaps", "r[i,k+1] - r[i,k] = T[i]", "observed_gap"),
+}
+
+
+def task_view(values):
+    ref=values.get("arrival")
+    deadline=values.get("deadline")
+    body=values.get("body")
+    kind,relation,t_role=TASK_STREAMS.get(ref,(None,None,None))
+    parameters={}
+    if t_role:
+        parameters["T"]=t_role
+    if kind=="periodic":
+        parameters["phase"]="first_release"
+    if deadline:
+        parameters["D"]="relative_deadline"
+    if body=="body.job@1":
+        parameters["C"]="execution_bound"
+    return {"format":"av.task-model/1", "authority":"candidate_only",
+            "task":{"arrival":ref,"kind":kind,"release_constraint":relation,
+                    "deadline":deadline, "parameters":parameters},
+            "job":{"body":body,"cost_constraint":"0 <= c[i,k] <= C[i]" if body=="body.job@1" else None}}
+
+
 def project(selection,document=None,lib=None):
     """Replay an explicit uniform selection against a named task set, when known.
 
@@ -230,6 +260,6 @@ def project(selection,document=None,lib=None):
         if issue["code"] in {"incompatible_readiness","unsupported_graph_suspension",
                 "empty_profile_domain","impossible_required_release"}:
             need(False,issue["code"],issue["path"])
-    return {"selection":selection,"previous":initial["id"],"document":doc,"mir":mir,
+    return {"selection":selection,"taskModel":task_view(vals),"previous":initial["id"],"document":doc,"mir":mir,
             "added":sorted(added),"pending_scope":sorted(pending),
             "authority":"candidate_only"}

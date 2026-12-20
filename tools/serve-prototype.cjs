@@ -75,7 +75,7 @@ function serve(request, response, auth, site, workspaces) {
   }
   /** @type {Object<string,string>} Only the workspace and its local document readers are served. */
   const assets = {
-    "/input-picker.js":"input-picker.js", "/input-picker.css":"input-picker.css",
+    "/paper-model.js":"paper-model.js", "/input-picker.js":"input-picker.js", "/input-picker.css":"input-picker.css",
     "/login":"login.html", "/login.js":"login.js", "/workspace-storage.js":"workspace-storage.js",
     "/appearance.js":"appearance.js", "/ui-language.js":"ui-language.js", "/ui-language.css":"ui-language.css",
     "/analysis-contract.js":"analysis-contract.js",

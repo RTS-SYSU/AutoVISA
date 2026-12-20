@@ -503,39 +503,71 @@
       const m=this.doc?.semanticDraft;
       if(this.a.manual||this.view!=='draft'||m?.format!=='av.project-mir/1')return '';
       const zh=document.documentElement.lang.startsWith('zh'),L=(a,b)=>zh?a:b;
-      const status=m.fidelity==='reviewed';
+      const api=window.AutoVISAPaperModel;
       const meta=this.notes.entries.find(x=>x.inputSelection)?.inputSelection;
       const current={...meta?.selection?.values,...meta?.fixed};
-      const hints={unknown:L('范围待定','Scope unclear'),local:L('仅局部','Local only'),
-        matched:L('已匹配','Matched'),unmapped:L('项目候选','Project candidate'),review:L('待选择','Review choice')};
-      const names={object:'对象',state:'状态',event:'事件',behavior:'行为',constraint:'约束',scope:'范围',
-        trigger:'触发',guard:'前提',effect:'效果',duration:'持续区间',appliesTo:'适用范围',
-        request:'请求',waiting:'等待',queue:'排队顺序',acquire:'获取',release:'释放',priority_change:'优先级变化',
-        restoration:'优先级恢复',arrival:'到达方式',deadline:'截止期',preemption:'抢占方式',tie:'同级裁决',readiness:'就绪条件'};
+      const view=api.summarize(m.claims,current,m.conflicts);
+      const status=m.fidelity==='reviewed'||m.modelReview?.status==='reviewed';
+      const cite=s=>'<button type="button" class="rx-cite" data-cite="'+escape(this.doc.id+':'+s.anchor.join(':'))+'">p. '+s.unit+'</button>';
+      const names={trigger:'触发',guard:'条件',effect:'效果',duration:'持续区间',appliesTo:'适用范围',request:'请求',waiting:'等待',
+        queue:'排队顺序',acquire:'获取',release:'释放',priority_change:'优先级变化',restoration:'优先级恢复',arrival:'到达方式',
+        deadline:'截止期',preemption:'抢占方式',tie:'同级裁决',readiness:'就绪条件'};
       const label=k=>escape(zh&&Object.hasOwn(names,k)?names[k]:k);
-      const render=(r,i)=>{
-        const match=r.match,loc=this.doc.id+':'+r.anchor.join(':');
-        const tag=r.scope!=='system'?r.scope:!match?'unmapped':current[r.facet]===match.value?'matched':'review';
-        const details=['appliesTo','trigger','guard','effect','duration'].filter(k=>r[k]).map(k=>
-          '<div><b>'+label(k)+'</b> · '+escape(r[k])+'</div>').join('');
-        return '<article><small>'+escape(r.subject)+' · '+label(r.dimension)+' · '+hints[tag]+
-          ' <button class="rx-cite" type="button" data-cite="'+escape(loc)+'">p. '+r.unit+'</button></small>'+
-          '<p>'+escape(r.expression)+'</p>'+details+'<blockquote>'+escape(r.quote)+'</blockquote>'+
-          (tag==='matched'?'':button('mir-copy-'+i,L('编辑并添加','Edit and add'),'plus'))+'</article>';
+      const panel=g=>{
+        const title=escape(L(...api.titles[g.kind]))+(g.subject?' · '+escape(g.subject):'');
+        const sources=[...g.sources];
+        const statement=({row:r,index,sources:refs})=>{
+          const selected=r.match&&current[r.match.field]===r.match.value;
+          const scope=r.scope==='local'?L('局部','Local'):r.scope==='unknown'?L('范围待定','Unclear scope'):'';
+          const detail=['appliesTo','trigger','guard','effect','duration'].filter(k=>r[k])
+            .map(k=>'<div><b>'+label(k)+'</b> · '+escape(r[k])+'</div>').join('');
+          return '<div class="av-statement"><p>'+(scope?'<small>'+scope+' · </small>':'')+escape(r.expression)+
+            ' <small>['+refs.map(s=>s.index).join(', ')+']</small></p>'+
+            (detail?'<details><summary>'+L('适用条件','Scope and conditions')+'</summary>'+detail+'</details>':'')+
+            (selected?'':button('mir-copy-'+index,g.kind==='reference'?L('添加到分析','Add to analysis'):L('编辑并添加','Edit and add'),'plus'))+'</div>';
+        };
+        const value=match=>escape(window.AutoVISAInput.display(match.value,meta?.names));
+        const items=g.facts.map(f=>{
+          if(!f.match||f.items.length===1)return statement(f.items[0]);
+          return '<details class="av-aliases"><summary>'+value(f.match)+' · '+
+            L('合并表述','Combined statements')+'</summary>'+f.items.map(statement).join('')+'</details>';
+        }).join('');
+        const preview=[...new Set(g.facts.filter(f=>f.match).map(f=>value(f.match)))];
+        if(g.kind==='task'){
+          const params=m.taskParameters||api.taskParameters(m.claims);
+          const symbols=['C','D','T'].filter(k=>params[k]).map(k=>k+'ᵢ');
+          if(symbols.length)preview.unshift('τᵢ · '+symbols.join(', '));
+        }
+        const short=preview.length?'<span class="av-fact-preview">'+preview.join(' · ')+'</span>':'';
+        return '<details class="av-fact-group" data-topic="'+g.kind+'"><summary>'+title+
+          ' <small>· '+sources.map(s=>s.unit).filter((x,i,a)=>a.indexOf(x)===i).sort((a,b)=>a-b).map(n=>'p. '+n).join(', ')+'</small>'+short+'</summary>'+items+'</details>';
       };
-      const groups=['model','rules','assumptions'].map((k,i)=>{
-        const rows=m.claims.map((r,n)=>r.category===k?render(r,n):'').join('');
-        return rows?'<h4>'+L(['系统模型','规则','假设'][i],sections[k])+'</h4>'+rows:'';
-      }).join('');
-      const gaps=m.gaps.map(g=>escape(g.subject)+' · '+label(g.facet)).join(' / ');
-      return '<details class="av-candidate" data-i18n-ignore><summary>'+L('原文核对','Source review')+' · '+m.claims.length+' · '+
-        (status?L('人工已核对','Reviewed'):L('待人工核对','Pending'))+'</summary>'+
-        (gaps?'<p>'+L('未定位到依据，保留为空','No evidence located, left open')+' · '+gaps+'</p>':'')+
-        (m.reread==='failed'?'<p>'+L('补查未完成，已保留首轮结果。','Reread unavailable. First pass kept.')+'</p>':'')+
-        (m.lookup==='stale'||m.lookup==='unavailable'?'<p>'+L('模型库暂不可用或版本已变化，未自动应用。','Library unavailable or changed. No automatic changes.')+'</p>':'')+
-        groups+'<p>'+L('核对仅针对以上提取内容与原文是否一致。','Review covers only the fidelity of these statements to this source.')+'</p>'+
-        '<div class="av-candidate-actions">'+button('mir-review',status?L('重新核对','Reopen review'):L('确认与原文一致','Confirm fidelity'),'check')+
-        button('mir-export',L('导出候选','Export candidate'),'download')+'</div></details>';
+      const references=view.panels.filter(g=>g.kind==='reference');
+      const main=view.panels.filter(g=>g.kind!=='reference');
+      const alerts=[];
+      if(view.panels.some(g=>g.issues.has('ordering')))alerts.push(L('速度排序的文字与不等式方向相反，暂不采用排序。','The stated order and the inequality disagree. The order stays open.'));
+      if(view.panels.some(g=>g.issues.has('choice')))alerts.push(L('选项存在冲突，已保留当前选择。','Conflicting options. Current selections kept.'));
+      if(view.panels.some(g=>g.issues.has('scope')))alerts.push(L('有条件的适用范围尚未确定。','Some conditions have unclear scope.'));
+      if(m.reread==='failed')alerts.push(L('补查未完成，已保留首轮结果。','Reread unavailable. First pass kept.'));
+      if(m.lookup==='stale'||m.lookup==='unavailable')alerts.push(L('模型库暂不可用或版本已变化，未自动应用。','Library unavailable or changed. No automatic changes.'));
+      const gaps=m.gaps.filter(g=>!Object.hasOwn(current,g.facet)).map(g=>
+        (g.kind==='catalog'?'':escape(g.subject)+' · ')+label(g.facet)).join(' / ');
+      const sources=view.sources.map(s=>'<blockquote><small>['+s.index+']</small> '+cite(s)+' '+escape(s.quote)+'</blockquote>').join('');
+      const summary=status?L('人工已核对','Reviewed'):view.attention?
+        L(view.attention+' 组需关注',view.attention+' to check'):L('待核对摘要','Pending');
+      const rematch=m.lookup!=='off'&&(!m.matchVersion||m.lookup==='unavailable'||m.suppressed);
+      return '<section class="av-candidate" data-i18n-ignore>'+
+        (rematch?'<div class="av-rematch">'+button('mir-rematch',L('用已有结果重新匹配','Rematch saved extraction'),'refresh-cw')+
+        '<small>'+L('无需重新调用模型','No AI call')+'</small></div>':'')+
+        alerts.map(t=>'<p class="av-caution">'+t+'</p>').join('')+
+        '<details class="av-review"><summary>'+L('模型核对','Model review')+' · '+summary+'</summary>'+
+        (gaps?'<p><small>'+L('未指定','Unspecified')+' · '+gaps+'</small></p>':'')+
+        main.map(panel).join('')+
+        '<div class="av-candidate-actions">'+(main.length?button('mir-review',status?L('重新核对','Reopen review'):L('确认模型表述','Confirm model fidelity'),'check'):'')+
+        button('mir-export',L('导出候选','Export candidate'),'download')+'</div>'+
+        '<small>'+L('只核对模型表述，未决条件保持为空。','Review covers model statements only. Open conditions remain unset.')+'</small>'+
+        references.map(panel).join('')+'<details class="av-citations"><summary>'+L('原文依据','Source passages')+
+        ' · '+view.sources.length+'</summary>'+sources+'</details></details></section>';
     }
     async candidateAction(action){
       const m=this.doc.semanticDraft;
@@ -545,36 +577,66 @@
       if(m.document!==digest||JSON.stringify(units)!==JSON.stringify(this.doc.units)){
         this.message='The source changed. Extract again.';this.side();return;
       }
+      if(action==='mir-rematch'){
+        if(m.lookup==='off')return;
+        const original=JSON.stringify(this.notes.entries);
+        const unchanged=()=>this.doc.semanticDraft===m&&JSON.stringify(this.notes.entries)===original&&
+          JSON.stringify(units)===JSON.stringify(this.doc.units);
+        this.busy=true;this.side();
+        try{
+          const candidate=await window.AutoVISAInput.rematch(this.doc,m);
+          const saved=await this.applyCandidate({candidate,publication:m.publication,model:m.model},digest,unchanged,true);
+          if(!saved)this.message='Changes detected. Saved draft kept.';
+        }catch{
+          this.message=document.documentElement.lang.startsWith('zh')?'模型库不可用或版本已变，保留原草稿。':'Catalog unavailable or changed. Saved draft kept.';
+        }finally{this.busy=false;if(!this.closed)this.side();}
+        return;
+      }
       if(action==='mir-review'){
-        const reviewed=m.fidelity==='reviewed';
-        m.fidelity=reviewed?'pending':'reviewed';
-        if(reviewed)delete m.reviewedAt;else m.reviewedAt=new Date().toISOString();
+        const reviewed=m.fidelity==='reviewed'||m.modelReview?.status==='reviewed';
+        const modelOnly=m.claims.some(window.AutoVISAPaperModel.reference);
+        if(reviewed){m.fidelity='pending';delete m.reviewedAt;delete m.modelReview;}
+        else if(modelOnly){
+          m.modelReview={status:'reviewed',reviewedAt:new Date().toISOString(),
+            indices:m.claims.flatMap((r,i)=>window.AutoVISAPaperModel.reference(r)?[]:[i])};
+        }else{m.fidelity='reviewed';m.reviewedAt=new Date().toISOString();}
         this.message='';
         if(!this.a.save())this.warnStorage();
         this.side();return;
       }
       if(action==='mir-export'){
         const link=document.createElement('a');
-        link.href=URL.createObjectURL(new Blob([JSON.stringify(m,null,2)],{type:'application/json'}));
+        const api=window.AutoVISAPaperModel;
+        const grouped=api.summarize(m.claims);
+        const modelGroups=grouped.panels.map(g=>({topic:g.kind,subject:g.subject,
+          facts:g.facts.map(f=>({match:f.match,claims:f.items.flatMap(i=>i.indices)}))}));
+        const result={...m,taskParameters:api.taskParameters(m.claims),modelGroups};
+        link.href=URL.createObjectURL(new Blob([JSON.stringify(result,null,2)],{type:'application/json'}));
         link.download='project-model-candidate.json';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000);
         return;
       }
+      if(!action.startsWith('mir-copy-'))return;
       const row=m.claims[Number(action.slice(9))];
       if(!row)return;
       const body=[row.expression,...['appliesTo','trigger','guard','effect','duration'].filter(k=>row[k]).map(k=>k+' · '+row[k])].join('\n');
+      if(window.AutoVISAPaperModel.reference(row)){
+        this.editEntry(this.suggestedEntry({kind:'analysis',body,anchor:row.anchor}));
+        return;
+      }
       const evidence={loc:this.doc.id+':'+row.anchor.join(':'),document:digest,unit:row.unit,quote:row.quote,
         category:row.category,scope:row.scope,choices:[],release:m.publication.revision,skills:m.publication.skills};
       this.editEntry(this.suggestedEntry({body,kind:row.category==='assumptions'?'assumptions':'model',anchor:row.anchor,evidence}));
     }
-    async applyCandidate(result,version,unchanged){
+    async applyCandidate(result,version,unchanged,rematching=false){
       const d=this.doc,prior=this.notes.entries.find(x=>x.inputSelection);
       const mir={...result.candidate,publication:result.publication,model:result.model,document:version};
+      mir.taskParameters=window.AutoVISAPaperModel.taskParameters(mir.claims);
       let fill={conflicts:[]};
       if(mir.lookup==='ready'){
         try{
           const other=window.AutoVISAInput.sourceFacts(this.notes.entries,this.a.docs).filter(f=>!f.catalog||!f.loc.startsWith(d.id+':'));
           fill=await window.AutoVISAInput.autoFill(prior?.inputSelection,d,mir,other);
-        }catch(e){mir.lookup=e.message==='stale'?'stale':'unavailable';mir.suppressed=true;}
+        }catch(e){if(rematching)throw e;mir.lookup=e.message==='stale'?'stale':'unavailable';mir.suppressed=true;}
       }
       if(this.closed||!unchanged())return false;
       const previous=d.semanticDraft;
@@ -695,7 +757,7 @@
     async extract(){
       if(this.busy)return;this.busy=true;this.message='';this.side();
       try{
-        if(this.doc.semanticDraft?.fidelity==='reviewed'){
+        if(this.doc.semanticDraft?.fidelity==='reviewed'||this.doc.semanticDraft?.modelReview?.status==='reviewed'){
           const message=document.documentElement.lang.startsWith('zh')?'重新提取将替换当前项目的已核对候选，新结果需要重新核对。继续吗？':'Replace this reviewed candidate? New results will need review.';
           if(!await window.AutoVISALanguage.confirm(message)||this.closed)return;
         }

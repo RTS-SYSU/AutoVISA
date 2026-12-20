@@ -3,7 +3,8 @@
 // the project candidate. The optional reread can fill a named gap once.
 const paper=require('./paper-contributions.cjs');
 const checks=require('../skills/extract-scheduling-model/checkpoints.json');
-const {matchClaim}=require('../web/input-picker.js');
+const {matchRows}=require('../web/input-picker.js');
+const {axis,reference}=require('../web/paper-model.js');
 const str={type:'string'};
 const choice=(...values)=>({type:'string',enum:values});
 function record(properties){
@@ -11,7 +12,9 @@ function record(properties){
 }
 const fields={unit:{type:'integer'},quote:str,category:choice('model','rules','assumptions'),
   dimension:choice('object','state','event','behavior','constraint','scope'),
-  subject:str,facet:str,expression:str,scope:choice('system','local','unknown'),
+  subject:{...str,description:'Use one task type for task set, C, D, T and recurrent releases. Distinguish a job instance, its scheduling, and processor parameters.'},
+  facet:{...str,description:'One input fact per distinct meaning. Prefer arrival, deadline, policy, preemption, work, body, migration, processor_speed, execution_bound, task_parameters. Omit derived metrics, tests, proof definitions and duplicates.'},
+  expression:str,scope:choice('system','local','unknown'),
   appliesTo:str,trigger:str,guard:str,effect:str,duration:str};
 const modelInputs={type:'array',items:record(fields)};
 const schema=record({...paper.schema.properties,modelInputs});
@@ -48,7 +51,9 @@ function collect(units){
 // conclusions about the completeness of a paper.
 function gaps(claims,catalog){
   const list=new Map(),subjects=new Map(),system=new Set();
-  for(const {subject,facet,scope} of claims){
+  for(const row of claims){
+    if(reference(row))continue;
+    const {subject,scope}=row,facet=axis(row);
     if(!subjects.has(subject))subjects.set(subject,new Set());
     subjects.get(subject).add(facet);
     if(scope==='system')system.add(facet);
@@ -124,13 +129,9 @@ async function review(output,units,{revision,modelHints,load,reread}){
     }catch{rereadStatus='failed';}
   }
   const text=units.join('\n');
-  const claims=rows.claims().map(row=>({...row,match:c?matchClaim(c,row,text):null}));
-  // An unrepresented system-wide alternative on the same axis prevents
-  // silently choosing the represented one. Local refinements stay local.
-  const ambiguous=new Set(claims.filter(x=>!x.match&&x.scope==='system').map(x=>x.facet));
-  for(const row of claims)if(ambiguous.has(row.facet))row.match=null;
+  const claims=matchRows(c,rows.claims(),text);
   return {...legacy,skipped:(legacy.skipped||0)+rows.skipped,candidate:{
-    format:'av.project-mir/1',authority:'candidate_only',fidelity:'pending',catalog:c?.id??null,
+    format:'av.project-mir/1',matchVersion:2,authority:'candidate_only',fidelity:'pending',catalog:c?.id??null,
     lookup,reread:rereadStatus,checkpoints:checks.format,claims,gaps:gaps(claims,c)}};
 }
 module.exports={schema,review};

@@ -131,3 +131,14 @@
 #read-extract .av-candidate small,#read-extract .av-candidate blockquote{font-size:13px;color:#546483}
 #read-extract .av-candidate blockquote{margin:8px 0;padding:4px 10px;border-inline-start:3px solid #ced8f6;white-space:pre-wrap}
 #read-extract .av-candidate-actions{display:flex;gap:6px;flex-wrap:wrap}
+#read-extract .av-candidate .av-rematch{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px}
+#read-extract .av-rematch button{background:var(--av-soft,#eff2ff);color:var(--rt-blue,#304ed6);font-weight:600}
+#read-extract .av-candidate .av-caution{background:#fff6e2;color:#70460c;padding:8px 10px;border-radius:6px;font-size:13px}
+#read-extract .av-review>details{margin-top:10px;border-top:1px solid #e4e9f1;padding-top:10px}
+#read-extract .av-candidate .av-statement{padding:6px 10px;margin-top:6px;border-left:2px solid #dce2ed}
+#read-extract .av-statement summary,#read-extract .av-fact-group small,#read-extract .av-candidate .av-citations summary{font-size:13px;font-weight:400}
+#read-extract .av-candidate-actions{margin:12px 0 4px}
+#read-extract .av-candidate .av-citations blockquote{white-space:normal}
+#read-extract .av-fact-group[data-topic=ordering]>summary{color:#865113}
+#read-extract .av-fact-preview{display:block;color:#465879;margin:4px 0 0 14px;font-weight:400;font-size:13px}
+#read-extract .av-aliases{margin:8px 12px;font-size:13px}
