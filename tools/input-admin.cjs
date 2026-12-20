@@ -12,7 +12,7 @@ const ASSETS=new Map([['/','input-admin.html'],['/admin.js','input-admin.js'],
 const READER=new Set(['input.html','input.css','input.js','input-data.js','proof-canvas.css','vendor/ui/lucide.js']);
 const hasReader=()=>[...READER].every(n=>fs.existsSync(path.join(ROOT,n)));
 const accountOps=new Set(['accounts','provision','suspend','resume','revoke']);
-const registryOps=new Set(['inventory','create','enable','disable']);
+const registryOps=new Set(['inventory','create','enable','disable','delete','restore']);
 function equal(a,b){
   return typeof a==='string'&&typeof b==='string'&&a.length>0&&a.length===b.length&&
     /^[a-zA-Z0-9_-]+$/.test(a)&&timingSafeEqual(Buffer.from(a),Buffer.from(b));
@@ -82,7 +82,7 @@ async function listen(port,operator,{workspacePort=null,clock=Date.now,issue=cod
         }
         if(!data||typeof data!=='object'||Array.isArray(data))throw fault('bad_request');
         if(accountOps.has(op))return respond(res,200,await operator(op,data));
-        if(['ai-inventory','ai-save','ai-publish','ai-preview','ai-version','ai-export','ai-inspect','ai-discard'].includes(op))
+        if(['ai-inventory','ai-save','ai-publish','ai-preview','ai-version','ai-export','ai-inspect','ai-discard','ai-state'].includes(op))
           return respond(res,200,require('./ai-registry.cjs').control(op,data));
         if(!registryOps.has(op))throw fault('not_found',404);
         return respond(res,200,await call('control',op,data));

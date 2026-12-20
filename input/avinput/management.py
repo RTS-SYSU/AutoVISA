@@ -12,7 +12,7 @@ from .library import Library, attest, reference
 DEFAULT="input-researcher"
 SKILLS={"inspect":"prosa-inspect","mapping":"prosa-check-mapping"}
 KINDS=("library","skill","agent")
-MODES=("draft","active","inactive")
+MODES=("draft","active","inactive","deleted")
 LIMIT=128
 
 
@@ -226,7 +226,13 @@ def apply(db,op,body):
         selected=next((r for r in rows if r["key"]==key),None)
         need(selected and selected["id"]==body["id"],"stale_record")
         fp=selected["id"]
-        if op=="enable":
+        if op in ("delete","restore"):
+            need(selected["kind"] in ("skill","agent"),"registry_kind")
+            need((selected["state"]=="deleted")==(op=="restore"),"stale_record")
+            # Restore into the disabled list. Never silently re-activate an old profile.
+            db.execute("UPDATE registry SET state=? WHERE name=?",("inactive" if op=="restore" else "deleted",key))
+        elif op=="enable":
+            need(selected["state"]!="deleted","restore_first")
             need(selected["state"]!="active","already_active")
             if selected["kind"]=="agent":
                 # The swap is atomic. A failed activation restores the original profile.
@@ -245,7 +251,7 @@ def apply(db,op,body):
         try:
             compose(all_rows(db))
         except Invalid as exc:
-            raise Invalid("required_by_active_record" if op=="disable" else "missing_dependency") from exc
+            raise Invalid("required_by_active_record" if op in ("disable","delete") else "missing_dependency") from exc
         # Keep a compact, immutable reference to the active versions. Their definitions
         # already live in the append-only registry. One profile swap is one publication.
         active=sorted(r["key"] for r in all_rows(db) if r["state"]=="active")
@@ -257,7 +263,7 @@ def apply(db,op,body):
 
 
 def dispatch(path,op,body):
-    need(op in ("inventory","enable","disable","create"),"unknown_operation")
+    need(op in ("inventory","enable","disable","create","delete","restore"),"unknown_operation")
     validate_json(body)
     if op=="inventory":
         shape(body,[])

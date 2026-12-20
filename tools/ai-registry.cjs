@@ -36,6 +36,8 @@ CREATE TABLE IF NOT EXISTS ai_publications(
  revision INTEGER PRIMARY KEY, kind TEXT NOT NULL,name TEXT NOT NULL,version INTEGER NOT NULL,
  plan TEXT NOT NULL, fingerprint TEXT NOT NULL, changed TEXT NOT NULL,actor TEXT NOT NULL,reason TEXT NOT NULL,
  guidance TEXT NOT NULL, signature TEXT NOT NULL) STRICT;
+CREATE TABLE IF NOT EXISTS ai_lifecycle(
+ revision INTEGER PRIMARY KEY REFERENCES ai_publications(revision),operation TEXT NOT NULL) STRICT;
 CREATE TABLE IF NOT EXISTS ai_receipts(
  seq INTEGER PRIMARY KEY, changed TEXT NOT NULL, operation TEXT NOT NULL, revision INTEGER NOT NULL, summary TEXT NOT NULL) STRICT;
 CREATE TABLE IF NOT EXISTS ai_closed(
@@ -97,16 +99,32 @@ function inspect(db,d){
   const records=Object.values(s.plan.binding).map(b=>({id:b.id,...preview(s.plan,b.id),version:b.version}));
   return {...s,records};
 }
+// Status is part of each immutable release, not a mutable flag on shared definitions.
+function enabled(p,kind,id){
+  return Object.hasOwn(p[kind],id)&&!p.availability?.[kind]?.[id];
+}
+function effectiveSkills(p,b){
+  return [...new Set([...b.skills,...(p.agent[b.agent].skills||[])])];
+}
 function validate(p){
+  for(const a of Object.values(p.agent)){
+    const ids=a.skills??[];
+    check(Array.isArray(ids)&&ids.length<=12&&new Set(ids).size===ids.length,'skill_order');
+    for(const id of ids){
+      check(typeof id==='string'&&Object.hasOwn(p.skill,id)&&p.skill[id].stage==='agent','skill_order');
+      if(enabled(p,'agent',a.id))check(enabled(p,'skill',id),'missing_dependency');
+    }
+  }
   for(const id of Object.keys(fixed)){
     const b=p.binding[id],agent=b&&p.agent[b.agent];
-    check(Object.hasOwn(p.agent,b?.agent)&&agent&&b.id===id,'missing_dependency');
+    check(enabled(p,'agent',b?.agent)&&agent&&b.id===id,'missing_dependency');
     // Input command contracts and their tool permissions are fixed by the harness.
     if(id.startsWith('input/'))check(agent.id==='input-researcher','agent_scope');
     const expected=fixed[id].skills.map(k=>base.skill[k].stage);
     check(b.skills.length>=expected.length&&new Set(b.skills).size===b.skills.length,'skill_order');
     b.skills.forEach((key,i)=>{
-      const s=Object.hasOwn(p.skill,key)&&p.skill[key];
+      check(enabled(p,'skill',key),'missing_dependency');
+      const s=p.skill[key];
       check(s&&s.id===key&&s.stage===(expected[i]||'agent'),'skill_order');
       if(id==='draft'&&i<2)check(key===fixed[id].skills[i]||key.startsWith('custom.'),'skill_order');
     });
@@ -133,6 +151,10 @@ function normalize(kind,s,existing){
   const name=text(s.name,100);
   if(kind==='agent'){
     const item={id,name,summary:text(s.summary,300),instructions:text(s.instructions,20000,true)};
+    if(s.skills!==undefined){
+      check(Array.isArray(s.skills)&&s.skills.every(k=>typeof k==='string'&&k.length<=96),'skill_order');
+      item.skills=s.skills;
+    }else if(existing?.skills)item.skills=existing.skills;
     if(id==='input-researcher'){
       check(Number.isInteger(s.attempts)&&s.attempts>0&&s.attempts<=prosa.max_attempts,'attempt_budget');
       item.attempts=s.attempts;
@@ -148,9 +170,11 @@ function guidance(p,revision){
   const contexts={};
   for(const [id,b] of Object.entries(p.binding)){
     if(!id.startsWith('input/'))continue;
-    const [s,...extra]=b.skills.map(k=>p.skill[k]);
+    const [s,...extra]=effectiveSkills(p,b).map(k=>p.skill[k]);
     const instructions=[p.agent[b.agent].instructions,b.instructions,...extra.map(content)].filter(Boolean);
-    contexts[id.slice(6)]={skill:s.id,version:s.version,body:content(s),instructions:instructions.join('\n\n')};
+    const combined=instructions.join('\n\n');
+    check(combined.length<=900000,'registry_size');
+    contexts[id.slice(6)]={skill:s.id,version:s.version,body:content(s),instructions:combined};
   }
   return {format:'av.guidance/1',revision,attempts:p.agent['input-researcher'].attempts||prosa.max_attempts,contexts};
 }
@@ -178,7 +202,7 @@ function preview(p,id){
   check(Object.hasOwn(p.binding,id),'unknown_function');
   const layers=id.startsWith('canvas-agent/')?[p.binding['canvas-agent'],b]:[b];
   const agents=[...new Set(layers.map(item=>item.agent))].map(k=>p.agent[k]);
-  const keys=[...new Set(layers.flatMap(item=>item.skills))];
+  const keys=[...new Set(layers.flatMap(item=>effectiveSkills(p,item)))];
   return {name:fixed[id].name,contract:fixed[id].contract,agent:p.agent[b.agent].name,version:p.agent[b.agent].version,
     agents:agents.map(a=>({name:a.name,version:a.version})),
     stages:keys.map(k=>({id:k,name:p.skill[k].name,stage:p.skill[k].stage,version:p.skill[k].version})),
@@ -188,11 +212,13 @@ const now=()=>new Date().toISOString();
 function inventory(db){
   const current=snapshot(db);
   const versions=db.prepare('SELECT seq,kind,name,version,changed,actor,reason FROM ai_versions ORDER BY seq DESC').all();
-  const released=db.prepare('SELECT revision,kind,name,version,changed,actor,reason FROM ai_publications ORDER BY revision DESC').all();
+  const released=db.prepare(`SELECT revision,kind,name,version,changed,actor,reason,
+    coalesce(operation,'publish') AS operation FROM ai_publications LEFT JOIN ai_lifecycle USING(revision)
+    ORDER BY revision DESC`).all();
   const closed=db.prepare('SELECT * FROM ai_closed').all();
   const archived=new Set(closed.map(r=>r.seq));
   const catalog=hasTable(db,'av_catalog_changes')?db.prepare('SELECT revision,changed,actor,reason,kind,name,operation FROM av_catalog_changes ORDER BY revision DESC').all():[];
-  const publications=[...released.map(r=>({...r,operation:'publish'})),...catalog].sort((a,b)=>b.revision-a.revision);
+  const publications=[...released,...catalog].sort((a,b)=>b.revision-a.revision);
   for(const r of versions)r.closed=archived.has(r.seq);
   const history=[...versions,...baseSkills.map(s=>({kind:'skill',name:s.id,version:s.version})),
     ...['agent','binding'].flatMap(kind=>Object.values(base[kind]).map(s=>({kind,name:s.id,version:1})))];
@@ -207,7 +233,7 @@ function inventory(db){
     .map(r=>({kind:r.kind,record:available(db,r.kind,r.name,r.version)}));
   const calls=db.prepare('SELECT * FROM ai_receipts ORDER BY seq DESC LIMIT 60').all()
     .map(r=>({...r,summary:JSON.parse(r.summary)}));
-  return {...current,history,pending,operations:fixed,released:released.slice(0,100),publications,closed,
+  return {...current,history,pending,builtins:{skill:Object.keys(base.skill),agent:Object.keys(base.agent)},operations:fixed,released:released.slice(0,100),publications,closed,
     sequence:versions[0]?.seq||0,calls};
 }
 function control(op,data){
@@ -219,6 +245,40 @@ function control(op,data){
     db.exec('COMMIT');
     return result;
   }finally{db.close();}
+}
+function commitPlan(db,next,revision,kind,id,version,author,reason,operation='publish'){
+  const blob=JSON.stringify(next),input=JSON.stringify(guidance(next,revision+1));
+  check(Buffer.byteLength(blob)<2000000,'registry_size');
+  db.prepare('INSERT INTO ai_publications(revision,kind,name,version,plan,fingerprint,changed,actor,reason,guidance,signature) VALUES(?,?,?,?,?,?,?,?,?,?,?)')
+    .run(revision+1,kind,id,version,blob,sha(blob),now(),author,reason,input,sha(input));
+  if(operation!=='publish')db.prepare('INSERT INTO ai_lifecycle VALUES(?,?)').run(revision+1,operation);
+}
+function changeState(db,plan,revision,d){
+  const {kind,id,version,action}=d;
+  check(['skill','agent'].includes(kind)&&plan[kind][id]?.version===version&&Number.isSafeInteger(version),'stale_record',409);
+  const old=plan.availability?.[kind]?.[id]||'active';
+  const active=old==='active';
+  const transition={disable:'inactive',enable:'active',delete:'deleted',restore:'inactive'};
+  check(Object.hasOwn(transition,action)&&(
+    action==='disable'?active:action==='enable'?old==='inactive':action==='restore'?old==='deleted':old!=='deleted'
+  ),'stale_record',409);
+  if(action==='delete'){
+    check(!Object.hasOwn(base[kind],id),'protected_definition');
+    check(!inventory(db).pending.some(v=>v.kind===kind&&v.record.id===id),'pending_changes',409);
+  }
+  if(active){
+    check(!Object.values(plan.binding).some(b=>kind==='agent'?b.agent===id:b.skills.includes(id))&&
+      !(kind==='skill'&&Object.values(plan.agent).some(a=>enabled(plan,'agent',a.id)&&a.skills?.includes(id))),
+      'required_by_active_record',409);
+  }
+  const next=structuredClone(plan);
+  const states=(next.availability??={});
+  const flags=(states[kind]??={});
+  if(action==='enable')delete flags[id];
+  else flags[id]=transition[action];
+  validate(next);
+  commitPlan(db,next,revision,kind,id,version,text(d.actor,80),text(d.reason,320),action);
+  return inventory(db);
 }
 function execute(db,op,d){
   if(op==='ai-inventory')return inventory(db);
@@ -233,6 +293,9 @@ function execute(db,op,d){
   if(op==='ai-version')return available(db,kind,id,d.version);
   check(typeof d.actor==='string'||op==='ai-preview');
   check(d.revision===revision&&d.sequence===db.prepare('SELECT coalesce(max(seq),0) AS seq FROM ai_versions').get().seq,'stale_registry',409);
+  if(op==='ai-state')return changeState(db,plan,revision,d);
+  const state=plan.availability?.[kind]?.[id];
+  check(state!=='deleted','restore_first',409);
   const baseItem=plan[kind][id];
   const prior=db.prepare('SELECT * FROM ai_versions WHERE kind=? AND name=? ORDER BY version DESC LIMIT 1').get(kind,id);
   const closed=db.prepare('SELECT 1 FROM ai_closed c JOIN ai_versions v ON v.seq=c.seq WHERE v.kind=? AND v.name=? AND v.version=?');
@@ -254,7 +317,7 @@ function execute(db,op,d){
   }
   check(!db.prepare('SELECT 1 FROM ai_versions WHERE name=? AND kind<>?').get(id,kind),'duplicate_key');
   const next=compatible(plan,kind,record);
-  const direct=b=>kind==='agent'?b.agent===id:kind==='skill'?b.skills.includes(id):b.id===id;
+  const direct=b=>kind==='agent'?b.agent===id:kind==='skill'?effectiveSkills(next,b).includes(id):b.id===id;
   const uses=Object.values(next.binding).filter(b=>direct(b)||(b.id.startsWith('canvas-agent/')&&direct(next.binding['canvas-agent'])));
   if(op==='ai-preview')return {uses:uses.map(b=>preview(next,b.id)),version:record.version};
   const author=text(d.actor,80),reason=text(d.reason,320);
@@ -266,14 +329,12 @@ function execute(db,op,d){
       .run(kind,id,record.version,spec,sha(spec),now(),author,reason);
   }else{
     check(op==='ai-publish'&&record.version!==baseItem?.version,'stale_record',409);
-    const blob=JSON.stringify(next),input=JSON.stringify(guidance(next,revision+1));
-    check(Buffer.byteLength(blob)<2000000,'registry_size');
-    db.prepare('INSERT INTO ai_publications(revision,kind,name,version,plan,fingerprint,changed,actor,reason,guidance,signature) VALUES(?,?,?,?,?,?,?,?,?,?,?)')
-      .run(revision+1,kind,id,record.version,blob,sha(blob),now(),author,reason,input,sha(input));
+    commitPlan(db,next,revision,kind,id,record.version,author,reason);
   }
   return inventory(db);
 }
-// Keep every previously *published* skill addressable. A draft never reaches /skills.
+// Old releases retain their own visibility. In a new release, disabling a
+// definition must also exclude every earlier revision of the same ID.
 function skills(snap){
   const rows=new Map();
   for(const s of baseSkills)rows.set(s.id+'@'+s.version,s);
@@ -288,7 +349,7 @@ function skills(snap){
     const key=s.id+'@'+s.version;
     rows.delete(key);rows.set(key,s);
   }
-  return [...rows.values()].filter(s=>!['inspect','mapping'].includes(s.stage));
+  return [...rows.values()].filter(s=>enabled(snap.plan,'skill',s.id)&&!['inspect','mapping'].includes(s.stage));
 }
 function receipt(snap,id,info){
   if(hosted()||(!fs.existsSync(file())&&!process.env.AUTOVISA_INPUT_DB))return;
@@ -311,4 +372,4 @@ function forPaper(project,run){
     return result;
   }finally{db.close();}
 }
-module.exports={read,forPaper,control,skills,content,receipt,operations,canvasTasks,fixed,base,hash,baseSkills};
+module.exports={enabled,effectiveSkills,read,forPaper,control,skills,content,receipt,operations,canvasTasks,fixed,base,hash,baseSkills};

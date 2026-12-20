@@ -10,14 +10,14 @@
   const slots={template:'模型模板',arrival:'任务到达',body:'作业结构',preemption:'抢占方式',readiness:'就绪条件',
     policy:'调度策略',machine:'执行平台',pause:'自挂起',resources:'资源规则',work:'工作守恒',order:'执行顺序',
     dispatch:'派发条件',tie:'同级选择',assumption:'附加假设',inspect:'定义解读',mapping:'映射核对',agent:'执行配置'};
-  const states={builtin:'内置',active:'已启用',inactive:'已停用',draft:'草案'};
-  const verbs={discard:'撤回草案',publish:'发布版本',create:'保存草案',enable:'启用版本',disable:'停用版本',provision:'新增账号',
+  const states={builtin:'内置',active:'已启用',inactive:'已停用',draft:'草案',deleted:'已删除'};
+  const verbs={delete:'删除',restore:'恢复',discard:'撤回草案',publish:'发布版本',create:'保存草案',enable:'启用版本',disable:'停用版本',provision:'新增账号',
                suspend:'暂停登录',resume:'恢复登录',revoke:'结束会话'};
-  const messages={duplicate_key:'该标识已经使用，请更换或编辑原条目。',invalid_definition:'请核对必填内容、标识和长度。',skill_order:'请选择匹配的阶段，且不要重复使用同一个 Skill。',registry_size:'指令过长，请缩短后保存。',invalid_code:'口令无效或已使用。请复制启动窗口内最新的一次性口令。',expired_code:'口令已过期。请使用启动窗口中新生成的口令。',
+  const messages={pending_changes:'请先发布或撤回未完成的草案。',restore_first:'请先恢复已删除的条目。',protected_definition:'内置条目保留原始版本，可在替换引用后停用。',duplicate_key:'该标识已经使用，请更换或编辑原条目。',invalid_definition:'请核对必填内容、标识和长度。',skill_order:'请选择匹配的阶段，且不要重复使用同一个 Skill。',registry_size:'指令过长，请缩短后保存。',invalid_code:'口令无效或已使用。请复制启动窗口内最新的一次性口令。',expired_code:'口令已过期。请使用启动窗口中新生成的口令。',
     too_many_attempts:'尝试次数较多，请在一分钟后重试。',expired:'管理会话已失效，请重新登录。',
     stale_accounts:'账号状态已变化，请关闭窗口并刷新。',stale_registry:'库已变化。请关闭窗口，刷新后再操作。',
     stale_record:'条目已变化，请重新载入。',immutable_version:'该版本已存在，请换用新版本号。',
-    invalid_json:'请检查表达式和边界样例的 JSON。键不能重复，数值须为精确整数。',required_by_active_record:'仍有已启用的模板或配置引用此项。请先处理依赖。',
+    invalid_json:'请检查表达式和边界样例的 JSON。键不能重复，数值须为精确整数。',required_by_active_record:'仍有启用的配置引用此项。请先解除关联或发布替代配置。',
     missing_dependency:'依赖项不可用。请先启用所需组件或 Skill。',missing_skill:'请为每个上下文选择可用的 Skill。',
     missing_version:'找不到指定版本。',missing_key:'定义字段不完整。',extra_key:'定义包含未支持的字段。',
     example_disagrees:'表达式与预期结果不一致，请检查边界样例。',non_distinguishing_examples:'至少需要两种不同的期望结果。',
@@ -36,7 +36,7 @@
   const facts=rows=>'<dl>'+rows.map(([k,v])=>'<div><dt>'+esc(k)+'</dt><dd>'+v+'</dd></div>').join('')+'</dl>';
   const raw=(obj,title='查看完整定义')=>'<details><summary>'+title+'</summary><pre tabindex="0">'+esc(JSON.stringify(obj,null,2))+'</pre></details>';
   const when=value=>new Date(value).toLocaleString('zh-CN',{hour12:false});
-  const stateName=row=>row.kind==='agent'&&row.key===registry?.profile?'当前使用':states[row.state];
+  const stateName=row=>row.kind==='agent'&&row.state==='active'&&row.key===registry?.profile?'当前使用':states[row.state];
   const author=$('#editor');
   let managed=null,ticket='',registry=null,people=null,area='library',key='',shown=[],actor='',busy=false,cycle=0;
   let timer,expiresAt=0;
@@ -230,7 +230,7 @@
     if(area==='releases')return releases();
     if(area==='events')return [
       ...(managed?.closed||[]).map(r=>({...r,stream:'ai',revision:'X'+r.seq,operation:'discard',item:managed.history.find(v=>v.seq===r.seq)?.name||''})),
-      ...(managed?.released||[]).map(r=>({...r,stream:'ai',operation:'publish',item:r.name+' v'+r.version})),
+      ...(managed?.released||[]).map(r=>({...r,stream:'ai',item:r.name+' v'+r.version})),
       ...(managed?.history||[]).filter(r=>r.seq).slice(0,100).map(r=>({...r,stream:'ai',revision:'D'+r.seq,operation:'create',item:r.name+' v'+r.version})),
       ...(registry?.events||[]).map(r=>({...r,stream:'registry',item:r.name})),
       ...(people?.history||[]).map(r=>({...r,stream:'account',operation:r.action,item:
@@ -263,16 +263,18 @@
     $('#create').innerHTML=icon('plus')+add;
     $('#query').value=restore?.query||'';
     const options=area==='library'?Object.entries(slots).filter(([k])=>!['agent','mapping','inspect'].includes(k)):
-      area==='releases'?[['active','当前发布'],['inactive','历史发布']]:area==='calls'?[...new Set((managed?.calls||[]).map(r=>r.summary.status))].map(v=>[v,v]):area==='events'?[['registry','配置'],['account','账号'],['ai','AI 发布']]:Object.entries(states).filter(([k])=>area!=='account'||['active','inactive'].includes(k));
+      area==='releases'?[['active','当前发布'],['inactive','历史发布']]:area==='calls'?[...new Set((managed?.calls||[]).map(r=>r.summary.status))].map(v=>[v,v]):area==='events'?[['registry','配置'],['account','账号'],['ai','AI 发布']]:Object.entries(states).filter(([k])=>area==='account'?['active','inactive'].includes(k):k==='deleted'?canCreate:k!=='builtin'||!canCreate);
     $('#filter').innerHTML=select([['','全部'],...options]);
+    if(canCreate&&selected&&entries().some(r=>r.key===selected&&r.state==='deleted'))$('#filter').value='deleted';
     if(restore?.filter&&Array.from($('#filter').options).some(o=>o.value===restore.filter))$('#filter').value=restore.filter;
     list();if(restore?.y!=null)$('#list').scrollTop=restore.y;icons();
   }
   function list(){
     const id=$('#filter').value;
     const q=$('#query').value.toLocaleLowerCase().trim();
-    shown=entries().filter(r=>(!id||(area==='library'||area==='events'||area==='calls'?r.slot:id==='draft'&&r.draft?'draft':r.state)===id)&&
-       [r.name,r.key,r.summary,r.key==='extract-paper-contributions'?'Extract from paper':'',slots[r.slot],r.actor,r.reason].join(' ').toLocaleLowerCase().includes(q));
+    shown=entries().filter(r=>(id||r.state!=='deleted')&&(!id||(area==='library'||area==='events'||area==='calls'?r.slot:id==='draft'&&r.draft?'draft':r.state)===id)&&
+       [r.name,r.key,r.summary,r.related,r.key==='extract-paper-contributions'?'Extract from paper':'',slots[r.slot],r.actor,r.reason].join(' ').toLocaleLowerCase().includes(q));
+    if(q)shown.sort((a,b)=>Number(b.key.toLocaleLowerCase()===q)-Number(a.key.toLocaleLowerCase()===q));
     const selected=shown.find(r=>r.key===key)||shown[0];
     key=selected?.key||'';
     $('#list').innerHTML=shown.map((r,i)=>'<button data-index="'+i+'"'+(r===selected?' aria-current="true"':'')+
@@ -308,8 +310,9 @@
         '<p class="summary">'+esc(r.summary)+'</p>';
       if(!builtin){
         if(r.kind==='library')html+=facts([['研究者可见名称',esc(r.spec.public_name||r.key)]]);
-        html+='<div class="actions">'+(r.state==='active'?(deps.length?'':action('disable')):action('enable'))+
-          '<button data-copy>创建新版本</button></div>';
+        html+='<div class="actions">'+(r.state==='deleted'?action('restore'):
+          (r.state==='active'?(deps.length?'':action('disable')):action('enable'))+
+          '<button data-copy>创建新版本</button>'+(!deps.length&&r.kind!=='library'?action('delete'):''))+'</div>';
         if(deps.length)html+='<p class="sub">以下条目正在使用该版本，停用前需解除依赖。 '+deps.map(code).join('、')+'</p>';
       }
       if(r.slot==='template'){
@@ -317,6 +320,8 @@
         html+=section('bindings','模板中的规则',pairs.map(([slot,k])=>[slots[slot]||slot,
           '<button class="inline" data-link="'+esc(k)+'">'+esc(k)+icon('chevron-right')+'</button>']));
       }else if(area==='skill'){
+        const linked=all().filter(x=>x.kind==='agent'&&x.state!=='deleted'&&Object.values(x.spec.skills||{}).includes(r.key));
+        if(linked.length)html+=facts([['关联 Agent',linked.map(a=>aiLink('agent',a.key)).join(' ')]]);
         html+=facts([['生效范围',slots[r.slot]],['使用方式',builtin?'基础 Skill，始终保留':'由启用的 Agent 在对应上下文追加']])+
         '<h3>领域指导</h3><pre tabindex="0">'+esc(r.spec.guidance)+'</pre>';
       }else if(area==='agent'){
@@ -341,7 +346,7 @@
     target.innerHTML=html;
     if(r&&area==='releases')void showSnap(r.p.revision,'',token);
     if(r&&area==='calls')void showSnap(r.record.revision,r.record.operation,token,r.record.summary.release);
-    if(r&&area==='events'&&r.stream==='ai'&&r.operation==='publish')target.insertAdjacentHTML('beforeend',releaseLink(r.revision));
+    if(r&&area==='events'&&r.stream==='ai'&&typeof r.revision==='number')target.insertAdjacentHTML('beforeend',releaseLink(r.revision));
     icons();
   }
   $('#nav').onclick=e=>{const b=e.target.closest('[data-tab]');if(b)go(b.dataset.tab);};
@@ -359,6 +364,9 @@
     const b=e.target.closest('button'),row=shown.find(r=>r.key===key);
     if(!b||!row)return;
     if(b.dataset.kind)go(b.dataset.kind,b.dataset.id);
+    else if(b.hasAttribute('data-relate')||b.hasAttribute('data-unlink'))editRelation(row,b);
+    else if(b.hasAttribute('data-agent-skills'))editManaged('agent',row.draft||row.spec,true,false,'通用指导对该 Agent 负责的所有功能生效。');
+    else if(b.dataset.stateOp)editManaged(row.kind,row.spec,true,b.dataset.stateOp);
     else if(b.hasAttribute('data-discard'))editManaged(row.kind,row.draft,true,'discard');
     else if(b.hasAttribute('data-ai-edit'))editManaged(row.kind,row.draft||row.spec,true);
     else if(b.hasAttribute('data-ai-copy'))editManaged(row.kind,row.spec);
@@ -413,14 +421,108 @@
   const aiLink=(kind,id)=>{
     const s=managed?.plan[kind]?.[id];
     if(!s)return all().some(r=>r.key===id&&r.kind===kind)?'<button class="inline" data-kind="'+kind+'" data-id="'+esc(id)+'">'+esc(id)+icon('chevron-right')+'</button>':code(id);
-    const title=s.name||managed.operations[id]?.name||id;
+    const title=(s.name||managed.operations[id]?.name||id)+(statusOf(kind,id)==='active'?'':' · '+states[statusOf(kind,id)]);
     return '<button class="inline" data-kind="'+kind+'" data-id="'+esc(id)+'">'+esc(title)+' · v'+s.version+icon('chevron-right')+'</button>';
   };
+  const statusOf=(kind,id)=>managed.plan.availability?.[kind]?.[id]||'active';
+  const enabledRows=kind=>Object.values(managed.plan[kind]).filter(v=>statusOf(kind,v.id)==='active');
+  const pendingFor=(kind,id)=>managed.pending.find(v=>v.kind===kind&&v.record.id===id)?.record;
+  const owners=id=>enabledRows('agent').filter(a=>a.skills?.includes(id));
+  const slotName=(f,i)=>f.id==='draft'?(i?'证明目标':'论文贡献'):phaseNames[managed.plan.skill[f.skills[i]].stage];
+  const fits=(v,k)=>v.stage===managed.plan.skill[k].stage&&(v.stage!=='extraction'||v.id===k||v.id.startsWith('custom.'));
   function usage(kind,id){
-    const direct=b=>kind==='binding'?b.id===id:kind==='agent'?b.agent===id:b.skills.includes(id);
+    const direct=b=>kind==='binding'?b.id===id:kind==='agent'?b.agent===id:
+      b.skills.includes(id)||managed.plan.agent[b.agent].skills?.includes(id);
     return Object.values(managed.plan.binding).filter(b=>direct(b)||
         (b.id.startsWith('canvas-agent/')&&direct(managed.plan.binding['canvas-agent'])));
   }
+  function statusButtons(r){
+    const {key:id,kind,state,draft}=r;
+    if(kind==='binding'||state==='draft')return '';
+    const button=(op,t,blocked=false)=>'<button data-state-op="'+op+'"'+(op==='delete'?' class="danger"':'')+
+      (blocked?' disabled title="请先处理下方的关联或草案"':'')+'>'+esc(t)+'</button>';
+    if(state==='deleted')return button('restore','恢复');
+    const used=usage(kind,id).length>0||(kind==='skill'&&owners(id).length);
+    const canDelete=!managed.builtins[kind].includes(id);
+    return (state==='active'?button('disable','停用',used):button('enable','启用'))+
+      (canDelete?button('delete','删除',used||draft):'');
+  }
+  // A common skill follows an agent. A specialist belongs to one slot on
+  // a function. Both shortcuts open the same versioned editors as the detail page.
+  function relations(r,use){
+    const {kind,spec:s,key:id,state}=r;
+    const p=managed.plan,agents=enabledRows('agent'),bindings=Object.values(p.binding);
+    const links=(kind,keys)=>[...new Set(keys)].map(k=>aiLink(kind,k)).join(' ');
+    const pick=(label,rows,button)=>rows.length?'<div class="link-edit">'+menu('relation',label,rows)+
+      '<button data-relate>'+button+'</button></div>':'';
+    let html='';
+    if(kind==='agent'){
+      const keys=bindings.filter(b=>b.agent===id).flatMap(b=>b.skills);
+      html+='<h3>关联 Skill</h3>'+facts([
+        ['Agent 通用指导',links('skill',s.skills||[])||'未添加'],
+        ['按功能加载',links('skill',keys)||'无']]);
+      if(state==='active'){
+        html+='<div class="actions"><button data-agent-skills>管理通用 Skill</button></div>';
+        const choices=bindings.filter(b=>!b.id.startsWith('input/')||id==='input-researcher');
+        html+=pick('功能与执行步骤',choices.map(b=>[b.id,managed.operations[b.id].name+(b.agent===id?'':' · 当前 '+p.agent[b.agent].name)]),'配置功能');
+      }
+    }else{
+      const common=owners(id);
+      const byFunction=bindings.filter(b=>b.skills.includes(id)).map(b=>b.agent);
+      const related=[...new Set([...common.map(a=>a.id),...byFunction])];
+      html+='<h3>关联 Agent · '+related.length+'</h3>'+
+        (related.length?facts(related.map(k=>[common.some(a=>a.id===k)?(byFunction.includes(k)?'通用及功能':'通用指导'):'按功能加载',aiLink('agent',k)+
+          (common.some(a=>a.id===k)?'<button class="inline" data-unlink="'+esc(k)+'">解除通用关联</button>':'')])):
+          '<p class="sub">暂无 Agent 使用此 Skill。</p>');
+      if(state==='active'){
+        if(s.stage==='agent'){
+          html+=pick('作为 Agent 通用指导',agents.map(a=>[a.id,a.name+(a.skills?.includes(id)?' · 已关联':'')]),'配置关联');
+        }
+        const slots=[];
+        for(const b of bindings){
+          const f=managed.operations[b.id],prefix=p.agent[b.agent].name+' / '+f.name+' / ';
+          if(s.stage==='agent')slots.push([JSON.stringify([b.id,-1]),prefix+'附加指导'+(b.skills.includes(id)?' · 已关联':'')]);
+          f.skills.forEach((k,i)=>{
+            if(fits(s,k))slots.push([JSON.stringify([b.id,i]),prefix+slotName(f,i)+(b.skills[i]===id?' · 已关联':'')]);
+          });
+        }
+        html+=pick('仅用于指定功能',slots,'配置步骤');
+      }
+    }
+    if(state==='active'&&(use.length||kind==='skill'&&owners(id).length)){
+      html+='<p class="sub">停用前，请先移除通用指导或在关联功能中发布替代配置。</p>';
+    }
+    return html;
+  }
+  function editRelation(r,button){
+    const unlink=button.dataset.unlink;
+    const value=unlink||button.parentElement.querySelector('select').value;
+    const agent=r.kind==='agent',common=!agent&&value[0]!=='[';
+    const [id,slot]=common||agent?[value]:JSON.parse(value);
+    const kind=common?'agent':'binding';
+    const record=structuredClone(pendingFor(kind,id)||managed.plan[kind][id]);
+    const changes=[];
+    if(unlink){
+      record.skills=(record.skills||[]).filter(k=>k!==r.key);
+      changes.push('从 '+record.name+' 移除通用指导 '+r.name+'。单独配置的功能绑定将保留');
+    }else if(agent){
+      if(record.agent!==r.key)changes.push('执行 Agent 将由 '+managed.plan.agent[record.agent].name+' 改为 '+r.name);
+      record.agent=r.key;
+    }else if(common||slot===-1){
+      record.skills??=[];
+      if(!record.skills.includes(r.key)){
+        record.skills.push(r.key);
+        changes.push('添加 '+r.name+(common?' 到该 Agent 的全部功能':' 到该功能'));
+      }
+    }else{
+      const previous=record.skills[slot];
+      if(previous!==r.key)changes.push(slotName(managed.operations[id],slot)+'将由 '+managed.plan.skill[previous].name+' 改为 '+r.name);
+      record.skills[slot]=r.key;
+    }
+    if(pendingFor(kind,id))changes.push('正在沿用该条目的现有草案');
+    editManaged(kind,record,true,false,changes.join('。'));
+  }
+
   function managedRows(kind){
     if(!managed)return [];
     if(kind==='calls')return managed.calls.map(r=>({key:'call-'+r.seq,name:managed.operations[r.operation]?.name||r.operation,
@@ -430,7 +532,12 @@
     return [...new Set([...Object.keys(live),...drafts.keys()])].map(id=>{
       const draft=drafts.get(id),s=live[id]||draft;
       const name=s.name||managed.operations[id]?.name;
-      return {managed:true,kind,key:id,name,spec:s,draft,state:live[id]?'active':'draft',
+      const state=live[id]?statusOf(kind,id):'draft';
+      const funcs=usage(kind,id);
+      const refs=kind==='agent'?[...(s.skills||[]),...funcs.filter(b=>b.agent===id).flatMap(b=>b.skills)]:
+        kind==='skill'?[...owners(id).map(a=>a.id),...funcs.filter(b=>b.skills.includes(id)).map(b=>b.agent)]:[s.agent,...s.skills];
+      const related=[...new Set(refs)].flatMap(k=>[k,managed.plan.skill[k]?.name||managed.plan.agent[k]?.name]);
+      return {managed:true,kind,key:id,name,spec:s,draft,state,related:related.join(' '),
         slot:s.stage||kind,summary:[id,managed.operations[id]?.label,phaseNames[s.stage],live[id]?'v'+live[id].version:'',draft?'草案 v'+draft.version:''].filter(Boolean).join(' · ')};
     });
   }
@@ -445,16 +552,20 @@
   function managedDetail(r){
     const {kind,key:id,spec:s,draft}=r,live=managed.plan[kind][id],f=managed.operations[id];
     const use=usage(kind,id);
+    const deleted=r.state==='deleted', active=r.state==='active';
     const versionButton=(v,t)=>'<button data-ai-version="'+v+'">'+esc(t)+'</button>';
-    let h='<h2>'+esc(r.name)+'</h2><p class="sub">'+esc(id)+' · '+(live?'当前 v'+s.version+' · 发布 R'+managed.revision:'尚未发布')+'</p>'+
-      '<div class="actions"><button class="primary" data-ai-edit>'+(draft?'编辑草案':'创建新版本')+'</button>'+
+    let h='<h2>'+esc(r.name)+'</h2><p class="sub">'+esc(id)+' · '+(live?states[r.state]+' · v'+s.version+' · 发布 R'+managed.revision:'尚未发布')+'</p>'+
+      '<div class="actions">'+(deleted?'':'<button class="primary" data-ai-edit>'+(draft?'编辑草案':'编辑')+'</button>')+
       (draft?versionButton(draft.version,'审核草案 v'+draft.version)+'<button data-discard>撤回草案</button>':'')+
-      (kind!=='binding'?'<button data-ai-copy>复制为新条目</button>':'')+'</div>';
+      (kind!=='binding'&&!deleted?'<button data-ai-copy>复制</button>':'')+statusButtons(r)+'</div>';
+    if(deleted)h+='<p class="sub">已从工作区和新绑定中移除。恢复后保持停用。</p>';
+    if(kind!=='binding'&&managed.builtins[kind].includes(id))h+='<p class="sub">内置条目保留原始版本，可编辑或复制，不可删除。</p>';
     if(kind==='skill'&&id==='extract-paper-contributions')h+='<p class="sub">Model preparation → Extract from paper</p>';
     if(draft)h+='<p class="sub">草案 v'+draft.version+' 未生效。审核并发布后，新任务才会使用它。</p>';
     if(kind==='binding'){
       h+=facts([['功能契约',esc(f.contract)],['Agent',aiLink('agent',s.agent)],
-        ...s.skills.map((k,i)=>['Skill '+(i+1),aiLink('skill',k)]),
+        ...s.skills.map((k,i)=>[i<f.skills.length?slotName(f,i):'附加指导',aiLink('skill',k)]),
+        ...(managed.plan.agent[s.agent].skills||[]).map(k=>['Agent 通用指导',aiLink('skill',k)]),
         ...(id==='draft'?[['模型选择建议',s.modelHints?'已开启':'已关闭']]:[]),
         ...(id.startsWith('canvas-agent/')?[['继承',aiLink('binding','canvas-agent')]]:[])]);
       h+='<p class="sub">'+(id.startsWith('input/')?'由载入管理库或离线清单的 Input Harness 执行。':'新任务按发布版本加载，进行中的任务和项目明确固定的 Skill 保留原版本。')+'</p>';
@@ -469,30 +580,37 @@
         }
       }
     }else h+=facts([['适用阶段',esc(phaseNames[s.stage])]]);
-    if(kind!=='binding'||use.length>1)h+='<h3>关联功能 · '+use.length+'</h3>'+
+    if(kind!=='binding'&&!deleted)h+=relations(r,use);
+    if(draft&&live&&kind!=='binding'&&!managed.builtins[kind].includes(id))h+=hint('如需删除，请先发布或撤回草案。');
+    if(!deleted&&(kind!=='binding'||use.length>1))h+='<h3>关联功能 · '+use.length+'</h3>'+
       (use.length?'<div class="actions">'+use.map(b=>aiLink('binding',b.id)).join('')+'</div>':'<p class="sub">尚未绑定。发布后可在功能绑定中选用。</p>');
-    h+='<h3>'+(live?'生效指令':'草案指令')+'</h3>'+
+    h+='<h3>'+(active?'生效指令':live?'保留指令':'草案指令')+'</h3>'+
       (s.instructions?'<pre tabindex="0">'+esc(s.instructions)+'</pre>':'<p class="sub">沿用功能内置契约，未追加指令。</p>');
     if(kind==='skill')h+=raw(s,'查看全部指导和示例');
     if(id==='draft'&&s.modelHints)h+='<details><summary>模型选择指导</summary><pre>'+esc(s.hintInstructions)+'</pre></details>';
     const rows=managed.history.filter(x=>x.kind===kind&&x.name===id).sort((a,b)=>b.version-a.version);
     if(kind==='binding'&&f.label)h+='<p class="sub">'+esc(f.label)+'</p>';
-    return h+'<h3>版本记录</h3>'+facts(rows.map(v=>['v'+v.version+(v.live?' · 生效中':''),
-      (v.actor?esc(v.actor+' · '+v.reason):'内置版本')+(v.live?'':v.closed?' · 已撤回':'<br>'+versionButton(v.version,'查看并切换'))]));
+    return h+'<h3>版本记录</h3>'+facts(rows.map(v=>['v'+v.version+(v.live?(active?' · 生效中':' · 当前版本'):''),
+      (v.actor?esc(v.actor+' · '+v.reason):'内置版本')+(v.live||deleted?'':v.closed?' · 已撤回':'<br>'+versionButton(v.version,'查看并切换'))]));
   }
   function bindingFields(s){
-    const f=managed.operations[s.id],available=Object.values(managed.plan.skill);
-    const agents=Object.values(managed.plan.agent).filter(a=>!s.id.startsWith('input/')||a.id==='input-researcher');
+    const f=managed.operations[s.id],available=enabledRows('skill');
+    const agents=enabledRows('agent').filter(a=>!s.id.startsWith('input/')||a.id==='input-researcher');
     const options=list=>list.map(v=>[v.id,v.name+' · v'+v.version]);
     const primary=f.skills.map((k,i)=>{
       const stage=managed.plan.skill[k].stage;
-      const choices=available.filter(v=>v.stage===stage&&(stage!=='extraction'||v.id===k||v.id.startsWith('custom.')));
+      const choices=available.filter(v=>fits(v,k));
       return menu('step'+i,stage==='extraction'?(i?'证明目标':'论文贡献'):phaseNames[stage],options(choices),s.skills[i]);
     }).join('');
-    const extra=options(available.filter(v=>v.stage==='agent'));
     return hint(esc(f.contract))+(s.id==='draft'?menu('modelHints','提取时提供模型选择建议',[['yes','开启'],['no','关闭']],s.modelHints?'yes':'no'):'')+menu('agent','执行 Agent',options(agents),s.agent)+primary+
-      (extra.length?'<div><strong>通用指导 · 依次加载</strong><div id="extra-steps"></div><button type="button" data-step>添加指导</button></div>':
-       hint('在 Skills 新增并发布通用指导后，可在此追加。'));
+      guidancePicker('此功能的附加指导',s.skills.slice(f.skills.length));
+  }
+  function guidancePicker(title,current=[]){
+    const available=enabledRows('skill').some(v=>v.stage==='agent');
+    return '<div><strong>'+title+'</strong><div id="extra-steps"></div>'+
+      (available?'<button type="button" data-step>添加 Skill</button>':
+        hint('在 Skills 中新增并发布「通用指导」后可选。'))+
+      (current.length?hint('按列表顺序加载。相同 Skill 只加载一次。'):'')+'</div>';
   }
   function specFields(kind,s,existing){
     const optional=(key,label,n=3,max=8000)=>box(key,label,s[key]||'',n,max).replace('textarea required','textarea');
@@ -500,45 +618,59 @@
     if(kind==='binding')return body+bindingFields(s)+
       (s.id==='draft'?'<details><summary>模型选择指导</summary>'+box('hintInstructions','仅开启建议时追加',s.hintInstructions||managed.operations.draft.hintInstructions,5,8000)+'</details>':'')+
       optional('instructions','此功能的补充指令',6,16000);
+    if(!existing)body+=hint('标识以 custom. 开头，例如 custom.paper-guide。保存后可通过新版本修改内容。');
     body+=input('name','名称',s.name,'maxlength="100"');
     if(kind==='agent')return body+input('summary','职责',s.summary,'maxlength="300"')+
       (s.id==='input-researcher'&&existing?menu('attempts','Input 上下文最多尝试',[['1','1 次'],['2','2 次']],String(s.attempts||2)):'')+
-      optional('instructions','Agent 指令',8,20000)+hint('修改指导不会增加工具权限，也不会改变输出校验。');
+      guidancePicker('Agent 通用 Skill',s.skills)+optional('instructions','Agent 指令',8,20000)+hint('修改指导不会增加工具权限，也不会改变输出校验。');
     return body+(existing?hint(phaseNames[s.stage]):menu('stage','适用阶段',Object.entries(phaseNames),s.stage))+
       box('instructions','完整指令',s.instructions||'',10,48000)+
       '<details><summary>使用条件、方法和示例</summary>'+optional('when','适用条件')+optional('method','方法')+
       optional('acceptance','验收条件')+optional('example','示例')+'</details>';
   }
-  function editManaged(kind,s={},existing=false,release=false){
+  function editManaged(kind,s={},existing=false,release=false,notice=''){
     if(author.open||busy||!managed)return;
     const {revision,sequence}=managed,start=cycle;
     const current=managed.plan[kind][s.id];
     const discard=release==='discard';
-    const verb=discard?'撤回草案':release?(current?.version>s.version?'回滚至':'发布')+' v'+s.version:'保存为草案';
+    const stateAction=['enable','disable','delete','restore'].includes(release);
+    const description={enable:'启用后可供新任务选用。请核对当前关联。',disable:'所有版本将从新任务的可选列表中移除。已启动的任务保留原有快照。',delete:'将从本机共享列表中移除所有版本。可在「已删除」中恢复。历史记录保留。',restore:'恢复到已停用列表。需要另行启用，才会重新供新任务选择。'};
+    const verb=stateAction?verbs[release]:discard?'撤回草案':release?(current?.version>s.version?'回滚至':'发布')+' v'+s.version:'保存为草案';
     const linked=release?usage(kind,s.id).map(b=>managed.operations[b.id].name).join('、'):'';
-    const fields=discard?hint('将未发布的草案收起，保留版本记录。已生效的配置不变。'):release?'<strong>'+esc(s.name||managed.operations[s.id]?.name)+' · v'+s.version+'</strong>'+
-      hint('影响范围 · '+esc(linked||'尚无默认绑定'))+hint('发布后供本机工作区的新任务使用。请勿写入密钥、账号或论文原文。已保存的结果不变。')+
+    const fields=stateAction?'<strong>'+esc(s.name)+' · v'+s.version+'</strong>'+hint(description[release]):
+      discard?hint('将未发布的草案收起，保留版本记录。已生效的配置不变。'):release?'<strong>'+esc(s.name||managed.operations[s.id]?.name)+' · v'+s.version+'</strong>'+
+      hint('影响范围 · '+esc(linked||'尚无默认绑定'))+hint(statusOf(kind,s.id)==='inactive'?'该条目已停用。发布新版不会自动启用。':'发布后供本机工作区的新任务使用。请勿写入密钥、账号或论文原文。已保存的结果不变。')+
       (current?'<details><summary>当前生效 v'+current.version+'</summary><pre class="compare">'+esc(JSON.stringify(current,null,2))+'</pre></details>':'')+
       '<pre tabindex="0">'+esc(JSON.stringify(s,null,2))+'</pre>':specFields(kind,s,existing);
     author.innerHTML='<form autocomplete="off"><div class="formhead"><h2 id="action-name">'+
-      (release?'核对版本':(existing?'编辑':'新增')+kindNames[kind])+'</h2><button type="button" data-cancel aria-label="关闭">'+icon('x')+'</button></div>'+
-      '<div class="formbody">'+fields+input('actor','操作人',actor,'maxlength="80"')+box('reason','操作理由','',2,320)+
+      (stateAction?verb+' '+kindNames[kind]:release?'核对版本':(existing?'编辑':'新增')+kindNames[kind])+'</h2><button type="button" data-cancel aria-label="关闭">'+icon('x')+'</button></div>'+
+      '<div class="formbody">'+(kind==='binding'?'<strong>'+esc(managed.operations[s.id].name)+'</strong>':'')+(notice?hint(esc(notice)):'')+fields+input('actor','操作人',actor,'maxlength="80"')+box('reason','操作理由','',2,320)+
       '<div id="ai-impact" hidden></div></div><footer><p role="alert"></p>'+
       '<button type="button" data-cancel>取消</button>'+(release?'':'<button type="button" data-ai-preview>预览影响</button>')+
       '<button type="submit" class="primary">'+verb+'</button></footer></form>';
     const form=author.querySelector('form'),output=$('#ai-impact');
+    if(release==='delete')form.querySelector('[type=submit]').className='danger';
     const addStep=selected=>{
-      const rows=Object.values(managed.plan.skill).filter(v=>v.stage==='agent').map(v=>[v.id,v.name+' · v'+v.version]);
+      const rows=enabledRows('skill').filter(v=>v.stage==='agent').map(v=>[v.id,v.name+' · v'+v.version]);
       const row=document.createElement('div');
       row.className='extra-step';
-      row.innerHTML='<select name="extra" aria-label="额外指导">'+select(rows,selected)+'</select><button type="button">移除</button>';
+      const missing=selected&&!rows.some(([id])=>id===selected);
+      row.innerHTML='<select required name="extra" aria-label="通用 Skill">'+
+        (missing?'<option disabled selected value="">已停用，请重选或移除</option>':'')+
+        select(rows,selected)+'</select><button type="button">移除</button>';
       row.querySelector('button').onclick=()=>{row.remove();output.hidden=true;};
       $('#extra-steps').append(row);
       output.hidden=true;
     };
     if($('#extra-steps')){
-      s.skills.slice(managed.operations[s.id].skills.length).forEach(addStep);
-      $('[data-step]').onclick=()=>{if(form.querySelectorAll('select').length<=12)addStep();};
+      const offset=kind==='binding'?managed.operations[s.id].skills.length:0;
+      (s.skills||[]).slice(offset).forEach(addStep);
+      if($('[data-step]'))$('[data-step]').onclick=()=>{
+        const added=[...form.querySelectorAll('[name=extra]')];
+        const free=enabledRows('skill').find(v=>v.stage==='agent'&&!added.some(a=>a.value===v.id));
+        if(free&&added.length+offset<12)addStep(free.id);
+        else form.querySelector('[role=alert]').textContent='没有更多可添加的通用 Skill。';
+      };
     }
     form.oninput=()=>{output.hidden=true;};
     author.oncancel=e=>{if(busy)e.preventDefault();};
@@ -555,13 +687,15 @@
         if(s.id==='draft')spec.modelHints=spec.modelHints==='yes';
         spec.skills=managed.operations[s.id].skills.map((_,i)=>spec['step'+i]).concat(values.getAll('extra'));
       }else if(kind==='skill'&&existing)spec.stage=s.stage;
+      else if(!release&&kind==='agent')spec.skills=values.getAll('extra');
       if(spec.attempts)spec.attempts=Number(spec.attempts);
       const id=spec.id?.trim(),data={kind,id,actor:by,reason,revision,sequence,...(release?{version:s.version}:{spec})};
+      if(stateAction)data.action=release;
       const problem=form.querySelector('[role=alert]');
       try{
         busy=true;problem.textContent='';
         for(const b of form.elements)b.disabled=true;
-        const result=await call(preview?'ai-preview':discard?'ai-discard':release?'ai-publish':'ai-save',data);
+        const result=await call(stateAction?'ai-state':preview?'ai-preview':discard?'ai-discard':release?'ai-publish':'ai-save',data);
         if(cycle!==start||!ticket)return;
         if(preview){
           output.innerHTML='<h3>受影响的功能 · '+result.uses.length+'</h3>'+
@@ -569,8 +703,10 @@
              raw(x,'查看指令与执行顺序')).join('')||hint('发布后需绑定到功能才会自动使用。'));
           output.hidden=false;output.scrollIntoView({block:'nearest'});return;
         }
-        actor=by;managed=result;if(registry)registry.publication=result.revision;author.close();display(kind,id);rememberLocation();
-        message(discard?'草案已撤回，生效配置未变。':release?'已切换到发布 R'+managed.revision+'。后续任务按此版本执行。':'草案已保存，审核发布前不会改变运行配置。');
+        actor=by;managed=result;if(registry)registry.publication=result.revision;author.close();
+        if(area!==kind||key!==id)go(kind,id);
+        else {display(kind,release==='delete'?'':id);rememberLocation();}
+        message(stateAction?'已'+verb+'。发布 R'+managed.revision+(release==='delete'?' · 可从「已删除」恢复。':'。'):discard?'草案已撤回，生效配置未变。':release?'已切换到发布 R'+managed.revision+(statusOf(kind,id)==='active'?'。后续任务按此版本执行。':'。条目仍处于停用状态。'):'草案已保存，审核发布前不会改变运行配置。');
       }catch(e){if(cycle===start)problem.textContent=note(e);}
       finally{if(cycle===start){busy=false;for(const b of form.elements)b.disabled=false;}}
     }
@@ -614,7 +750,7 @@
         skill:'后续 Agent 配置无法选用此版本。已有草稿保持不变。',
         agent:'本机 Harness 下次载入管理库时将使用内置配置。已有草稿和结果保持不变。'
       };
-      const risks={enable:enable[area],disable:disable[area],
+      const risks={enable:enable[area],disable:disable[area],delete:'从列表移除此版本，可在「已删除」中恢复。',restore:'恢复后保持停用，需要另行启用。',
         suspend:'暂停该账号的登录，并结束已有会话。',resume:'允许该账号再次登录。',revoke:'结束该账号在本进程中的所有会话。'};
       fields='<div><strong>'+esc(heading(row))+'</strong>'+hint(risks[op])+'</div>';
       if(!accounts)fields+=raw(row.spec,'核对将操作的完整版本');
@@ -700,7 +836,7 @@
         }
         const selected=row?.key||(accounts?result.accounts.find(x=>x.id===result.history[0].member)?.id:data.spec.key);
         author.close();
-        display(area,selected);rememberLocation();
+        display(area,op==='delete'?'':selected);rememberLocation();
         message(op==='create'?'已保存草案。请核对定义后再启用。':'已完成'+verb+'。');
       }catch(e){
         if(ticket)problem.textContent=note(e);

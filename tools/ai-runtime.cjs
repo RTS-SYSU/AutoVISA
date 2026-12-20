@@ -34,7 +34,8 @@ function forStage(stage){
 function bound(){
   const c=context();
   if(!c)return [];
-  return c.layers.flatMap(b=>b.skills.map(id=>c.overrides.get(id)||c.snap.plan.skill[id]));
+  const ids=new Set(c.layers.flatMap(b=>registry.effectiveSkills(c.snap.plan,b)));
+  return [...ids].map(id=>c.overrides.get(id)||c.snap.plan.skill[id]);
 }
 function note(s){
   if(!s)return s;
@@ -116,6 +117,6 @@ function publicPlan(){
   return {revision:snap.revision,fingerprint:snap.fingerprint,
     bindings:Object.fromEntries(Object.entries(p.binding).filter(([k])=>!k.startsWith('input/')).map(([k,b])=>[k,{
       name:registry.fixed[k].name,agent:p.agent[b.agent].name,agentVersion:p.agent[b.agent].version,
-      version:b.version,...(k==='draft'?{modelHints:Boolean(b.modelHints)}:{}),skills:b.skills.map(id=>({id,version:p.skill[id].version,name:p.skill[id].name,stage:p.skill[id].stage}))}]))};
+      version:b.version,...(k==='draft'?{modelHints:Boolean(b.modelHints)}:{}),skills:registry.effectiveSkills(p,b).map(id=>({id,version:p.skill[id].version,name:p.skill[id].name,stage:p.skill[id].stage}))}]))};
 }
 module.exports={registry,run,resolve,current,pin,list,note,forStage,methodSkill,pdfPrompt,boundIds,paperSkill,compose,publicPlan};

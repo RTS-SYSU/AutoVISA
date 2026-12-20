@@ -160,3 +160,15 @@ form .hint{margin-top:3px}
   dl>div{grid-template-columns:minmax(0,1fr);gap:3px}
 }
 .av-brand-mark{display:inline-block;width:36px;height:36px;flex:none;background:center/contain no-repeat url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2048%2048%22%3E%3Crect%20width%3D%2248%22%20height%3D%2248%22%20rx%3D%2211%22%20fill%3D%22%23ea744a%22%2F%3E%3Cg%20fill%3D%22none%22%20stroke%3D%22%23241f20%22%20stroke-width%3D%223.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M9%2035%2024%209l15%2026M16%2025l8%205%208-5%22%2F%3E%3C%2Fg%3E%3Cg%20fill%3D%22%23ffead5%22%20stroke%3D%22%23241f20%22%20stroke-width%3D%222.4%22%3E%3Ccircle%20cx%3D%2224%22%20cy%3D%2210%22%20r%3D%223.5%22%2F%3E%3Ccircle%20cx%3D%2210%22%20cy%3D%2234%22%20r%3D%223.5%22%2F%3E%3Ccircle%20cx%3D%2238%22%20cy%3D%2234%22%20r%3D%223.5%22%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E")}
+/* Lifecycle and bidirectional links stay inside the existing detail column. */
+#detail .link-edit{display:flex;align-items:end;gap:10px;margin:14px 0;flex-wrap:wrap}
+.link-edit label{min-width:0;flex:1 1 230px}
+.link-edit select{width:100%;min-width:0;text-overflow:ellipsis}
+.link-edit button{flex:0 0 auto}
+#detail [data-act=delete],button.danger,#list em[data-state=deleted]{color:var(--red)}
+#detail [data-act=delete]:enabled:hover,button.danger:enabled:hover{border-color:var(--red)}
+#list em[data-state=inactive]{color:var(--muted)}
+#detail [data-state-op]:disabled{cursor:not-allowed;opacity:.52}
+#detail dd .inline{white-space:normal}
+#detail [data-agent-skills]{color:var(--blue)}
+@media(max-width:520px){.link-edit label,.link-edit button{flex-basis:100%}}
