@@ -14,6 +14,12 @@ GitHub 的[实时提交记录](https://github.com/RTS-SYSU/AutoVISA/commits/dev/
 
 <!-- commit history -->
 
+- 2026-12-20 · ZH-Ther · Publish versioned skills, agents and workflow bindings to the local workspace and Input harness ([fca570d](https://github.com/RTS-SYSU/AutoVISA/commit/fca570d96421276f00f215762c02850d7b5505cb)) <!-- commit:fca570d96421276f00f215762c02850d7b5505cb -->
+  - 文件变更：修改 input/avinput/\_\_main\_\_.py、修改 input/avinput/agent.py、修改 input/avinput/authoring.py、修改 input/avinput/discrimination.py、修改 input/avinput/harness.py，共涉及 24 个文件。
+  - 文件变更：tools/ai-registry.cjs 的函数变动涉及 connect、stored、snapshot、read。
+  - 文件变更：tools/ai-runtime.cjs 的函数变动涉及 resolve、run、forStage、bound。
+  - 文件变更：tools/argument-review.cjs 的函数变动涉及 selectedSkill、directions。
+
 - 2026-12-20 · ZH-Ther · input: integrate model preparation, source navigation and versioned rule selection ([81d0bf0](https://github.com/RTS-SYSU/AutoVISA/commit/81d0bf058c113bb08b17bf38398f37f370404dbf)) <!-- commit:81d0bf058c113bb08b17bf38398f37f370404dbf -->
   - 文件变更：修改 input/avinput/selection.py、修改 input/gateway.py、工作台与导航（修改 web/autovisa-workspace.html）、修改 web/input-picker.css、修改 web/input-picker.js，共涉及 7 个文件。
   - 文件变更：web/autovisa-workspace.html 的函数变动涉及 sourceDirectory。
