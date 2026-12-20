@@ -78,6 +78,10 @@
     return state.readingNotes=saved;
   }
 
+  async function sourceHash(units){
+    const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(units)));
+    return Array.from(new Uint8Array(digest),x=>x.toString(16).padStart(2,'0')).join('');
+  }
   const rangeKey='autovisa-paper-passage';
   let current=null;
 
@@ -344,7 +348,7 @@
       const pick=this.notes.entries.find(e=>e.inputSelection?.fixed&&Array.isArray(e.inputSelection.simple)&&e.inputSelection.names&&e.inputSelection.selection?.values);
       const rows=pick&&window.AutoVISAInput&&['model','rules','assumptions'].includes(k)?window.AutoVISAInput.rows(pick.inputSelection,k):'';
       const typed=items.filter(e=>e!==pick||!window.AutoVISAInput);
-      const count=typed.length+(rows.match(/<button |<p /g)||[]).length;
+      const count=typed.length+(rows.match(/class="av-value"|class="av-require"/g)||[]).length;
       const raw=pick&&window.AutoVISAInput&&k==='model'?`<div class="rx-entry av-structured"><div class="rx-entry-head"><small>Model selection</small>${button('entry-'+pick.id,'Edit entry','pencil','rx-icon')}</div>
         ${pick.title?'<h4>'+escape(pick.title)+'</h4>':''}${pick.note?'<p>'+escape(pick.note)+'</p>':''}${this.cited(pick)}</div>`:'';
       const config={model:'task',rules:'rules',assumptions:'assumption'}[k];
@@ -495,6 +499,102 @@
       this.host.querySelector('.rx-status').focus();
     }
 
+    candidatePanel(){
+      const m=this.doc?.semanticDraft;
+      if(this.a.manual||this.view!=='draft'||m?.format!=='av.project-mir/1')return '';
+      const zh=document.documentElement.lang.startsWith('zh'),L=(a,b)=>zh?a:b;
+      const status=m.fidelity==='reviewed';
+      const meta=this.notes.entries.find(x=>x.inputSelection)?.inputSelection;
+      const current={...meta?.selection?.values,...meta?.fixed};
+      const hints={unknown:L('范围待定','Scope unclear'),local:L('仅局部','Local only'),
+        matched:L('已匹配','Matched'),unmapped:L('项目候选','Project candidate'),review:L('待选择','Review choice')};
+      const names={object:'对象',state:'状态',event:'事件',behavior:'行为',constraint:'约束',scope:'范围',
+        trigger:'触发',guard:'前提',effect:'效果',duration:'持续区间',appliesTo:'适用范围',
+        request:'请求',waiting:'等待',queue:'排队顺序',acquire:'获取',release:'释放',priority_change:'优先级变化',
+        restoration:'优先级恢复',arrival:'到达方式',deadline:'截止期',preemption:'抢占方式',tie:'同级裁决',readiness:'就绪条件'};
+      const label=k=>escape(zh&&Object.hasOwn(names,k)?names[k]:k);
+      const render=(r,i)=>{
+        const match=r.match,loc=this.doc.id+':'+r.anchor.join(':');
+        const tag=r.scope!=='system'?r.scope:!match?'unmapped':current[r.facet]===match.value?'matched':'review';
+        const details=['appliesTo','trigger','guard','effect','duration'].filter(k=>r[k]).map(k=>
+          '<div><b>'+label(k)+'</b> · '+escape(r[k])+'</div>').join('');
+        return '<article><small>'+escape(r.subject)+' · '+label(r.dimension)+' · '+hints[tag]+
+          ' <button class="rx-cite" type="button" data-cite="'+escape(loc)+'">p. '+r.unit+'</button></small>'+
+          '<p>'+escape(r.expression)+'</p>'+details+'<blockquote>'+escape(r.quote)+'</blockquote>'+
+          (tag==='matched'?'':button('mir-copy-'+i,L('编辑并添加','Edit and add'),'plus'))+'</article>';
+      };
+      const groups=['model','rules','assumptions'].map((k,i)=>{
+        const rows=m.claims.map((r,n)=>r.category===k?render(r,n):'').join('');
+        return rows?'<h4>'+L(['系统模型','规则','假设'][i],sections[k])+'</h4>'+rows:'';
+      }).join('');
+      const gaps=m.gaps.map(g=>escape(g.subject)+' · '+label(g.facet)).join(' / ');
+      return '<details class="av-candidate" data-i18n-ignore><summary>'+L('原文核对','Source review')+' · '+m.claims.length+' · '+
+        (status?L('人工已核对','Reviewed'):L('待人工核对','Pending'))+'</summary>'+
+        (gaps?'<p>'+L('未定位到依据，保留为空','No evidence located, left open')+' · '+gaps+'</p>':'')+
+        (m.reread==='failed'?'<p>'+L('补查未完成，已保留首轮结果。','Reread unavailable. First pass kept.')+'</p>':'')+
+        (m.lookup==='stale'||m.lookup==='unavailable'?'<p>'+L('模型库暂不可用或版本已变化，未自动应用。','Library unavailable or changed. No automatic changes.')+'</p>':'')+
+        groups+'<p>'+L('核对仅针对以上提取内容与原文是否一致。','Review covers only the fidelity of these statements to this source.')+'</p>'+
+        '<div class="av-candidate-actions">'+button('mir-review',status?L('重新核对','Reopen review'):L('确认与原文一致','Confirm fidelity'),'check')+
+        button('mir-export',L('导出候选','Export candidate'),'download')+'</div></details>';
+    }
+    async candidateAction(action){
+      const m=this.doc.semanticDraft;
+      if(!m||this.busy)return;
+      const units=this.doc.units.slice(),digest=await sourceHash(units);
+      if(this.closed||this.busy||this.doc.semanticDraft!==m)return;
+      if(m.document!==digest||JSON.stringify(units)!==JSON.stringify(this.doc.units)){
+        this.message='The source changed. Extract again.';this.side();return;
+      }
+      if(action==='mir-review'){
+        const reviewed=m.fidelity==='reviewed';
+        m.fidelity=reviewed?'pending':'reviewed';
+        if(reviewed)delete m.reviewedAt;else m.reviewedAt=new Date().toISOString();
+        this.message='';
+        if(!this.a.save())this.warnStorage();
+        this.side();return;
+      }
+      if(action==='mir-export'){
+        const link=document.createElement('a');
+        link.href=URL.createObjectURL(new Blob([JSON.stringify(m,null,2)],{type:'application/json'}));
+        link.download='project-model-candidate.json';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000);
+        return;
+      }
+      const row=m.claims[Number(action.slice(9))];
+      if(!row)return;
+      const body=[row.expression,...['appliesTo','trigger','guard','effect','duration'].filter(k=>row[k]).map(k=>k+' · '+row[k])].join('\n');
+      const evidence={loc:this.doc.id+':'+row.anchor.join(':'),document:digest,unit:row.unit,quote:row.quote,
+        category:row.category,scope:row.scope,choices:[],release:m.publication.revision,skills:m.publication.skills};
+      this.editEntry(this.suggestedEntry({body,kind:row.category==='assumptions'?'assumptions':'model',anchor:row.anchor,evidence}));
+    }
+    async applyCandidate(result,version,unchanged){
+      const d=this.doc,prior=this.notes.entries.find(x=>x.inputSelection);
+      const mir={...result.candidate,publication:result.publication,model:result.model,document:version};
+      let fill={conflicts:[]};
+      if(mir.lookup==='ready'){
+        try{
+          const other=window.AutoVISAInput.sourceFacts(this.notes.entries,this.a.docs).filter(f=>!f.catalog||!f.loc.startsWith(d.id+':'));
+          fill=await window.AutoVISAInput.autoFill(prior?.inputSelection,d,mir,other);
+        }catch(e){mir.lookup=e.message==='stale'?'stale':'unavailable';mir.suppressed=true;}
+      }
+      if(this.closed||!unchanged())return false;
+      const previous=d.semanticDraft;
+      this.undoSelection={entries:structuredClone(this.notes.entries),paper:true,previous};
+      mir.conflicts=fill.conflicts;d.semanticDraft=mir;
+      if(fill.meta){
+        const entry=prior||newEntry('model','');
+        entry.inputSelection=fill.meta;entry.body=fill.body;
+        if(!prior)this.notes.entries.push(entry);
+      }
+      this.view='draft';this.canPrefill=fill.conflicts.length>0;
+      for(const k of ['model','rules','assumptions'])this.folded.delete(k);
+      const zh=document.documentElement.lang.startsWith('zh');
+      this.message=fill.conflicts.length?(zh?'已保留现有选择，请核对冲突项。':'Current choices kept. Review conflicting options.'):
+        fill.meta?(zh?'已按原文预填，请核对。':'Prefilled from the paper. Review the source.'):
+        (zh?'候选已保存在当前项目，请核对原文。':'Candidate saved in this project. Review the source.');
+      this.undoSelection.after=JSON.stringify(this.notes.entries);
+      this.persist();
+      return true;
+    }
     side(){
       const side=this.host.querySelector('.rx-side');
       for(const b of this.host.querySelectorAll('.rx-tabs button'))b.setAttribute('aria-pressed',String(b.dataset.rx===this.view));
@@ -508,6 +608,7 @@
       ${this.undoSelection?button('undo-selection','Undo model change','undo-2'):''}
       ${!this.a.manual&&!this.notes.entries.length?'<p class="rx-help">Select a passage in the paper to add it to the draft.</p>':''}
       ${(this.view==='analysis-view'?['analysis','goal']:['model','rules','assumptions','unscoped']).map(k=>this.group(k,false)).join('')}
+      ${this.candidatePanel()}
       ${this.pending.length?`<section class="rx-proposals"><header class="rx-proposal-heading"><h3>Suggested additions · ${this.pending.length}</h3>${button('accept-all','Accept all','list-checks','rx-accept-all')}</header>${this.pending.map((p,i)=>`<article><small>${p.evidence?.category==='rules'?'Rules':labels[p.kind]}${p.evidence?.scope==='local'?' · Local condition':p.evidence?.scope==='unknown'?' · Scope to review':''} · <button type="button" class="rx-cite" data-cite="${escape(this.doc.id+':'+p.anchor.join(':'))}">p. ${this.pageOf(p.anchor[0])}</button></small>${this.a.markdown(p.body)}<div>${button('accept-'+i,'Review & accept','check')}${button('dismiss-'+i,'Dismiss','x')}</div></article>`).join('')}</section>`:''}`;
       if(!this.a.manual)side.querySelector('[data-rx=auto]').disabled=!!this.busy;
       for(const b of side.querySelectorAll('[data-cite]')){
@@ -529,9 +630,15 @@
         else this.a.otherSource(b.dataset.cite);return;
       }
       const action=b.dataset.rx||'';
+      if(action.startsWith('mir-')){void this.candidateAction(action);return;}
       if(action==='undo-selection'&&this.undoSelection){
         if(this.undoSelection.after===JSON.stringify(this.notes.entries)){
           this.notes.entries=this.undoSelection.entries;
+          if(this.undoSelection.paper){
+            if(this.undoSelection.previous)this.doc.semanticDraft=this.undoSelection.previous;
+            else this.doc.semanticDraft.suppressed=true;
+            this.canPrefill=false;this.message='';
+          }
           this.undoSelection=null;this.persist();
         }else this.undoSelection=null;
         this.side();return;
@@ -588,20 +695,30 @@
     async extract(){
       if(this.busy)return;this.busy=true;this.message='';this.side();
       try{
+        if(this.doc.semanticDraft?.fidelity==='reviewed'){
+          const message=document.documentElement.lang.startsWith('zh')?'重新提取将替换当前项目的已核对候选，新结果需要重新核对。继续吗？':'Replace this reviewed candidate? New results will need review.';
+          if(!await window.AutoVISALanguage.confirm(message)||this.closed)return;
+        }
         const settings=await this.a.request('settings');
         if(this.closed)return;
         if(!settings.keySource){this.message='Configure a model connection to extract from this paper.';await this.a.settings();return;}
         const blob=await originalPdf(this.doc.id,undefined,this.a.owner);if(!blob)throw Error('Reimport the original PDF to run extraction.');
         const pdf=await this.a.pdfData(blob);if(this.closed)return;
         const originalDoc=this.doc.id,units=this.doc.units.slice(),before=JSON.stringify(this.notes.entries);
-        const version=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(units)))))
-          .map(x=>x.toString(16).padStart(2,'0')).join('');
+        const version=await sourceHash(units);
+        const unchanged=()=>this.doc.id===originalDoc&&units.length===this.doc.units.length&&
+          units.every((s,i)=>s===this.doc.units[i])&&before===JSON.stringify(this.notes.entries);
         if(this.closed)return;
         const result=await this.a.request('draft',{project:this.a.owner,units,pdf});if(this.closed)return;
         if(this.doc.id!==originalDoc||units.length!==this.doc.units.length||units.some((s,i)=>s!==this.doc.units[i])){
           this.message='The source changed. Extract again.';return;
         }
         const changed=before!==JSON.stringify(this.notes.entries),text=units.join('\n');
+        if(result.candidate){
+          if(changed||!await this.applyCandidate(result,version,unchanged)){
+            this.message='The draft or source changed. Extract again.';return;
+          }
+        }
         let added=0;
         for(const k of kinds){
           const items=k==='goal'&&result.targets?.length?result.targets:result.fields?.[k]||[];
@@ -617,7 +734,7 @@
             this.pending.push({kind:k,body:item.markdown,anchor:item.anchor,basis:item.basis,evidence});added++;
           }
         }
-        this.message=changed?'The draft changed. Review new suggestions before merging.':added?'Review the suggested additions below.':'No new source-linked suggestions.';
+        if(!result.candidate)this.message=changed?'The draft changed. Review new suggestions before merging.':added?'Review the suggested additions below.':'No new source-linked suggestions.';
         if(result.skipped)this.message+=' Some quotes could not be located.';
         if(!this.a.save())this.warnStorage();
       }catch(err){this.message=err.message||'Extraction failed.';}

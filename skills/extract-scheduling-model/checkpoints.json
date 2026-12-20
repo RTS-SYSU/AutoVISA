@@ -1,0 +1,83 @@
+{
+  "format": "av.extraction-checkpoints/1",
+  "groups": [
+    {
+      "when": [
+        "protocol",
+        "request",
+        "waiting",
+        "queue",
+        "acquire",
+        "release",
+        "priority_change",
+        "restoration",
+        "nesting"
+      ],
+      "check": [
+        "request",
+        "waiting",
+        "queue",
+        "acquire",
+        "release"
+      ]
+    },
+    {
+      "when": [
+        "priority_change"
+      ],
+      "check": [
+        "restoration"
+      ]
+    },
+    {
+      "when": [
+        "restoration"
+      ],
+      "check": [
+        "priority_change"
+      ]
+    }
+  ],
+  "axes": {
+    "body": [
+      "arrival",
+      "deadline"
+    ],
+    "policy": [
+      "preemption",
+      "tie"
+    ],
+    "sharing": [
+      "readiness"
+    ]
+  },
+  "terms": {
+    "arrival": [
+      "sporadic",
+      "periodic",
+      "arrival",
+      "到达",
+      "偶发",
+      "周期"
+    ],
+    "deadline": [
+      "deadline",
+      "截止期"
+    ],
+    "preemption": [
+      "preempt",
+      "抢占"
+    ],
+    "tie": [
+      "break ties",
+      "tie-break",
+      "ties are",
+      "同级裁决"
+    ],
+    "readiness": [
+      "ready",
+      "eligible",
+      "就绪"
+    ]
+  }
+}

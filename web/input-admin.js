@@ -273,7 +273,7 @@
     const id=$('#filter').value;
     const q=$('#query').value.toLocaleLowerCase().trim();
     shown=entries().filter(r=>(id||r.state!=='deleted')&&(!id||(area==='library'||area==='events'||area==='calls'?r.slot:id==='draft'&&r.draft?'draft':r.state)===id)&&
-       [r.name,r.key,r.summary,r.related,r.key==='extract-paper-contributions'?'Extract from paper':'',slots[r.slot],r.actor,r.reason].join(' ').toLocaleLowerCase().includes(q));
+       [r.name,r.key,r.summary,r.related,r.kind==='skill'&&r.spec?.extraction==='scheduling'?'Extract from paper':'',slots[r.slot],r.actor,r.reason].join(' ').toLocaleLowerCase().includes(q));
     if(q)shown.sort((a,b)=>Number(b.key.toLocaleLowerCase()===q)-Number(a.key.toLocaleLowerCase()===q));
     const selected=shown.find(r=>r.key===key)||shown[0];
     key=selected?.key||'';
@@ -539,10 +539,11 @@
       slot:r.summary.status,summary:when(r.changed)+' · R'+r.revision+' · '+r.summary.status,record:r}));
     const drafts=new Map(managed.pending.filter(p=>p.kind===kind).map(p=>[p.record.id,p.record]));
     const live=managed.plan[kind];
-    return [...new Set([...Object.keys(live),...drafts.keys()])].map(id=>{
-      const draft=drafts.get(id),s=live[id]||draft;
+    const added=new Map(kind==='skill'?(managed.installable||[]).map(s=>[s.id,s]):[]);
+    return [...new Set([...Object.keys(live),...drafts.keys(),...added.keys()])].map(id=>{
+      const draft=drafts.get(id),s=live[id]||draft||added.get(id);
       const name=s.name||managed.operations[id]?.name;
-      const state=live[id]?statusOf(kind,id):'draft';
+      const state=live[id]?statusOf(kind,id):draft?'draft':'builtin';
       const funcs=usage(kind,id);
       const refs=kind==='agent'?[...(s.skills||[]),...funcs.filter(b=>b.agent===id).flatMap(b=>b.skills)]:
         kind==='skill'?[...owners(id).map(a=>a.id),...funcs.filter(b=>b.skills.includes(id)).map(b=>b.agent)]:[s.agent,...s.skills];
@@ -564,13 +565,17 @@
     const use=usage(kind,id);
     const deleted=r.state==='deleted', active=r.state==='active';
     const versionButton=(v,t)=>'<button data-ai-version="'+v+'">'+esc(t)+'</button>';
+    if(!live&&!draft&&r.state==='builtin'){
+      return '<h2>'+esc(s.name)+'</h2><p class="sub">'+esc(id)+' · 新增内置 Skill，发布后可绑定。</p>'+
+        versionButton(s.version,'查看并发布')+'<pre>'+esc(s.instructions)+'</pre>';
+    }
     let h='<h2>'+esc(r.name)+'</h2><p class="sub">'+esc(id)+' · '+(live?states[r.state]+' · v'+s.version+' · 发布 R'+managed.revision:'尚未发布')+'</p>'+
       '<div class="actions">'+(deleted?'':'<button class="primary" data-ai-edit>'+(draft?'编辑草案':'编辑')+'</button>')+
       (draft?versionButton(draft.version,'审核草案 v'+draft.version)+'<button data-discard>撤回草案</button>':'')+
       (kind!=='binding'&&!deleted?'<button data-ai-copy>复制</button>':'')+statusButtons(r)+'</div>';
     if(deleted)h+='<p class="sub">已从工作区和新绑定中移除。恢复后保持停用。</p>';
     if(kind!=='binding'&&managed.builtins[kind].includes(id))h+='<p class="sub">内置条目保留原始版本，可编辑或复制，不可删除。</p>';
-    if(kind==='skill'&&id==='extract-paper-contributions')h+='<p class="sub">Model preparation → Extract from paper</p>';
+    if(kind==='skill'&&s.extraction==='scheduling')h+='<p class="sub">论文提取格式 · 六维语义与项目候选，忠实性由研究者审核。</p>';
     if(draft)h+='<p class="sub">草案 v'+draft.version+' 未生效。审核并发布后，新任务才会使用它。</p>';
     if(kind==='binding'){
       h+=facts([['功能契约',esc(f.contract)],['Agent',s.agent?aiLink('agent',s.agent):'不指定 Agent'],
@@ -610,7 +615,8 @@
     return hint(esc(f.contract))+inherit+menu('agent','执行 Agent',agents,s.agent||'none')+
       menu('includeAgentSkills','Agent 通用 Skill',[['yes','在功能步骤之后追加'],['no','仅使用下方列表']],s.includeAgentSkills===false?'no':'yes')+
       '<div id="inherited" class="hint"></div>'+guidancePicker('功能 Skill · 按顺序加载')+
-      (s.id==='draft'?menu('modelHints','提取时提供模型选择建议',[['yes','开启'],['no','关闭']],s.modelHints?'yes':'no'):'');
+      (s.id==='draft'?menu('modelHints','提取时提供模型选择建议',[['yes','开启'],['no','关闭']],s.modelHints?'yes':'no')+
+        hint('绑定六维调度模型格式时，开启后自动预填兼容项。关闭后只保留项目候选。协议有缺口时最多补查一次原文。'):'');
   }
   function guidancePicker(title){
     return '<div class="step-editor"><strong>'+title+'</strong>'+
@@ -630,6 +636,7 @@
       (s.id==='input-researcher'&&existing?menu('attempts','Input 上下文最多尝试',[['1','1 次'],['2','2 次']],String(s.attempts||2)):'')+
       guidancePicker('Agent 通用 Skill',s.skills)+optional('instructions','Agent 指令',8,20000)+hint('修改指导不会增加工具权限，也不会改变输出校验。');
     return body+(existing?hint(phaseNames[s.stage]):menu('stage','适用阶段',Object.entries(phaseNames),s.stage))+
+      ((!existing||s.stage==='extraction')?menu('extraction','用于论文提取时的输出格式',[['standard','默认'],['scheduling','六维调度模型 · 项目候选']],s.extraction||'standard'):'')+
       box('instructions','完整指令',s.instructions||'',10,48000)+
       '<details><summary>使用条件、方法和示例</summary>'+optional('when','适用条件')+optional('method','方法')+
       optional('acceptance','验收条件')+optional('example','示例')+'</details>';
@@ -729,7 +736,10 @@
         if(s.id.startsWith('canvas-agent/'))spec.inherit=spec.inherit==='yes';
         spec.skills=values.getAll('extra');
         spec.scopes=Object.fromEntries(values.getAll('phase').flatMap((v,i)=>v?[[spec.skills[i],v]]:[]));
-      }else if(kind==='skill'&&existing)spec.stage=s.stage;
+      }else if(kind==='skill'){
+        if(existing)spec.stage=s.stage;
+        if(spec.stage!=='extraction')delete spec.extraction;
+      }
       else if(!release&&kind==='agent')spec.skills=values.getAll('extra');
       if(spec.attempts)spec.attempts=Number(spec.attempts);
       const id=spec.id?.trim(),data={kind,id,actor:by,reason,revision,sequence,...(release?{version:s.version}:{spec})};

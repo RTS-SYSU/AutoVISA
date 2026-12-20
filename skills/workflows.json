@@ -36,13 +36,12 @@
       "label": "Extract from paper",
       "name": "从论文提取",
       "modelHints": true,
-      "hintInstructions": "Also return modelInputs independently of contributions. Even if contributions is empty, extract the paper's explicit system, scheduling rules and assumptions there. Copy one complete verbatim supporting sentence per entry, including qualifications, with its unit. Do not copy a model input into contributions twice. Use scope system only for the main model and all tasks, local for a theorem condition, experiment, example or subset, otherwise unknown. List only choices directly supported by this quote. For local and unknown scope leave choices empty. Never infer missing rules.",
+      "hintInstructions": "Return modelInputs independently of contributions. Preserve scope, qualifications, unit number and exact source wording. Leave unsupported fields empty.",
       "agent": "input-researcher",
       "skills": [
-        "extract-paper-contributions",
-        "select-proof-targets"
+        "extract-scheduling-model"
       ],
-      "contract": "PDF 与编号原文 → 贡献、模型和目标，逐句核验引文"
+      "contract": "PDF 与编号原文 → 系统模型、规则和假设。按 Skill 输出格式保留原文与待审核候选，可选提取贡献和目标"
     },
     {
       "id": "draft-text",

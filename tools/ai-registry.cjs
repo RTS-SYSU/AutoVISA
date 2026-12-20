@@ -17,7 +17,9 @@ const file=()=>path.resolve(process.env.AUTOVISA_INPUT_DB||path.join(root,'artif
 const hosted=()=>!!(process.env.AUTOVISA_PUBLIC_ORIGIN||process.env.AUTOVISA_DATABASE_URL);
 const operations=Object.fromEntries(wf.operations.filter(o=>o.label).map(o=>[o.id,o.label]));
 const canvasTasks=wf.canvas;
-const baseSkills=[paper.resource,paper.targetSkill,...require('../skills/builtin-reasoning.json'),
+const modelSkill={id:'extract-scheduling-model',name:'Extract scheduling model',stage:'extraction',version:1,builtin:true,
+  extraction:'scheduling',instructions:source('skills/extract-scheduling-model/SKILL.md').replace(/^---\n[\s\S]*?\n---\n/,'').trim()};
+const baseSkills=[modelSkill,paper.resource,paper.targetSkill,...require('../skills/builtin-reasoning.json'),
   ...Object.entries(prosa.contexts).map(([stage,c])=>({id:c.skill,stage,name:c.skill,version:1,builtin:true,
     instructions:source('skills/'+c.skill+'/SKILL.md')}))];
 const fixed=Object.fromEntries(wf.operations.map(f=>[f.id,f]));
@@ -179,6 +181,9 @@ function normalize(kind,s,existing){
   }
   check(stages.has(s.stage)&&(!existing||s.stage===existing.stage),'skill_order');
   const item={id,name,stage:s.stage,builtin:true,instructions:text(s.instructions,48000)};
+  const format=s.extraction??existing?.extraction??'standard';
+  check(format==='standard'||(format==='scheduling'&&s.stage==='extraction'),'invalid_definition');
+  if(format==='scheduling')item.extraction=format;
   for(const key of ['when','method','acceptance','example'])if(s[key])item[key]=text(s[key],8000,true);
   return item;
 }
@@ -251,7 +256,10 @@ function inventory(db){
     .map(r=>({kind:r.kind,record:available(db,r.kind,r.name,r.version)}));
   const calls=db.prepare('SELECT * FROM ai_receipts ORDER BY seq DESC LIMIT 60').all()
     .map(r=>({...r,summary:JSON.parse(r.summary)}));
-  return {...current,history,pending,builtins:{skill:Object.keys(base.skill),agent:Object.keys(base.agent)},operations:fixed,released:released.slice(0,100),publications,closed,
+  // Older publications are immutable. Offer newly shipped definitions
+  // for explicit activation without rebinding any of their operations.
+  const installable=baseSkills.filter(s=>!Object.hasOwn(current.plan.skill,s.id));
+  return {...current,history,pending,installable,builtins:{skill:Object.keys(base.skill),agent:Object.keys(base.agent)},operations:fixed,released:released.slice(0,100),publications,closed,
     sequence:versions[0]?.seq||0,calls};
 }
 function control(op,data){

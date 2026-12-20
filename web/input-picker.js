@@ -73,6 +73,48 @@
     }
     return exact;
   }
+  function wholeSentence(text,a,b,quote){
+    if(a<0||b>text.length||text.slice(a,b)!==quote)return false;
+    const before=text.slice(0,a).trimEnd(),after=text.slice(b).trimStart();
+    if(before&&!/[.。!?！？]$/.test(before)||after&&!/[.。]$/.test(quote.trim())&&!/^[.。]/.test(after))return false;
+    return !/theorem|lemma|baseline|example|experiment|simulation|case study|定理|引理|实验|示例|对比|基线|仿真/i.test(before.slice(-250));
+  }
+  // Match one axis only. A literal occurrence of an unfamiliar lock
+  // discipline cannot select a CPU scheduler or a whole model template.
+  function matchClaim(c,row,text){
+    const {facet:field,scope,quote,anchor}=row;
+    if(scope!=='system'||!wholeSentence(text,...anchor,quote)||field==='template'||
+       field!=='cores'&&!Object.hasOwn(c.axes,field))return null;
+    if(/\b(?:not|never|unless|if|only when|baseline|theorem|lemma|example|experiment|simulation|alternative|either|instead|subset|some|or|except|previous work|compared|rather than|unlike|variant)\b|定理|引理|实验|基线|仿真|不采用|而非|部分|若|例如|或者|相比/i.test(quote))return null;
+    if(/\b(?:cannot|neither|nor|non[- ](?:periodic|preemptive)|doesn['’]t|no longer)\b|非周期|不允许|禁止/i.test(quote))return null;
+    if(!['sharing','suspension'].includes(field)&&/\b(?:no|without)\b/i.test(quote))return null;
+    const values=new Set();
+    const simple=mapping(quote,{scope,choices:cues.filter(x=>x[1]===field).map(x=>x[0])});
+    if(Object.hasOwn(simple,field))values.add(simple[field]);
+    if(field==='sharing'&&/\b(?:tasks|jobs) (?:share|access|use|acquire) (?:a |the )?(?:global |shared )?(?:mutex(?:es)?|locks?)\b|任务(?:共享|使用)全局互斥锁/i.test(quote))values.add('allowed');
+    if(field==='deadline'&&/\barbitrary (?:relative )?deadlines?\b|任意相对截止期/i.test(quote))values.add('arbitrary');
+    if(field==='unit'){
+      if(/(?:one (?:tick|slot) (?:is|lasts) (?:1 |one )(?:ms|millisecond)\b|每时隙为1毫秒)/i.test(quote))values.add('ms');
+      if(/(?:one (?:tick|slot) (?:is|lasts) (?:1 |one )(?:us|microsecond)\b|每时隙为1微秒)/i.test(quote))values.add('us');
+    }
+    // For managed extensions require the exact, versioned identifier in
+    // the source. Similar display names never authorize an automatic match.
+    for(const id of c.axes[field]||[])if(id.includes('@')&&quote.split(/[^a-zA-Z0-9_@.-]+/).some(t=>t.replace(/\.$/,'')===id))values.add(id);
+    if(values.size!==1)return null;
+    const [value]=values;
+    return supports(c,{[field]:value})?{field,value}:null;
+  }
+  function candidateFacts(d,mir=d.semanticDraft){
+    if(mir?.suppressed||mir?.format!=='av.project-mir/1'||!Array.isArray(mir.claims)||!Array.isArray(d.units))return [];
+    const text=d.units.join('\n');
+    return mir.claims.flatMap(row=>{
+      if(!row.match||row.scope!=='system'||row.facet!==row.match.field||!Array.isArray(row.anchor)||
+         !wholeSentence(text,...row.anchor,row.quote))return [];
+      const loc=d.id+':'+row.anchor.join(':');
+      return [{field:row.match.field,value:row.match.value,entry:'mir:'+mir.document+':'+loc+':'+row.facet,
+        loc,quote:row.quote,scope:'system_and_all_tasks',rule:'paper-model/1',release:mir.publication.revision,catalog:mir.catalog}];
+    });
+  }
   function sourceFacts(entries,docs){
     const facts=[],texts=new Map();
     for(const e of entries){
@@ -90,14 +132,12 @@
       if(!texts.has(id))texts.set(id,d.units.join('\n'));
       const text=texts.get(id),quote=text.slice(a,b);
       if(b>text.length||!(ev?ev.quote===quote&&ev.loc===loc:quote.trim()===e.body.trim()))continue;
-      const before=text.slice(0,a).trimEnd(),after=text.slice(b).trimStart();
-      if(before&&!/[.。!?！？]$/.test(before)||after&&!/[.。]$/.test(quote.trim())&&!/^[.。]/.test(after))continue;
-      if(/theorem|lemma|baseline|example|experiment|simulation|case study|定理|引理|实验|示例|对比|基线|仿真/i.test(before.slice(-250)))continue;
+      if(!wholeSentence(text,a,b,quote))continue;
       for(const [field,value] of Object.entries(mapping(quote,ev))){
         facts.push({field,value,entry:e.id,loc,quote,scope:'system_and_all_tasks',rule:ev?.scope?'verified-cue/1':'literal/1',release:ev?.release??null});
       }
     }
-    return facts;
+    return facts.concat(docs.flatMap(d=>candidateFacts(d)));
   }
   function proposals(c,current,facts){
     const groups=new Map(),known={...current,...template(c,current)};
@@ -115,10 +155,26 @@
       }
       if(!(k in known))added[k]=value;
     }
-    if(!supports(c,{...current,...added}))return {added:{},conflicts:[...conflicts,...Object.keys(added)]};
+    if(!supports(c,{...current,...added})){
+      // All cross-field restrictions are carried by the support relation,
+      // profiles and templates. Keep independent axes (e.g. EDF) even if
+      // two proposed axes (e.g. DAG and self-suspension) clash.
+      const linked=new Set(['assumption','template',...c.supports.flatMap(row=>Object.keys(row))]);
+      const keys=Object.keys(added).filter(k=>linked.has(k));
+      const minimal=[];
+      const find=(from,subset)=>{
+        if(minimal.some(set=>set.every(k=>Object.hasOwn(subset,k))))return;
+        if(!supports(c,{...current,...subset})){minimal.push(Object.keys(subset));return;}
+        for(let i=from;i<keys.length;i++)find(i+1,{...subset,[keys[i]]:added[keys[i]]});
+      };
+      find(0,{});
+      const clashes=minimal.filter(a=>!minimal.some(b=>b.length<a.length&&b.every(k=>a.includes(k))));
+      for(const k of new Set(clashes.flat())){delete added[k];conflicts.push(k);}
+      if(!supports(c,{...current,...added}))return {added:{},conflicts:[...conflicts,...Object.keys(added)]};
+    }
     return {added,conflicts};
   }
-  if(typeof module!=='undefined'&&module.exports){module.exports={supports,valuesFor,literal,mapping,sourceFacts,proposals};return;}
+  if(typeof module!=='undefined'&&module.exports){module.exports={supports,valuesFor,literal,mapping,sourceFacts,proposals,matchClaim,candidateFacts};return;}
 
   async function request(type,selection){
     const init=selection?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(selection)}:{};
@@ -457,11 +513,8 @@ function open(host,original,commit,group='task',entries=[],source=[]){
     try{
       let result=original&&!stale?{clear:true}:null;
       if(Object.keys(v).length){
-        const selection={format:'av.selection/2',catalog:c.id,scope:'system_and_all_tasks',values:v};
-        const data=await request('selection',selection);
-        if((data.revision??0)!==c.revision||data.authority!=='candidate_only'||data.selection.catalog!==c.id||data.selection.format!==selection.format||
-           !fits(v,data.selection.values)||!fits(data.selection.values,v))throw Error('stale');
-        result={body:describe(c,v),meta:{revision:c.revision,selection:data.selection,anchor:data.anchor,...snapshot(c,v),origins:origins(),reviewedSources:source.filter(f=>!conflicts.includes(f.field)||considered.has(f.field))}};
+        const meta=await checkedSelection(c,v);
+        result={body:describe(c,v),meta:{...meta,origins:origins(),reviewedSources:source.filter(f=>!conflicts.includes(f.field)||considered.has(f.field))}};
       }
       if(!d.open||!host.isConnected)return;
       const notes=Array.from(chosen).filter(j=>!given.has(j)).map(j=>({type:'global',body:L(...presets[j]),inputPreset:j}));
@@ -487,6 +540,7 @@ function open(host,original,commit,group='task',entries=[],source=[]){
       if(!stale)v={...stored.values};
     }
     if(!stale&&source.length){
+      source=source.filter(f=>!f.catalog||f.catalog===c.id&&f.release===c.revision);
       const prior=original?.reviewedSources||[];
       const fresh=new Set(source.filter(f=>!prior.some(s=>s.entry===f.entry&&s.loc===f.loc&&s.quote===f.quote)).map(f=>f.field));
       const proposal=proposals(c,v,source.filter(f=>fresh.has(f.field)));
@@ -496,5 +550,35 @@ function open(host,original,commit,group='task',entries=[],source=[]){
     loading=false;switchTab(tab);
   }).catch(failed);
 }
-window.AutoVISAInput={open,rows,sourceFacts};
+async function checkedSelection(c,v){
+  const selection={format:'av.selection/2',catalog:c.id,scope:'system_and_all_tasks',values:v};
+  const data=await request('selection',selection);
+  if((data.revision??0)!==c.revision||data.authority!=='candidate_only'||data.selection.catalog!==c.id||
+    data.selection.format!==selection.format||data.selection.scope!==selection.scope||
+    !fits(v,data.selection.values)||!fits(data.selection.values,v))throw Error('stale');
+  return {revision:c.revision,selection:data.selection,anchor:data.anchor,...snapshot(c,v)};
+}
+async function autoFill(original,d,mir,other){
+  const source=candidateFacts(d,mir);
+  if(!source.length)return {conflicts:[]};
+  const data=await request('choices');
+  const c={...data.extended,revision:data.revision??0};
+  if(mir.catalog!==c.id||mir.publication.revision!==c.revision)throw Error('stale');
+  const saved=original?.selection,current=saved?.values||{};
+  if(original&&(saved?.format!=='av.selection/2'||saved.catalog!==c.id||saved.scope!=='system_and_all_tasks'||!supports(c,current)))throw Error('stale');
+  const fields=new Set(source.map(f=>f.field));
+  const prior=original?.reviewedSources||[];
+  const held=new Set(source.filter(f=>!(f.field in current)&&prior.some(p=>p.entry===f.entry&&p.quote===f.quote)).map(f=>f.field));
+  const relevant=source.concat(other).filter(f=>fields.has(f.field)&&!held.has(f.field)&&(!f.catalog||f.catalog===c.id&&f.release===c.revision));
+  const {added,conflicts}=proposals(c,current,relevant);
+  if(!Object.keys(added).length)return {conflicts};
+  const v={...current,...added},meta=await checkedSelection(c,v);
+  meta.origins={...original?.origins};
+  for(const [field,value] of Object.entries(added)){
+    meta.origins[field]={mode:'paper',value,sources:source.filter(f=>f.field===field&&f.value===value)};
+  }
+  meta.reviewedSources=prior;
+  return {conflicts,body:describe(c,v),meta};
+}
+window.AutoVISAInput={open,rows,sourceFacts,autoFill};
 })();
