@@ -14,6 +14,12 @@ GitHub 的[实时提交记录](https://github.com/RTS-SYSU/AutoVISA/commits/dev/
 
 <!-- commit history -->
 
+- 2026-12-20 · ZH-Ther · Allow ordered per-function skills and optional agents with confirmed atomic unbinding ([bc95e2f](https://github.com/RTS-SYSU/AutoVISA/commit/bc95e2f98ce481ba3dad8109f0bd3c975fb1a27c)) <!-- commit:bc95e2f98ce481ba3dad8109f0bd3c975fb1a27c -->
+  - 文件变更：修改 input/avinput/agent.py、修改 input/avinput/authoring.py、修改 input/avinput/harness.py、修改 input/avinput/management.py、修改 skills/workflows.json，共涉及 16 个文件。
+  - 文件变更：tools/ai-registry.cjs 的函数变动涉及 effectiveSkills、layersFor、scopeFor、validate。
+  - 文件变更：tools/ai-runtime.cjs 的函数变动涉及 run、forStage、note、paperSkill。
+  - 文件变更：tools/argument-review.cjs 的函数变动涉及 selectedSkill、directions。
+
 - 2026-12-20 · ZH-Ther · Manage shared skill and agent lifecycles with versioned links and dependency guards ([bd968c6](https://github.com/RTS-SYSU/AutoVISA/commit/bd968c657c722cef82637b4af8c15870edcef413)) <!-- commit:bd968c657c722cef82637b4af8c15870edcef413 -->
   - 文件变更：修改 input/avinput/management.py、修改 tools/ai-registry.cjs、修改 tools/ai-runtime.cjs、修改 tools/input-admin.cjs、修改 web/input-admin.css，共涉及 6 个文件。
   - 文件变更：tools/ai-registry.cjs 的函数变动涉及 inspect、enabled、effectiveSkills、validate。
