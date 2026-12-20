@@ -1,7 +1,7 @@
 """An optional authoring mode in the same mapping context, with a different output schema."""
 from __future__ import annotations
 
-from .agent import CONFIG
+from .agent import CONFIG, published, guidance, attempt_limit
 from .base import ROOT, Invalid, Unknown, digest, encode, need, parse, read, shape
 from .grounding import describe
 from .intake import anchor, source
@@ -69,7 +69,12 @@ def prompt(data,feedback=None):
     segments=data["fields"]==["cost","suspensions"]
     ref="references/clarifications.md" if segments else mode["reference"]
     files = [ROOT/"agents/system.md",folder/"SKILL.md",folder/ref]
-    return "\n\n".join([p.read_text(encoding="utf-8") for p in files]+
+    parts=[p.read_text(encoding="utf-8") for p in files]
+    if published("author"):
+        parts[1]=published("author")["body"]
+    if guidance("author"):
+        parts.append(guidance("author"))
+    return "\n\n".join(parts+
                         [PROFILE_GUIDE if segments else GUIDE,
                          "" if not feedback else "Fix violation: "+feedback,"DATA\n"+encode(data)])
 
@@ -108,6 +113,7 @@ def propose(request,provider,lib=None,attempts=2):
     """Use a fresh mapping invocation. No other model output is visible on a retry."""
     config = read(CONFIG)
     need(type(attempts) is int and 1<=attempts<=config["max_attempts"],"attempt_budget")
+    attempts=min(attempts,attempt_limit())
     data = view(request,lib)
     events,error = [],None
     for attempt in range(1,attempts+1):

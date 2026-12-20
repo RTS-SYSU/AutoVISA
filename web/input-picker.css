@@ -68,6 +68,9 @@
 #rt-workspace .av-picker .av-field{margin:22px 0 16px}
 #rt-workspace .av-picker .av-key{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:28px}
 #rt-workspace .av-picker .av-key .av-text{padding-block:2px}
+#rt-workspace .av-picker .av-evidence{padding:10px 12px;margin-bottom:14px;border-inline-start:3px solid var(--rt-blue);background:var(--rt-panel);font-size:13px;overflow-wrap:anywhere}
+#rt-workspace .av-picker .av-evidence summary{cursor:pointer;color:var(--rt-blue)}
+#rt-workspace .av-picker .av-evidence p{margin-block:4px}
 #rt-workspace .av-picker .av-options{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(137px,100%),1fr));gap:9px;margin-top:7px}
 #rt-workspace .av-picker .av-list{grid-template-columns:1fr}
 #rt-workspace .av-picker button.av-option{display:flex;gap:10px;align-items:center;text-align:left;padding:12px 13px;border:1px solid var(--rt-line);border-radius:8px;min-height:50px;overflow-wrap:anywhere;font-size:14px}

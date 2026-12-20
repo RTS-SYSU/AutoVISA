@@ -108,10 +108,40 @@ def compose(rows):
     return lib,profile,skills
 
 
+def attach_publication(profile,envelope):
+    """The published text is data only. Authority and the validation contracts stay in code."""
+    from .base import sha
+    shape(envelope,["payload","signature"])
+    raw=envelope["payload"]
+    need(isinstance(raw,str) and sha(raw.encode("utf8"))==envelope["signature"],"invalid_release")
+    plan=parse(raw)
+    shape(plan,["format","revision","attempts","contexts"])
+    need(plan["format"]=="av.guidance/1","invalid_release")
+    integer(plan["revision"],"/revision",0)
+    integer(plan["attempts"],"/attempts",1,read(CONFIG)["max_attempts"])
+    shape(plan["contexts"],["inspect","mapping","author","distinguish"])
+    for row in plan["contexts"].values():
+        shape(row,["skill","version","body","instructions"])
+        integer(row["version"],"/version",1)
+        text(row["skill"],96,"invalid_release")
+        text(row["body"],90000,"invalid_release")
+        need(isinstance(row["instructions"],str) and len(row["instructions"])<=900000,"invalid_release")
+    return {**(profile or {}),"publication":plan}
+
+
 def runtime(path):
     db=connect(path)
     try:
-        lib,profile,_=compose(all_rows(db))
+        db.execute("BEGIN")
+        regular=db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='registry'").fetchone()
+        table=db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='ai_publications'").fetchone()
+        need(regular or table,"registry_unavailable")
+        lib,profile,_=compose(all_rows(db) if regular else [])
+        if table:
+            release=db.execute("SELECT revision,guidance,signature FROM ai_publications ORDER BY revision DESC LIMIT 1").fetchone()
+            if release:
+                profile=attach_publication(profile,{"payload":release["guidance"],"signature":release["signature"]})
+                need(profile["publication"]["revision"]==release["revision"],"invalid_release")
         return lib,profile
     finally:
         db.close()

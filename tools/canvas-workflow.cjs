@@ -47,12 +47,18 @@ function runFlow(data,api){
   }else if(data.action!=='flow-start')throw Error('Unknown proof workflow action.');
   if(job?.stage==='done'||job?.stage==='decision'&&data.action==='flow-start')return job;
   job??={key,project:raw.project,run:raw.run,target:raw.target,results:{},decisions:read(scopeKey)?.decisions||[],accepted:[],questions:[],attempts:[],reports:{},drafts:{}};
+  const ai=require('./ai-runtime.cjs');
+  const published=api.infer?null:ai.registry.read(job.aiRelease);
+  if(published)job.aiRelease=published.revision;
   job.stage='running';job.message='Checking proof scope';job.error='';
   const save=()=>{projects.requireLive(raw.project);write(key,job)};
   save();active.set(key,job);
   const methods=data.methods||{};
   const infer=api.infer||canvasInference;
-  const ask=(role,prompt,input,schema,name)=>infer(prompt,input,schema,'canvas_'+name,methods[role]||(role.startsWith('canvas-agent/')?methods['canvas-agent']:undefined));
+  const ask=(role,prompt,input,schema,name)=>{
+    const request=()=>infer(prompt,input,schema,'canvas_'+name,methods[role]||(role.startsWith('canvas-agent/')?methods['canvas-agent']:undefined));
+    return published?ai.run(role,{},request,published,true):request();
+  };
   const mark=(message)=>{job.message=message;save()};
   async function execute(){
     const root=raw.nodes.find(n=>n.id===raw.target);

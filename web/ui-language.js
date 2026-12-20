@@ -289,6 +289,12 @@ Skill from Resources|从资源库选择技能
 Built-in skills|内置技能
 Custom skills|自定义技能
 Skills|技能
+Published skills|已发布技能
+New private skill|新建个人技能
+Undo model change|撤销模型修改
+The source changed. Extract again.|原文已变更，请重新提取。
+The draft changed. Review new suggestions before merging.|草稿已修改，请先核对新增建议。
+Private skills|个人技能
 Resources views|资源视图
 Extract paper contributions|提取论文贡献
 Select proof targets|选择证明目标

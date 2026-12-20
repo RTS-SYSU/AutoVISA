@@ -5,7 +5,7 @@ from copy import deepcopy
 from pathlib import Path
 import re
 
-from .agent import CONFIG, attempt_limit, check, context, execute, guidance, prompt
+from .agent import CONFIG, attempt_limit, check, context, execute, guidance, prompt, release_tag
 from .base import (ROOT, Invalid, Unknown, digest, encode, integer, need, read, sha,
                    shape, validate_json, write)
 from .comparison import align
@@ -101,7 +101,9 @@ def _candidate(role,data,out):
     need(out["status"] in ("candidate","unknown") and isinstance(out["events"],list)
          and 0<len(out["events"])<=attempt_limit(),"advisory_state")
     for i,e in enumerate(out["events"],1):
-        shape(e,["input","prompt","attempt","role","status"],["output","code"])
+        tag=release_tag(role)
+        shape(e,["input","prompt","attempt","role","status",*tag],["output","code"])
+        need(all(type(e[k]) is type(v) and e[k]==v for k,v in tag.items()),"advisory_context")
         need(e["input"]==digest(data) and type(e["attempt"]) is int and e["attempt"]==i and e["role"]==role,
              "advisory_context")
         expected="validated_candidate" if i==len(out["events"]) and out["status"]=="candidate" else "rejected"

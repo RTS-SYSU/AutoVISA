@@ -1,5 +1,5 @@
 """Turn a local difference into a question. This module never accepts a fact."""
-from .agent import CONFIG
+from .agent import CONFIG, published, guidance
 from .base import ROOT, Invalid, Unknown, digest, encode, need, parse, read, shape
 from .comparison import compare_rules
 from .intake import source
@@ -60,6 +60,8 @@ def prompt(card,with_tests=True):
     if not with_tests:
         view={**view,"tests":[]}
     return "\n\n".join([(ROOT/"agents/system.md").read_text(encoding="utf8"),
+                        *([published("distinguish")["body"]] if published("distinguish") else []),
+                        *([guidance("distinguish")] if guidance("distinguish") else []),
                         path.read_text(encoding="utf8"),
                         "Assume running implies ready and ready implies pending. A test's true value "
                         "means the candidate admits that assignment. Only check the described aspect.",

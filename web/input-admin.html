@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="light dark">
-<title>开发者控制台 · AutoVISA Input</title>
+<title>开发者控制台 · AutoVISA</title>
 <link rel="stylesheet" href="/admin.css">
 <script defer src="/icons.js"></script>
 <script defer src="/input-json.js"></script>
@@ -40,7 +40,7 @@
       </div>
     </header>
     <main id="main" tabindex="-1">
-      <div class="lead"><h1 id="title"></h1><button class="primary" id="create"></button></div>
+      <div class="lead"><h1 id="title"></h1><div class="actions"><button id="create" class="primary"></button><button hidden id="ai-create" class="primary"></button><button hidden id="ai-export">导出 Input 清单</button></div></div>
       <p role="status" id="message"></p>
       <section class="workspace" aria-labelledby="title">
         <div class="index">

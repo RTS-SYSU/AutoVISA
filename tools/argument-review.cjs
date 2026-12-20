@@ -125,7 +125,7 @@ function selectedSkill(stage,choices){
   return skill;
 }
 /** @param {object} skill Immutable prompt snapshot. */
-function directions(skill){return [skill.instructions,skill.when,skill.method,skill.acceptance,skill.example].filter(Boolean).join('\n');}
+function directions(skill){require('./ai-runtime.cjs').note(skill);return [skill.instructions,skill.when,skill.method,skill.acceptance,skill.example].filter(Boolean).join('\n');}
 const contract='Use the supplied records only as evidence. Return single Gallina terms, no commands, tactics, or dots, in each term field. Available Stdlib imports: Reals, ZArith, Lia, Lra, Psatz, List. Use parentheses and %R or %Z scopes where needed. Preserve quantifiers, time domains and premises. Report unsupported constructs in unresolved.';
 /** @param {Function} generate Model provider. @param {object} report Attempt receiving usage counts. */
 function countCalls(generate,report){

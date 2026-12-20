@@ -80,6 +80,9 @@ function createReasoningSkills({skillUsage,request,esc,render,context,openRecord
     loading=request('skills',{}).then(result=>{catalog=result;loadError='';return result;}).catch(error=>{loadError=error.message;throw error;}).finally(()=>{loading=null;render();});
     return loading;
   }
+  window.addEventListener('focus',()=>{
+    if(catalog&&document.querySelector('.skill-library')&&!document.querySelector('dialog[open]'))load(true).catch(()=>{});
+  });
   const latest=()=>Array.from(new Map(catalog.skills.map(s=>[s.id,s])).values());
   const revisions=(c=catalog)=>c.skills.concat(c.retiredSkills||[]);
   const token=s=>s.id+'@'+s.version;
@@ -114,8 +117,8 @@ function createReasoningSkills({skillUsage,request,esc,render,context,openRecord
     const entries=latest();
     function grid(skills){return '<div class="skill-grid">'+skills.map(skillCard).join('')+'</div>';}
     const custom=entries.filter(s=>!s.builtin);
-    return '<div class="skill-library"><header class="av-title"><h2>Built-in skills</h2>'+button('new','New skill')+'</header>'+
-      grid(entries.filter(s=>s.builtin))+(custom.length?'<h2>Custom skills</h2>'+grid(custom):'')+'</div>';
+    return '<div class="skill-library"><header class="av-title"><h2>Published skills</h2><div>'+button('refresh','Refresh')+button('new','New private skill')+'</div></header>'+
+      grid(entries.filter(s=>s.builtin))+(custom.length?'<h2>Private skills</h2>'+grid(custom):'')+'</div>';
   }
   /** @param {object} skill Catalog entry with the instructions used by its execution stage. */
   function details(skill){
@@ -123,7 +126,7 @@ function createReasoningSkills({skillUsage,request,esc,render,context,openRecord
     const execution=!extraction&&!stages.includes(skill.stage);
     const where=skill.stage==='agent'?'Project → AI setup':execution?(skill.stage==='proof'?'Proof → Proof settings':'Audit → Audit settings'):extraction?'Read & extract → Extraction AI setup':'Derivation → Reasoning setup';
     const actions='<footer><button type="button" data-open-editor>'+((execution||extraction)?(skill.builtin?'View instructions':'Edit skill'):skill.builtin?'Try skill':'Edit or try skill')+'</button><button type="button" data-copy>Make a copy</button>'+(skill.builtin?'':'<button type="button" data-delete-skill>Delete skill…</button>')+'</footer>';
-    const d=dialog(skill.name,'<p class="skill-location">'+esc(where)+' · '+(skill.builtin?'Built-in':'Custom')+' · v'+esc(String(skill.version))+'</p><div class="skill-reading"></div>'+actions);
+    const d=dialog(skill.name,'<p class="skill-location">'+esc(where)+' · '+(skill.builtin?'Published':'Private')+' · v'+esc(String(skill.version))+'</p><div class="skill-reading"></div>'+actions);
     if(!skill.builtin)d.querySelector('h2').setAttribute('data-i18n-ignore','');
     watchLanguage(d,()=>{
       const view=displaySkill(skill);
@@ -189,7 +192,7 @@ function createReasoningSkills({skillUsage,request,esc,render,context,openRecord
     const stored=ctx.owner.skillSetups?.[ctx.key];
     return Object.fromEntries(stages.map(stage=>{
       const selection=stored?.[stage]||ctx.graph?.workflow?.[stage]?.skill||
-        (!ctx.graph&&catalog?latest().find(s=>s.id==='default-'+stage):null)||{id:'default-'+stage,version:ctx.graph?1:3};
+        (!ctx.graph&&catalog?catalog.publication?.bindings['run-skills']?.skills.find(s=>s.stage===stage)||latest().find(s=>s.id==='default-'+stage):null)||{id:'default-'+stage,version:ctx.graph?1:3};
       return [stage,{id:selection.id,version:selection.version}];
     }));
   }
@@ -223,7 +226,7 @@ function createReasoningSkills({skillUsage,request,esc,render,context,openRecord
     if(pending.has(ctx.key)&&!pending.get(ctx.key).error)return;
     const state={phase:'Preparing'};pending.set(ctx.key,state);render();
     try{
-      const result=resumedId?{id:resumedId}:await request('run-skills',{key:ctx.key,project:ctx.owner.id,run:ctx.run,parent:ctx.graph?.version||null,setup:choices(ctx)});
+      const result=resumedId?{id:resumedId}:await request('run-skills',{key:ctx.key,project:ctx.owner.id,run:ctx.run,parent:ctx.graph?.version||null,setup:ctx.graph||ctx.owner.skillSetups?.[ctx.key]?choices(ctx):undefined});
       sessionStorage.setItem('autovisa.operation.'+ctx.key,result.id);
       const done=await wait(result.id,phase=>{if(state.phase!==phase){state.phase=phase;render();}});
       pending.delete(ctx.key);sessionStorage.removeItem('autovisa.operation.'+ctx.key);if(context()?.key===ctx.key)openRecord(ctx,done.version,undefined,true);else render();
@@ -327,7 +330,7 @@ function createReasoningSkills({skillUsage,request,esc,render,context,openRecord
   /** @param {string} action Workspace action. @param {string} id Skill ID or parent version. */
   async function handle(action,id){
     try{
-      await load(action==='refresh');
+      await load(['refresh','configure','execute','details'].includes(action));
       const ctx=context(),skill=latest().find(s=>s.id===id);
       if(action==='details'&&skill)details(skill);
       if(['new','edit','copy'].includes(action))editor(skill,action==='copy');
@@ -349,6 +352,7 @@ function createReasoningSkills({skillUsage,request,esc,render,context,openRecord
     const panel=d.querySelector('[data-config-body]');
     const profiles=structuredClone(owner.aiMethods||{});
     panel.innerHTML='<form><label>AI function<select name="operation"></select></label>'+
+      '<p class="skill-location" data-live></p>'+
       '<label>Skill from Resources<select name="skill"></select></label>'+
       '<details data-preview><summary>Skill instructions</summary><pre></pre></details>'+
       '<label>Agent instructions <textarea name="agent" maxlength="8000" rows="4" placeholder="Describe how the agent should approach this task."></textarea></label>'+
@@ -369,6 +373,10 @@ function createReasoningSkills({skillUsage,request,esc,render,context,openRecord
     }
     function show(){
       panel.querySelector('[data-inherit]').hidden=!active.startsWith('canvas-agent/');
+      const live=resources.publication, binding=live?.bindings[active];
+      const route=active.startsWith('canvas-agent/')?[live?.bindings['canvas-agent'],binding]:[binding];
+      const describe=b=>[b.agent+' v'+b.agentVersion,...b.skills.map(s=>s.name+' v'+s.version)];
+      panel.querySelector('[data-live]').textContent=binding?'R'+live.revision+' · '+[...new Set(route.filter(Boolean).flatMap(describe))].join(' · '):'';
       const current=profiles[active],pin=current?.skill&&token(current.skill);
       skill.replaceChildren(new Option('Use function default',''));
       for(const s of latest())skill.add(new Option(s.name+' · v'+s.version,token(s)));

@@ -1,5 +1,6 @@
 """Run from the input directory with python -B -m avinput --help."""
 import argparse
+import os
 from pathlib import Path
 import sys
 
@@ -20,7 +21,8 @@ from .providers import live
 
 def parser():
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("--managed-store",type=Path,help="Load active local library and candidate-only profile")
+    p.add_argument("--ai-manifest",type=Path,help="Pin an exported, read-only Input guidance release")
+    p.add_argument("--managed-store",type=Path,default=os.environ.get("AUTOVISA_INPUT_DB") or None,help="Load active local library and candidate-only profile")
     p.add_argument("--bundle",type=Path,action="append",default=[],help="Operator-managed extension bundle")
     p.add_argument("--out",type=Path,help="Create a new JSON file, never replace one")
     sub = p.add_subparsers(dest="cmd",required=True)
@@ -96,10 +98,12 @@ def parser():
 
 
 def dispatch(a):
-    if a.managed_store:
+    if a.managed_store or a.ai_manifest:
         from .agent import use_profile
-        from .management import runtime
-        lib,profile=runtime(a.managed_store)
+        from .management import runtime, attach_publication
+        lib,profile=runtime(a.managed_store) if a.managed_store else (Library(),None)
+        if a.ai_manifest:
+            profile=attach_publication(profile,read(a.ai_manifest))
         for p in a.bundle:
             lib.install(read(p))
         with use_profile(profile):

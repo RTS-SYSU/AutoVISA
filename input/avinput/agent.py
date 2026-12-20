@@ -21,20 +21,36 @@ def use_profile(profile):
         _profile.reset(token)
 
 
+def published(role):
+    return (_profile.get() or {}).get("publication",{}).get("contexts",{}).get(role)
+
+
+def release_tag(role):
+    row=published(role)
+    return {"release":_profile.get()["publication"]["revision"],"skill":row["skill"],
+            "version":row["version"]} if row else {}
+
+
 def guidance(role):
-    current=_profile.get()
-    if not current:
-        return ""
-    agent=current["agent"]
-    record=current["skills"].get(role)
-    return ("Local profile "+agent["key"]+" ("+digest(agent)+")\n"+agent["instructions"]+
-            ("\nLocal guidance "+record["key"]+"\n"+record["guidance"] if record else ""))
+    current=_profile.get() or {}
+    parts=[]
+    row=published(role)
+    if row:
+        parts.append("Release "+str(current["publication"]["revision"])+" · "+row["skill"]+
+                     "@"+str(row["version"])+" ("+digest(row)+")\n"+row["instructions"])
+    if current.get("agent"):
+        agent=current["agent"]
+        record=current["skills"].get(role if role in ROLES else "mapping")
+        parts.append("Local profile "+agent["key"]+" ("+digest(agent)+")\n"+agent["instructions"]+
+                     ("\nLocal guidance "+record["key"]+"\n"+record["guidance"] if record else ""))
+    return "\n".join(parts)
 
 
 def attempt_limit():
     cap=read(CONFIG)["max_attempts"]
-    profile=_profile.get()
-    return min(cap,profile["agent"]["max_attempts"]) if profile else cap
+    profile=_profile.get() or {}
+    return min(cap,profile.get("agent",{}).get("max_attempts",cap),profile.get("publication",{}).get("attempts",cap))
+
 ROLES = ("inspect","mapping")
 CATEGORIES = {"omission","scope_widened","additional","ambiguity","conflict"}
 INSPECT = """Return {"relation":"=","additional":[{"if":["pending"],"then":"job_ready"}],"unknown":[]}.
@@ -67,6 +83,8 @@ def prompt(role,data,skill=True,feedback=None):
     intro = (ROOT/"agents/system.md").read_text(encoding="utf-8")
     help_text = (ROOT.parent/"skills"/record["skill"]/"SKILL.md").read_text(
         encoding="utf-8") if skill else ""
+    if skill and published(role):
+        help_text=published(role)["body"]
     contract = INSPECT if role=="inspect" else MAPPING
     problem = "" if not feedback else "Correct this validation failure: "+feedback
     optional=guidance(role) if skill else ""
@@ -127,6 +145,8 @@ def execute(role,data,provider,*,skill=True,attempts=2):
     for n in range(min(attempts,attempt_limit())):
         request = prompt(role,data,skill=skill,feedback=error)
         evt = {"role":role,"input":digest(data),"prompt":digest(request),"attempt":n+1}
+        if skill:
+            evt.update(release_tag(role))
         try:
             raw = provider(request)
             need(isinstance(raw,str) and 0<len(raw)<=64000,"response_size")

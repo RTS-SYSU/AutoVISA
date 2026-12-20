@@ -115,7 +115,7 @@ function createPaperReasoning({esc,request,refresh,save,go,current,connection}){
     return '<div class="pr-config"><label>AI model<input list="pr-models" data-pr-field="model" value="'+esc(r.model||settings.model)+'" autocomplete="off"></label><datalist id="pr-models">'+[...new Set([settings.model,...(catalogState.models||[])])].map(m=>'<option value="'+esc(m)+'"></option>').join('')+'</datalist><div class="pr-links">'+button('models','List available models')+button('connection','Model connection')+'</div>'+
       plans[r.strategy].map(phase=>{
         const stage=['coverage','support'].includes(phase)?'alignment':phase;
-        const chosen=r.skills[phase]||library.skills.filter(s=>s.stage===stage&&s.builtin).at(-1);
+        const chosen=r.skills[phase]||library.publication?.bindings['paper-reasoning-step']?.skills.find(s=>s.stage===stage)||library.skills.filter(s=>s.stage===stage&&s.builtin).at(-1);
         const opts=[...new Map(library.skills.filter(s=>[stage,'agent'].includes(s.stage)).map(s=>[s.id,s])).values()];
         const pinned=chosen&&revisions.find(s=>s.id===chosen.id&&s.version===chosen.version);
         if(pinned&&!opts.some(s=>s.id===pinned.id&&s.version===pinned.version))opts.push(pinned);
@@ -193,9 +193,8 @@ function createPaperReasoning({esc,request,refresh,save,go,current,connection}){
       const panel=b.closest('.pr-page');r.model=panel.querySelector('[data-pr-field=model]').value.trim();
       if(!r.model){r.message='Choose an AI model.';refresh();return;}
       r.agent=panel.querySelector('[data-pr-field=agent]').value;
-      for(const el of panel.querySelectorAll('[data-pr-skill]')){
-        const [id,v]=el.value.split('@');r.skills[el.dataset.prSkill]={id,version:Number(v)};
-      }
+      // Explicit selections are stored by onchange. Leave untouched defaults
+      // to the server so a new run uses the release in force at its start.
     }
     if(key==='start'||key==='resume')await start(owner,r);
   }

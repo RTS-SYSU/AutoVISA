@@ -70,7 +70,14 @@ nav button[aria-current],nav button:hover{color:var(--blue);background:var(--sel
 #research{border-top:1px solid var(--line);margin-top:24px;padding-top:20px;color:var(--blue)}
 .local{margin-top:auto;padding:24px 11px 0}
 header,.lead,.bar,.formhead,footer{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
-.actions{flex-wrap:wrap}
+.actions{flex-wrap:wrap;min-width:0}
+.extra-step{display:flex;gap:8px;margin-block:8px}
+.extra-step select{min-width:0;flex:1}
+#detail button,.lead button,.formbody,footer button{max-width:100%;overflow-wrap:anywhere}
+#detail pre,#ai-impact pre,.formbody pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:26rem;overflow:auto}
+#ai-impact{border-top:1px solid var(--line)}
+.formbody details label{margin-top:10px}
+#detail .actions .inline{max-width:100%}
 header{min-height:65px;background:var(--panel);border-bottom:1px solid var(--line);padding:10px clamp(16px,3vw,48px)}
 header button{font-size:14px;padding:8px 10px}
 header strong{font-size:15px;font-weight:600}

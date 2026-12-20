@@ -1,0 +1,262 @@
+{
+  "format": "av.workflows/1",
+  "agents": [
+    {
+      "id": "input-researcher",
+      "name": "Input Agent",
+      "summary": "文档、原文与输入建模",
+      "instructions": "",
+      "version": 1
+    },
+    {
+      "id": "reasoning",
+      "name": "Reasoning Agent",
+      "summary": "论文推理、双向推导与对齐",
+      "instructions": "",
+      "version": 1
+    },
+    {
+      "id": "proof",
+      "name": "Proof Agent",
+      "summary": "证明画布、构造、修复与义务",
+      "instructions": "",
+      "version": 1
+    },
+    {
+      "id": "review",
+      "name": "Review Agent",
+      "summary": "专家审查、独立核对",
+      "instructions": "",
+      "version": 1
+    }
+  ],
+  "operations": [
+    {
+      "id": "draft",
+      "label": "Extract from paper",
+      "name": "从论文提取",
+      "agent": "input-researcher",
+      "skills": [
+        "extract-paper-contributions",
+        "select-proof-targets"
+      ],
+      "contract": "PDF 与编号原文 → 贡献、模型和目标，逐句核验引文"
+    },
+    {
+      "id": "draft-text",
+      "label": "",
+      "name": "从文本提取",
+      "agent": "input-researcher",
+      "skills": [],
+      "contract": "非 PDF 文档 → MSA 条目与原文引文"
+    },
+    {
+      "id": "extract-pdf-regions",
+      "label": "Read selected PDF regions",
+      "name": "读取 PDF 选区",
+      "agent": "input-researcher",
+      "skills": [],
+      "contract": "选区图像与字段 → 对应原文片段"
+    },
+    {
+      "id": "paper-reasoning-step",
+      "label": "Paper reasoning",
+      "name": "论文推理",
+      "agent": "reasoning",
+      "skills": [
+        "default-forward",
+        "default-backward",
+        "default-alignment"
+      ],
+      "contract": "按当前阶段加载正向、反向或对齐技能 → 推理图"
+    },
+    {
+      "id": "build-ir",
+      "label": "Build the analysis model",
+      "name": "构建分析模型",
+      "agent": "input-researcher",
+      "skills": [],
+      "contract": "核对后条目 → Analysis IR"
+    },
+    {
+      "id": "start-derivation",
+      "label": "Derive an argument",
+      "name": "推导论证",
+      "agent": "reasoning",
+      "skills": [],
+      "contract": "Analysis IR → 论证图与细节"
+    },
+    {
+      "id": "run-skills",
+      "label": "Run reasoning skills",
+      "name": "执行推理技能",
+      "agent": "reasoning",
+      "skills": [
+        "default-forward",
+        "default-backward",
+        "default-alignment"
+      ],
+      "contract": "按阶段加载正向、反向或对齐技能 → 可回放的推理图"
+    },
+    {
+      "id": "step-reading",
+      "label": "Explain a derivation step",
+      "name": "解释推导步骤",
+      "agent": "reasoning",
+      "skills": [],
+      "contract": "指定推理节点 → 步骤解释"
+    },
+    {
+      "id": "argument-review",
+      "label": "Generate a proof",
+      "name": "生成证明",
+      "agent": "proof",
+      "skills": [
+        "default-proof"
+      ],
+      "contract": "论证与形式化上下文 → 证明候选，保留原有检查"
+    },
+    {
+      "id": "check-obligation",
+      "label": "Check a proof obligation",
+      "name": "核对证明义务",
+      "agent": "proof",
+      "skills": [],
+      "contract": "证明义务 → 核对结果"
+    },
+    {
+      "id": "start-audit",
+      "label": "Expert audit",
+      "name": "专家审查",
+      "agent": "review",
+      "skills": [
+        "default-fidelity",
+        "default-semantics",
+        "default-coverage"
+      ],
+      "contract": "按角色分别加载模型忠实度、调度语义、目标覆盖指导 → 三类独立审查"
+    },
+    {
+      "id": "canvas-agent",
+      "label": "Proof canvas agent",
+      "name": "证明画布 · 通用",
+      "agent": "proof",
+      "skills": [],
+      "contract": "所有画布子操作共用的指导，子操作继续执行各自的输出契约"
+    },
+    {
+      "id": "canvas-agent/Reason about lemma",
+      "label": "",
+      "name": "画布 · 引理推理",
+      "agent": "proof",
+      "skills": [],
+      "contract": "画布节点和关联材料 → 指定操作的候选，不改变核验权限"
+    },
+    {
+      "id": "canvas-agent/Construct statement",
+      "label": "",
+      "name": "画布 · 构造命题",
+      "agent": "proof",
+      "skills": [],
+      "contract": "画布节点和关联材料 → 指定操作的候选，不改变核验权限"
+    },
+    {
+      "id": "canvas-agent/Find dependencies",
+      "label": "",
+      "name": "画布 · 寻找依赖",
+      "agent": "proof",
+      "skills": [],
+      "contract": "画布节点和关联材料 → 指定操作的候选，不改变核验权限"
+    },
+    {
+      "id": "canvas-agent/Decompose lemma",
+      "label": "",
+      "name": "画布 · 拆解引理",
+      "agent": "proof",
+      "skills": [],
+      "contract": "画布节点和关联材料 → 指定操作的候选，不改变核验权限"
+    },
+    {
+      "id": "canvas-agent/Formalize",
+      "label": "",
+      "name": "画布 · 形式化",
+      "agent": "proof",
+      "skills": [],
+      "contract": "画布节点和关联材料 → 指定操作的候选，不改变核验权限"
+    },
+    {
+      "id": "canvas-agent/Generate proof",
+      "label": "",
+      "name": "画布 · 生成证明",
+      "agent": "proof",
+      "skills": [],
+      "contract": "画布节点和关联材料 → 指定操作的候选，不改变核验权限"
+    },
+    {
+      "id": "canvas-agent/Repair proof",
+      "label": "",
+      "name": "画布 · 修复证明",
+      "agent": "proof",
+      "skills": [],
+      "contract": "画布节点和关联材料 → 指定操作的候选，不改变核验权限"
+    },
+    {
+      "id": "canvas-agent/Review alignment",
+      "label": "",
+      "name": "画布 · 审查对齐",
+      "agent": "review",
+      "skills": [],
+      "contract": "画布节点和关联材料 → 指定操作的候选，不改变核验权限"
+    },
+    {
+      "id": "input/inspect",
+      "label": "",
+      "name": "Input · 定义解读",
+      "agent": "input-researcher",
+      "skills": [
+        "prosa-inspect"
+      ],
+      "contract": "锁定的 Prosa 定义 → 语义摘要"
+    },
+    {
+      "id": "input/mapping",
+      "label": "",
+      "name": "Input · 映射核对",
+      "agent": "input-researcher",
+      "skills": [
+        "prosa-check-mapping"
+      ],
+      "contract": "原文和候选模型 → 可核验的差异"
+    },
+    {
+      "id": "input/author",
+      "label": "",
+      "name": "Input · 新增定义",
+      "agent": "input-researcher",
+      "skills": [
+        "prosa-check-mapping"
+      ],
+      "contract": "草拟受限表达式，注册须另行审核"
+    },
+    {
+      "id": "input/distinguish",
+      "label": "",
+      "name": "Input · 区分候选",
+      "agent": "input-researcher",
+      "skills": [
+        "prosa-check-mapping"
+      ],
+      "contract": "原文和区分样例 → 候选解释"
+    }
+  ],
+  "canvas": [
+    "Reason about lemma",
+    "Construct statement",
+    "Find dependencies",
+    "Decompose lemma",
+    "Formalize",
+    "Generate proof",
+    "Repair proof",
+    "Review alignment"
+  ]
+}
