@@ -14,6 +14,12 @@ GitHub 的[实时提交记录](https://github.com/RTS-SYSU/AutoVISA/commits/dev/
 
 <!-- commit history -->
 
+- 2026-12-20 · ZH-Ther · Unify release history, workspace navigation and source-backed model suggestions ([834fe5b](https://github.com/RTS-SYSU/AutoVISA/commit/834fe5bdffb562873e09bf27812ec75ae19c16e2)) <!-- commit:834fe5bdffb562873e09bf27812ec75ae19c16e2 -->
+  - 文件变更：修改 input/avinput/management.py、修改 input/gateway.py、修改 skills/workflows.json、修改 tools/ai-registry.cjs、修改 tools/ai-runtime.cjs，共涉及 18 个文件。
+  - 文件变更：tools/ai-registry.cjs 的函数变动涉及 connect、stored、hasTable、latest。
+  - 文件变更：tools/ai-runtime.cjs 的函数变动涉及 compose、publicPlan。
+  - 文件变更：tools/input-admin.cjs 的函数变动涉及 serveFile、listen。
+
 - 2026-12-20 · ZH-Ther · Publish versioned skills, agents and workflow bindings to the local workspace and Input harness ([fca570d](https://github.com/RTS-SYSU/AutoVISA/commit/fca570d96421276f00f215762c02850d7b5505cb)) <!-- commit:fca570d96421276f00f215762c02850d7b5505cb -->
   - 文件变更：修改 input/avinput/\_\_main\_\_.py、修改 input/avinput/agent.py、修改 input/avinput/authoring.py、修改 input/avinput/discrimination.py、修改 input/avinput/harness.py，共涉及 24 个文件。
   - 文件变更：tools/ai-registry.cjs 的函数变动涉及 connect、stored、snapshot、read。
