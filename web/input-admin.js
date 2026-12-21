@@ -301,6 +301,8 @@
         (result.stale?'<p role="alert">模型库已变化或无法重新生成数学表达式。请重新应用模型选择后再检查。</p>':'')+
         '<h3>类型化 MIR</h3>'+(mir?mir.formulas.map(f=>'<details><summary>'+esc(f.title[0])+' · '+esc(f.role)+'</summary><div data-math>'+esc(f.latex)+'</div><pre>'+esc(f.latex)+'</pre>'+
           raw(f.tree,'表达式树')+raw(f.sources,'引文位置')+'</details>').join('')+raw(mir,'完整 MIR'):'<p>当前没有可重放的数学表达式。</p>')+
+        (p.analysis?'<h3>分析输入</h3>'+raw(p.analysis.objective||{},'研究者目标'+(p.confirmed?' · 已确认':' · 草稿'))+
+          raw(p.analysis.sourceObjectives,'论文目标')+raw(p.analysis.referenceKnowledge,'参考知识 · 不作假设'):'')+
         '<h3>提取与映射</h3>'+raw(p.selection||{},'模型选择')+raw(p.origins||{},'字段来源')+raw(p.decisions||{},'研究者的选择')+
         p.review.map((r,i)=>'<h4>来源 '+(i+1)+'</h4>'+raw(r.claims,'原文声明 · '+r.claims.length)+raw({flags:r.flags,gaps:r.gaps},'冲突与未决项')+
           '<button data-candidate="'+i+'">导出候选</button>').join('')+raw(p.notes,'自定义输入'));
@@ -321,7 +323,7 @@
     const id=$('#filter').value;
     const q=$('#query').value.toLocaleLowerCase().trim();
     shown=entries().filter(r=>(id||r.state!=='deleted')&&(!id||(area==='library'||area==='events'||area==='calls'?r.slot:id==='draft'&&r.draft?'draft':r.state)===id)&&
-       [r.name,r.key,r.summary,r.related,r.kind==='skill'&&r.spec?.extraction==='scheduling'?'Extract from paper':'',slots[r.slot],r.actor,r.reason].join(' ').toLocaleLowerCase().includes(q));
+       [r.name,r.key,r.summary,r.related,r.kind==='skill'&&['scheduling','scheduling-analysis'].includes(r.spec?.extraction)?'Extract from paper':'',slots[r.slot],r.actor,r.reason].join(' ').toLocaleLowerCase().includes(q));
     if(q)shown.sort((a,b)=>Number(b.key.toLocaleLowerCase()===q)-Number(a.key.toLocaleLowerCase()===q));
     const selected=shown.find(r=>r.key===key)||shown[0];
     key=selected?.key||'';
@@ -623,6 +625,7 @@
       (kind!=='binding'&&!deleted?'<button data-ai-copy>复制</button>':'')+statusButtons(r)+'</div>';
     if(deleted)h+='<p class="sub">已从工作区和新绑定中移除。恢复后保持停用。</p>';
     if(kind!=='binding'&&managed.builtins[kind].includes(id))h+='<p class="sub">内置条目保留原始版本，可编辑或复制，不可删除。</p>';
+    if(kind==='skill'&&s.extraction==='scheduling-analysis')h+='<p class="sub">调度模型、论文目标和参考知识分别提取并定位原文。分析目标由研究者选择，参考结论不作为假设。</p>';
     if(kind==='skill'&&s.extraction==='scheduling')h+='<p class="sub">论文提取格式 · 六维语义与项目候选，忠实性由研究者审核。</p>';
     if(draft)h+='<p class="sub">草案 v'+draft.version+' 未生效。审核并发布后，新任务才会使用它。</p>';
     if(kind==='binding'){
@@ -684,7 +687,7 @@
       (s.id==='input-researcher'&&existing?menu('attempts','Input 上下文最多尝试',[['1','1 次'],['2','2 次']],String(s.attempts||2)):'')+
       guidancePicker('Agent 通用 Skill',s.skills)+optional('instructions','Agent 指令',8,20000)+hint('修改指导不会增加工具权限，也不会改变输出校验。');
     return body+(existing?hint(phaseNames[s.stage]):menu('stage','适用阶段',Object.entries(phaseNames),s.stage))+
-      ((!existing||s.stage==='extraction')?menu('extraction','用于论文提取时的输出格式',[['standard','默认'],['scheduling','六维调度模型 · 项目候选']],s.extraction||'standard'):'')+
+      ((!existing||s.stage==='extraction')?menu('extraction','用于论文提取时的输出格式',[['standard','默认'],['scheduling','六维调度模型 · 项目候选'],['scheduling-analysis','调度模型 + 论文目标与参考知识']],s.extraction||'standard'):'')+
       box('instructions','完整指令',s.instructions||'',10,48000)+
       '<details><summary>使用条件、方法和示例</summary>'+optional('when','适用条件')+optional('method','方法')+
       optional('acceptance','验收条件')+optional('example','示例')+'</details>';

@@ -7,6 +7,60 @@ const paper=browser?window.AutoVISAPaperModel:require('./paper-model.js');
 const fields={model:'model',rules:'scheduler',assumptions:'global'};
 const groupOf=k=>['policy','preemption','order','readiness','tie','dispatch','coreUse','pairing','work','boundary'].includes(k)?'rules':
   ['assumption','sharing','suspension','activeSet'].includes(k)?'assumptions':'model';
+// Old extractions have no analysis section. Only surface an explicit aim in
+// the abstract, verbatim. Never turn a paper title or metric into a goal.
+function abstractAim(doc){
+  const page=doc.units?.[0]||'',head=page.slice(0,4000);
+  const marker=/\babstract\b|摘要/i.exec(head);
+  if(!marker)return;
+  const start=marker.index+marker[0].length;
+  const paragraph=head.slice(start).split(/\b(?:1\.?\s+)?Introduction\b|引言|关键词|Keywords/i)[0].slice(0,1050);
+  const lines=Array.from(paragraph.matchAll(/[^.!?。！？]+[.!?。！？]/g));
+  for(const [i,m] of lines.entries()){
+    const body=paper.clean(m[0]).normalize('NFKC');
+    if(!/(?:\b(?:we (?:derive|present|propose|develop|study)|(?:test|bound|condition|analysis) (?:is|are) (?:presented|derived|proposed|developed))\b|本文(?:提出|推导|研究))/i.test(body)||
+       /previous|prior work|earlier work|existing work|future work|以往|已有/i.test(body))continue;
+    const kind=/schedulability|可调度性/i.test(body)?'schedulability':
+      /response[ -]time|响应时间/i.test(body)?'response_time':/backlog|积压/i.test(body)?'backlog':/delay bound|延迟界/i.test(body)?'delay':'';
+    if(!kind)continue;
+    const prev=i&&/is studied|we study/i.test(lines[i-1][0])?lines[i-1]:m;
+    const quote=paragraph.slice(prev.index,m.index+m[0].length).trim();
+    const at=page.indexOf(quote);
+    if(!quote||at<0||page.indexOf(quote,at+1)!==-1)continue;
+    return {kind,unit:1,expression:paper.clean(quote),quote,anchor:[at,at+quote.length],origin:'abstract'};
+  }
+}
+
+// Reference material never enters effective(), sourceFacts() or the premise list.
+function analysisSources(drafts,legacy){
+  const goals=new Map(),refs=new Map(),sources=new Map();
+  function add(map,d,r){
+    const [a,b]=r.anchor||[];
+    if(!sources.has(d))sources.set(d,d.units.join('\n'));
+    if(!r.expression||!r.quote||!Number.isInteger(a)||!Number.isInteger(b)||a<0||b<=a||
+       sources.get(d).slice(a,b)!==r.quote)return;
+    const text=r.kind==='background'?paper.clean(r.quote):r.expression.trim();
+    const key=JSON.stringify([d.id,r.kind,text.replace(/\s+/g,' ')]);
+    let x=map.get(key);
+    if(!x){
+      x={kind:r.kind,body:text,origin:r.origin||'extraction',sources:[]};
+      map.set(key,x);
+    }
+    const loc=d.id+':'+a+':'+b;
+    if(!x.sources.includes(loc))x.sources.push(loc);
+  }
+  for(const d of drafts){
+    const a=d.semanticDraft.analysis;
+    if(!a){
+      const aim=abstractAim(d);
+      if(aim)add(goals,d,aim);
+    }
+    for(const item of a?.objectives||[])add(goals,d,item);
+    for(const item of a?.references||[])add(refs,d,item);
+  }
+  for(const {d,r,kind} of legacy)add(refs,d,{...r,kind:kind||'definition',origin:'legacy'});
+  return {objectives:[...goals.values()],knowledge:[...refs.values()]};
+}
 function compose(notes,docs,lang,ui){
   const zh=lang==='zh',L=(a,b)=>zh?a:b;
   const meta=notes.entries.find(e=>e.inputSelection)?.inputSelection;
@@ -94,13 +148,16 @@ function compose(notes,docs,lang,ui){
         body:L('速度排序的文字与公式相反。','The speed order differs between text and formula.')});return;
     }
     if(/often (?:modeled|modelled)|commonly (?:modeled|modelled)|通常建模/i.test(q)&&a==='independence'){
-      refs.push({d,r,i});return;
+      refs.push({d,r,i,kind:'background'});return;
     }
     if(resolution[key]==='exclude')return;
     const match=r.match,field=match?.field;
     const group=field?groupOf(field):r.category==='assumptions'||a==='parallelism'||topic==='assumptions'?'assumptions':
       r.category==='rules'||['scheduler','dispatch','otherRules'].includes(topic)?'rules':'model';
-    if(field&&scope==='system'&&v[field]===match.value&&(!r.guard||field==='work')){
+    const fullyPreemptive=field==='preemption'&&match.value==='preempt.full@1'&&
+      /^the job is executing\.?$/i.test(r.guard)&&!r.trigger&&!r.duration&&
+      /^the job may be interrupted\.?$/i.test(r.effect)&&/any executing job may be interrupted at any instant/i.test(q);
+    if(field&&scope==='system'&&v[field]===match.value&&(!r.guard||field==='work'||fullyPreemptive)){
       const line=parts[group].find(x=>x.body===known[field]);
       if(line&&!line.locations.includes(loc))line.locations.push(loc);
       return;
@@ -170,7 +227,7 @@ function compose(notes,docs,lang,ui){
     const rules=/处理器分配|assignment/.test(body);
     issues.push({group:rules?'rules':'assumptions',kind:'guide',field:rules?'coreUse':'activeSet',body});
   }
-  return {parts,issues,refs};
+  return {parts,issues,refs,...analysisSources(drafts,refs)};
 }
 function effective(notes,model){
   const rows=notes.entries.filter(e=>!e.inputSelection&&!e.conflict);
@@ -182,6 +239,6 @@ function effective(notes,model){
   }
   return rows;
 }
-const api={compose,effective,fields,groupOf};
+const api={compose,effective,fields,groupOf,analysisSources};
 if(browser)window.AutoVISAPreparation=api;else module.exports=api;
 })();

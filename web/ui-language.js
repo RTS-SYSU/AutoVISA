@@ -212,7 +212,13 @@ Apply|应用
 Add document|添加文档
 Description|手动描述
 Rules|规则
-Analysis & claims|分析与命题
+Preview Markdown|预览 Markdown
+Choose an analysis objective in the current model.|在当前模型中选择分析目标。
+Methods & proof targets|分析方法与证明目标
+Choose proof targets|选择证明目标
+Analysis objective|分析目标
+Confirm & continue|确认并继续
+Reopen|重新编辑
 Describe your system|描述你的系统
 Processors, tasks, scheduling rules or assumptions…|描述处理器、任务、调度规则或假设…
 You can also select a model without entering a description.|也可直接选择模型，无需先填写描述。

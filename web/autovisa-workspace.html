@@ -1627,6 +1627,9 @@
       changeDoc:id=>{project.selectedDocument=id;state.documentTab='pdf';reading++;render();remember();},
       sourceMode:visible=>{state.documentTab=visible&&selectedDocument()?'pdf':'manual';remember();},
       review:reader=>paperFlow.confirm(reader,project),
+      continueAnalysis:()=>{
+        project.showPreparation=true;navigate('reasoning');render();remember();
+      },
       direct:(rows,formal,analysisIR)=>{
         const text=types=>rows.filter(e=>types.includes(e.type)).map(e=>e.body).join('\n\n');
         const inputs={model:text(['model','scheduler']),assumptions:text(['global','premise']),analysis:text(['statement','equation','algorithm','condition']),goal:text(['claim']),formal,analysisIR};
@@ -2120,7 +2123,7 @@
     const scope=recordsPage?(state.page==='resources'?'Shared across projects':sharedRecord?'Saved review record':project.name):'';
     const history=state.page==='runs'&&recordFor(state.activeId).id&&project.paperRuns?.length?recordSection('Reasoning runs',paperFlow.history(project)):'';
     const prepare=(readingPaper()||manualInputPage())&&window.AutoVISAInput;
-    const chooseModel=prepare?`<div class="av-prep-tools"><button type="button" data-prepare-action="versions" class="control">${icon('history')} Version history</button><button type="button" data-prepare-action="export" class="control">${icon('download')} Export .md</button></div>`:'';
+    const chooseModel=prepare?`<div class="av-prep-tools"><button type="button" data-prepare-action="versions" class="control">${icon('history')} Version history</button><button type="button" data-prepare-action="preview-markdown" class="control" title="Preview Markdown" aria-label="Preview Markdown">${icon('file-text')}</button><button type="button" data-prepare-action="export" class="control">${icon('download')} Export .md</button></div>`:'';
     panel.innerHTML=showGraph?'':`<div class="pagehead"><h1>${title}</h1>${chooseModel}${scope?'<p class="record-context">'+esc(scope)+'</p>':''}${directory?projectDirectoryActions():''}</div><div class="page-content">${history}${moduleBody()}<p class="local-feedback" id="av-feedback" role="status">${esc(feedback)}</p></div>`;
   }
   /** Navigate without discarding the previously inspected derivation artifact.
@@ -2610,6 +2613,13 @@
     if(sourceOpen){
       const doc=project.documents?.find(d=>d.id===sourceOpen.dataset.sourceOpen);
       if(doc){project.selectedDocument=doc.id;reading++;state.documentTab='pdf';navigate('documents');render();remember();}
+      return;
+    }
+    const prepared=event.target.closest('[data-after-input]');
+    if(prepared){
+      if(!selectedDocument()||state.documentTab==='extract')state.documentTab=selectedDocument()?'pdf':'manual';
+      navigate('documents');render();remember();
+      if(prepared.dataset.afterInput!=='edit')ReadExtract.action(prepared.dataset.afterInput);
       return;
     }
     const flowButton=event.target.closest('[data-pr],[data-pr-run]');

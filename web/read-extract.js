@@ -5,6 +5,21 @@
   const zh=()=>document.documentElement.lang.startsWith('zh');
   const L=(cn,en)=>zh()?cn:en;
   const labels={model:'System model',goal:'Claims',assumptions:'Assumptions',analysis:'Analysis method'};
+  const goalLabels=()=>({
+    reproduce:L('复现论文分析','Reproduce the paper’s analysis'),
+    verify:L('验证已有命题','Verify an existing claim'),
+    simplify:L('简化原有证明','Simplify a proof'),
+    improve:L('改进已有上界','Improve an existing bound'),
+    reanalyze:L('修改模型后重新分析','Reanalyze a modified model'),
+    schedulability:L('分析可调度性','Analyze schedulability'),
+    response_time:L('推导紧致的最坏响应时间上界','Bound worst-case response time tightly'),
+    delay:L('推导延迟上界','Bound delay'),backlog:L('推导积压上界','Bound backlog'),
+    custom:L('自定义目标','Custom objective')
+  });
+  const refLabels=()=>({definition:L('数学定义','Definitions'),method:L('分析方法','Methods'),
+    lemma:L('引理','Lemmas'),result:L('论文结论','Results'),background:L('背景说明','Background')});
+  const paperIntents=['reproduce','verify','simplify','improve','reanalyze'];
+  const goalText=g=>[goalLabels()[g?.kind],g?.source?.body,g?.detail?.trim()].filter(Boolean).join(' · ');
   const glyphs={rules:'git-branch',model:'boxes',goal:'crosshair',assumptions:'list-checks',analysis:'function-square'};
   const kinds=Object.keys(labels);
   const escape=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -122,7 +137,7 @@
         a.consumeLegacy();
       }
       notes.decisions??={};notes.messages??=[];notes.versions??=a.versions||[];
-      this.folded=new Set();this.view='draft';this.message='';
+      this.folded=new Set(['references','advanced']);this.message='';
       this.pending=this.doc?(this.doc.extractionSuggestions??=[]):[];this.active='';
       this.persist(false);
     }
@@ -146,7 +161,7 @@
       <header>${this.a.preview?'<strong>'+icon('book-open')+' Paper</strong>':tabs()}<div class="rx-controls">${button('prev','Previous page','chevron-left','rx-icon')}<span data-page-no></span>${button('next','Next page','chevron-right','rx-icon')}<em></em><label ${doc.unit==='Page'?'':'hidden'}>${icon('zoom-in')} <select data-zoom aria-label="Page zoom"><option value="1">Fit width</option><option value="1.25">125%</option><option value="1.5">150%</option><option value="2">200%</option></select></label></div></header>
       <div class="rx-scroll" tabindex="0" aria-label="Document"><div class="rx-sheet"><div class="rx-page"></div></div></div><div class="rx-popup" hidden></div>
       ${this.a.preview?'':`<div class="mp-tools">${button('import-paper','Add document','file-plus')}${button('settings','Extraction AI setup','settings-2','rx-icon')}${button('auto',doc.unit==='Page'?'Extract from paper':'Extract from manuscript','sparkles','rx-primary')}</div>`}
-      </section>`}<aside class="rx-draft" aria-label="Model preparation"><header><div class="rx-tabs" aria-label="Draft view">${button('draft','Current model','boxes')}${button('analysis-view','Analysis & claims','notebook-tabs')}${button('markdown','Markdown','file-text')}</div></header>
+      </section>`}<aside class="rx-draft" aria-label="Model preparation"><header class="mp-model-heading"><strong>${icon('boxes')} Current model</strong><span data-model-state></span></header>
       <div class="rx-side"></div><div class="mp-confirm"></div></aside></div>
       <footer class="rx-footer">${aDocumentOptions(this.a)}<span class="mp-status" role="status"></span></footer>`;
       if(this.a.preview){
@@ -172,7 +187,20 @@
         const k=e.target.dataset.section;if(!k||!e.target.isConnected)return;
         if(e.target.open)this.folded.delete(k);else this.folded.add(k);
       },true);
+      host.addEventListener('input',e=>{
+        if(e.target.matches('[data-goal-detail]')){
+          this.notes.objective.detail=e.target.value;
+          this.message='';this.persist();this.paintPreparation(this.presentation());graphics();
+        }
+      });
       host.addEventListener('change',e=>{
+        if(e.target.matches('[data-goal-choice],[data-goal-source]'))this.changeGoal(e.target);
+        if(e.target.matches('[data-reference-target]')&&e.target.value){
+          const item=this.presentation().knowledge[Number(e.target.value)];
+          e.target.value='';
+          if(item&&['result','lemma'].includes(item.kind))this.editEntry(newEntry('claim',item.body,item.sources));
+          if(item&&['method','definition'].includes(item.kind))this.editEntry(newEntry('statement',item.body,item.sources));
+        }
         if(e.target.matches('[data-zoom]')){this.zoom=Number(e.target.value);this.fit();}
         if(e.target.matches('[data-doc-choice]'))this.a.changeDoc(e.target.value);
       });
@@ -347,7 +375,7 @@
     }
     showType(type){
       const group=formats[type][1];
-      this.view=['analysis','goal'].includes(group)?'analysis-view':'draft';
+      if(['analysis','goal'].includes(group))this.folded.delete('advanced');
       this.folded.delete(group);
     }
     choose(group){
@@ -374,7 +402,6 @@
           for(const e of this.notes.entries)e.targets=e.targets.filter(id=>!deleted.has(id));
         }
         for(const ext of additional)this.notes.entries.push({...newEntry(ext.type,ext.body),...ext});
-        this.view='draft';
         for(const key of ['model','rules','assumptions','unscoped'])this.folded.delete(key);
 
         this.undoSelection.after=JSON.stringify(this.notes.entries);
@@ -394,11 +421,15 @@
     }
     exportText(){
       const lines=['# '+this.host.querySelector('[data-paper-title]').textContent,''];
-      const pending=this.presentation().issues.filter(q=>!q.choice||q.choice==='later');
+      const model=this.presentation();
+      const pending=model.issues.filter(q=>!q.choice||q.choice==='later');
       if(pending.length)lines.push('## '+L('待确定','Open questions'),'',...pending.map(q=>'- '+q.body),'');
       for(const k of [...Object.keys(sections),'unscoped']){
+        if(k==='analysis'){
+          lines.push('## '+L('分析目标','Analysis objective'),'',goalText(this.notes.objective)||L('未选择','Not selected'),'');
+        }
         const items=this.effectiveEntries().filter(e=>formats[e.type][1]===k);
-        if(!items.length&&k==='unscoped')continue;
+        if(!items.length&&['unscoped','goal','analysis'].includes(k))continue;
         lines.push('## '+(sections[k]||'Scope to review'),'');
         if(!items.length)lines.push('_No entries yet._','');
         for(const e of items){
@@ -413,6 +444,13 @@
           if(cites.length)lines.push(...cites.map(t=>'Source: '+t),'');
         }
       }
+      if(model.objectives.length||model.knowledge.length){
+        lines.push('## '+L('论文参考资料（不作为模型假设）','Paper references (excluded from model assumptions)'),'');
+        for(const item of [...model.objectives,...model.knowledge]){
+          const refs=item.sources.map(loc=>{const s=this.location(loc);return s.title+' · '+s.label;});
+          lines.push('- '+(refLabels()[item.kind]||L('论文目标','Paper objective'))+' — '+item.body+' ('+refs.join(', ')+')');
+        }
+      }
       return lines.join('\n');
     }
     inputPacket(){
@@ -425,16 +463,20 @@
         return {format:m.format,authority:'candidate_only',name:d.name,lookup:m.lookup,matchVersion:m.matchVersion,catalog:m.catalog,excluded,
           taskParameters:window.AutoVISAPaperModel.taskParameters(m.claims),
           modelGroups:view.panels.map(g=>({topic:g.kind,subject:g.subject,facts:g.facts.map(f=>({match:f.match,claims:f.items.flatMap(i=>i.indices)}))})),
-          document:m.document,publication:m.publication,claims:m.claims,fidelity:m.fidelity,modelReview:m.modelReview,
+          document:m.document,publication:m.publication,matchRevision:m.matchRevision,claims:m.claims,fidelity:m.fidelity,modelReview:m.modelReview,
           suppressed:!!m.suppressed,conflicts:m.conflicts,flags:view.panels.filter(g=>g.issues.size).map(g=>({topic:g.kind,issues:[...g.issues]})),
           gaps:(m.gaps||[]).filter(g=>g.kind!=='catalog'||!Object.hasOwn(values,g.facet))};
       });
       const packet={format:'av.input-handoff/1',authority:'candidate_only',revision:meta?.revision,
         selection:meta?.selection,taskModel:meta?.taskModel,anchor:meta?.anchor,symbolic:meta?.symbolic,
-        origins:meta?.origins,globalPolicy:meta?.globalPolicy,review,confirmed:!!this.notes.confirmed,
+        origins:meta?.origins,globalPolicy:meta?.globalPolicy,review,confirmed:this.notes.confirmed===this.signature(),
+        analysis:this.analysisPacket(this.presentation()),
         unresolved:this.presentation().issues.filter(x=>!x.choice||x.choice==='later').map(x=>x.body),decisions:this.notes.decisions,versions:this.notes.versions.length,
         notes:this.notes.entries.filter(e=>!e.inputSelection).map(e=>({
           type:e.type,body:e.body,scope:e.note,targets:e.targets,id:e.id,sources:e.sources,title:e.title}))};
+      // Include the actual evidence for the opt-in developer export only.
+      packet.analysis.evidence=Object.fromEntries([...new Set([...packet.analysis.sourceObjectives,
+        ...packet.analysis.referenceKnowledge].flatMap(x=>x.sources))].map(loc=>[loc,this.location(loc)]));
       return packet;
     }
     exportFile(){
@@ -604,7 +646,6 @@
         entry.inputSelection=fill.meta;entry.body=fill.body;
         if(!prior)this.notes.entries.push(entry);
       }
-      this.view='draft';
       for(const k of ['model','rules','assumptions'])this.folded.delete(k);
       const zh=document.documentElement.lang.startsWith('zh');
       this.message=fill.conflicts.length?(zh?'已保留现有选择，请核对冲突项。':'Current choices kept. Review conflicting options.'):
@@ -621,24 +662,26 @@
     }
     signature(){
       // Locale-independent revision: a language switch does not edit a model.
-      return JSON.stringify([this.notes.entries.filter(e=>['model','global','scheduler','unscoped'].includes(e.type)).map(e=>
-        [e.id,e.inputSelection?.anchor||e.body,e.inputSelection?.globalPolicy,e.note,e.type,e.sources]),this.notes.decisions,
-        this.a.docs.filter(d=>d.semanticDraft).map(d=>[d.id,d.semanticDraft.document,d.semanticDraft.publication?.revision,d.semanticDraft.generation])]);
+      return JSON.stringify([this.notes.entries.map(e=>
+        [e.id,e.inputSelection?.anchor||e.body,e.inputSelection?.globalPolicy,e.note,e.type,e.sources,e.targets,e.title,e.checked,e.language]),
+        this.notes.decisions,this.notes.objective,
+        this.a.docs.filter(d=>d.semanticDraft).map(d=>[d.id,d.semanticDraft.document,d.semanticDraft.publication?.revision,d.semanticDraft.generation,d.semanticDraft.excluded])]);
     }
-    inspect(){
+    inspect(onContinue=false){
       clearTimeout(this.inspectionTimer);
       if(!['127.0.0.1','localhost'].includes(location.hostname))return;
-      this.inspectionTimer=setTimeout(async()=>{
+      const send=async()=>{
         if(this.closed)return;
         try{
           const response=await window.WorkspaceStorage.request('/api/input/inspection',{cache:'no-store'});
-          if(!response.ok||!(await response.json()).enabled||this.closed)return;
+          if(!response.ok||!(await response.json()).enabled||this.closed&&!onContinue)return;
           const packet=this.inputPacket();
           const evidence=packet.selection?window.AutoVISAPaperModel.mathEvidence(packet):{};
           await window.WorkspaceStorage.request('/api/input/inspection',{method:'POST',headers:{'Content-Type':'application/json'},
             body:JSON.stringify({id:this.a.owner,name:this.a.name,packet,evidence})});
         }catch{/* The optional local console is independent of model persistence. */}
-      },260);
+      };
+      if(onContinue)void send();else this.inspectionTimer=setTimeout(send,260);
     }
     async describe(ai){
       const box=this.host.querySelector('#av-description'),raw=box.value.trim();
@@ -658,7 +701,7 @@
           const version=await sourceHash(doc.units);
           const result=await this.a.request('draft',{project:this.a.owner,purpose:'preparation',units:doc.units});
           if(!unchanged()){this.message=L('输入已变化，保留原稿。','Input changed. Kept your draft.');return;}
-          if(!result.candidate?.claims?.length)throw Error(L('没有可定位的声明，可直接应用原文。','No anchored statements. Apply the original wording instead.'));
+          if(!result.candidate?.claims?.length&&!result.candidate?.analysis?.objectives?.length&&!result.candidate?.analysis?.references?.length)throw Error(L('没有可定位的声明，可直接应用原文。','No anchored statements. Apply the original wording instead.'));
           if(!await this.applyCandidate(result,version,unchanged,false,doc))throw Error('Input changed. Kept your draft.');
         }else{
           const pick=this.notes.entries.find(e=>e.inputSelection);
@@ -696,22 +739,128 @@
       }catch(err){this.message=err.message||'Extraction failed.';}
       finally{this.busy=false;if(!this.closed)this.side();}
     }
-    confirmModel(){
+    analysisPacket(model){
+      return {objective:this.notes.objective||null,sourceObjectives:model.objectives,
+        referenceKnowledge:model.knowledge,referenceRole:'reference_only'};
+    }
+    changeGoal(select){
+      const model=this.presentation(),old=this.notes.objective;
+      const kind=select.hasAttribute('data-goal-choice')?select.value:old?.kind;
+      const index=this.host.querySelector('[data-goal-source]')?.value||0;
+      const source=paperIntents.includes(kind)?model.objectives[index]:null;
+      const details=this.notes.objectiveDetails??={};
+      if(old)details[old.kind]=old.detail;
+      if(!kind)delete this.notes.objective;
+      else this.notes.objective={kind,detail:details[kind]||'',source:source||null};
+      this.editGoal=false;this.message='';this.persist();this.side();
+      const focus=kind==='custom'?'[data-goal-detail]':select.hasAttribute('data-goal-source')?'[data-goal-source]':'[data-goal-choice]';
+      this.host.querySelector(focus)?.focus({preventScroll:true});
+      this.host.querySelector('.mp-objective')?.scrollIntoView({block:'nearest'});
+    }
+    goalSourceIndex(model){
+      const src=this.notes.objective?.source;
+      return src?model.objectives.findIndex(x=>x.body===src.body&&x.kind===src.kind&&x.sources[0]===src.sources[0]):0;
+    }
+    objectiveHTML(model){
+      const goal=this.notes.objective,kind=goal?.kind,labels=goalLabels();
+      const linked=paperIntents.includes(kind),sourceIndex=this.goalSourceIndex(model);
+      const item=model.objectives[sourceIndex];
+      const showPaper=model.objectives.length||goal?.source;
+      const option=k=>'<option value="'+k+'" '+(kind===k?'selected':'')+'>'+escape(labels[k])+'</option>';
+      const paperOptions=paperIntents.filter(k=>showPaper||!['reproduce','reanalyze'].includes(k)||k===kind);
+      const general=Object.keys(labels).filter(k=>!paperIntents.includes(k));
+      const menu=showPaper?'<optgroup label="'+L('基于论文','Based on the paper')+'">'+paperOptions.map(option).join('')+'</optgroup>'+
+         '<optgroup label="'+L('自主分析','Independent analysis')+'">'+general.map(option).join('')+'</optgroup>':
+         [...general.slice(0,-1),...paperOptions,'custom'].map(option).join('');
+      const pickSource=linked&&(model.objectives.length>1||sourceIndex===-1)?
+        '<select data-goal-source aria-label="'+L('关联论文目标','Linked paper objective')+'">'+(sourceIndex===-1?'<option value="">'+L('请重新选择来源','Reselect the source')+'</option>':'')+
+        model.objectives.map((v,i)=>'<option value="'+i+'" '+(sourceIndex===i?'selected':'')+'>'+escape(v.body)+'</option>').join('')+'</select>':'';
+      const hint=sourceIndex===-1?'<p role="alert">'+L('原目标来源已变，请重新选择。','The original objective changed. Choose the source again.')+'</p>':
+        item?'<p class="mp-paper-aim"><strong>'+L('论文目标','Paper objective')+'</strong> '+escape(item.body)+' '+this.citations(item.sources)+'</p>':'';
+      const edit=kind==='custom'||this.editGoal||!!goal?.detail;
+      return `<section class="mp-section mp-objective" data-section="objective" data-i18n-ignore>
+        <header><h3>${icon('crosshair')}${L('分析目标','Analysis objective')}</h3>
+        ${kind&&!edit?button('edit-objective',L('补充目标','Refine objective'),'pencil','rx-icon'):''}</header>
+        ${hint}${pickSource}
+        <select data-goal-choice aria-label="${L('分析目标','Analysis objective')}">
+          <option value="">${L('选择你要分析的问题','Choose what to analyze')}</option>${menu}</select>
+        ${edit?`<textarea rows="2" maxlength="2400" data-goal-detail aria-label="${L('具体目标','Objective details')}" placeholder="${L('例如，推导任务 τᵢ 的最坏响应时间上界。','For example, bound the worst-case response time of task τᵢ.')}">${escape(goal?.detail)}</textarea>`:''}
+        </section>`;
+    }
+    referencesHTML(model){
+      if(!model.knowledge.length)return '';
+      const labels=refLabels();
+      const groups=Object.entries(labels).map(([key,label])=>{
+        const items=model.knowledge.filter(x=>x.kind===key);
+        return items.length?'<h4>'+label+'</h4>'+items.map(x=>'<p>'+escape(x.body)+' '+this.citations(x.sources)+'</p>').join(''):'';
+      }).join('');
+      return `<details class="mp-disclosure mp-refs" data-section="references" ${this.folded.has('references')?'':'open'} data-i18n-ignore>
+        <summary>${L('参考知识','Reference knowledge')}<span>${model.knowledge.length}</span></summary>
+        <p class="mp-empty">${L('来自原文，仅供分析参考，不作为模型假设。','Saved from sources and excluded from model assumptions.')}</p>${groups}</details>`;
+    }
+    legacyProposals(){
+      if(!this.pending.length)return '';
+      return `<section class="rx-proposals"><header class="rx-proposal-heading"><h3>Suggested additions · ${this.pending.length}</h3>${button('accept-all','Accept all','list-checks','rx-accept-all')}</header>${this.pending.map((p,i)=>`<article><small>${p.evidence?.category==='rules'?'Rules':labels[p.kind]}${p.evidence?.scope==='local'?' · Local condition':p.evidence?.scope==='unknown'?' · Scope to review':''} · <button type="button" class="rx-cite" data-cite="${escape(this.doc.id+':'+p.anchor.join(':'))}">p. ${this.pageOf(p.anchor[0])}</button></small>${this.a.markdown(p.body)}<div>${button('accept-'+i,'Review & accept','check')}${button('dismiss-'+i,'Dismiss','x')}</div></article>`).join('')}</section>`;
+    }
+    proofTools(model){
+      const options=kinds=>model.knowledge.map((v,i)=>kinds.includes(v.kind)?
+        '<option value="'+i+'">'+escape(v.body)+'</option>':'').join('');
+      const targets=options(['lemma','result']),methods=options(['definition','method']);
+      const hasClaims=this.notes.entries.some(e=>e.type==='claim');
+      const count=this.notes.entries.filter(e=>['goal','analysis'].includes(formats[e.type][1])).length;
+      return `<details class="mp-disclosure mp-advanced" data-section="advanced" ${this.folded.has('advanced')?'':'open'}>
+        <summary>${L('分析方法与证明目标','Methods & proof targets')}<span>${count||L('可选','Optional')}</span></summary>
+        ${targets||methods?`<select data-reference-target aria-label="${L('选用参考知识','Use a reference')}">
+          <option value="">${L('选择要引用的原文条目…','Use an item from the paper…')}</option>
+          ${targets?'<optgroup label="'+L('作为证明目标','As a proof target')+'">'+targets+'</optgroup>':''}
+          ${methods?'<optgroup label="'+L('作为分析笔记','As an analysis note')+'">'+methods+'</optgroup>':''}</select>`:''}
+        ${this.group('analysis',false)}${this.group('goal',false)}
+        ${hasClaims?button('review',L('选择证明目标','Choose proof targets'),'arrow-right'):''}</details>`;
+    }
+    previewMarkdown(){
+      const dialog=document.createElement('dialog');
+      dialog.className='rx-dialog mp-history';
+      dialog.innerHTML=`<header><h2>Markdown</h2><button type="button" data-close aria-label="Close">×</button></header>
+        <div class="rx-form"><article class="rx-document"><h2>${escape(this.host.querySelector('[data-paper-title]').textContent)}</h2>
+        <h3>${L('分析目标','Analysis objective')}</h3><p>${escape(goalText(this.notes.objective)||'—')}</p>
+        ${[...Object.keys(sections),'unscoped'].map(k=>this.group(k,true)).join('')}${this.referencesHTML(this.presentation())}</article></div>
+        <footer>${button('export','Export .md','download','rx-primary')}</footer>`;
+      this.host.append(dialog);dialog.querySelector('[data-close]').onclick=()=>dialog.close();
+      dialog.addEventListener('click',e=>{if(e.target.closest('[data-cite]'))dialog.close();});
+      dialog.onclose=()=>dialog.remove();dialog.showModal();graphics();this.a.math();
+    }
+    confirmModel(proof=false){
+      if(this.busy)return;
       const model=this.presentation();
       const open=model.issues.filter(x=>x.kind!=='guide'&&!x.choice);
       if(open.length){
         this.message=L('请处理标出的歧义或选择暂留。','Resolve or defer the highlighted questions.');
         this.side();this.host.querySelector('.mp-question:not(.mp-guide) button')?.focus();return;
       }
+      const goal=this.notes.objective;
+      if(!goal||goal.kind==='custom'&&!goal.detail?.trim()||this.goalSourceIndex(model)<0){
+        this.message=L('请先确定分析目标。','Choose an analysis objective first.');
+        this.side();
+        this.host.querySelector(goal?.kind==='custom'?'[data-goal-detail]':goal?.source?'[data-goal-source]':'[data-goal-choice]')?.focus();
+        return;
+      }
       const sections=Object.fromEntries(Object.entries(model.parts).map(([k,items])=>[k,items.map(x=>x.body).join('\n')]));
-      if(!Object.values(sections).some(Boolean))return;
-      const snapshot={sections,at:new Date().toISOString(),open:model.issues.filter(i=>i.choice==='later'||i.kind==='guide').map(i=>i.body),
-        sources:this.a.docs.filter(d=>d.semanticDraft).map(d=>({name:d.name,document:d.semanticDraft.document})),
-        anchor:this.notes.entries.find(e=>e.inputSelection)?.inputSelection.anchor};
-      this.notes.versions.push(snapshot);this.notes.confirmed=this.signature();
-      this.message='';
-      if(!this.persist()){delete this.notes.confirmed;this.notes.versions.pop();}else this.undoSelection=null;
+      if(!Object.values(sections).some(Boolean)){
+        this.message=L('请先补充系统模型。','Add a system model first.');this.side();return;
+      }
+      if(this.notes.confirmed!==this.signature()){
+        const snapshot={sections,at:new Date().toISOString(),open:model.issues.filter(i=>i.choice==='later'||i.kind==='guide').map(i=>i.body),
+          analysis:structuredClone(this.analysisPacket(model)),
+          sources:this.a.docs.filter(d=>d.semanticDraft).map(d=>({id:d.id,name:d.name,document:d.semanticDraft.document,generation:d.semanticDraft.generation})),
+          anchor:this.notes.entries.find(e=>e.inputSelection)?.inputSelection.anchor};
+        this.notes.versions.push(snapshot);this.notes.confirmed=this.signature();
+        this.message='';
+        if(!this.persist()){delete this.notes.confirmed;this.notes.versions.pop();this.side();return;}
+        this.undoSelection=null;
+      }
       this.side();
+      if(proof)this.a.review(this);
+      else {this.inspect(true);this.a.continueAnalysis();}
     }
     history(){
       const d=document.createElement('dialog');d.className='rx-dialog mp-history';d.setAttribute('aria-label',L('版本历史','Version history'));
@@ -726,7 +875,8 @@
             const next=model.parts[k].map(x=>x.body).join('\n');
             return '<h3>'+escape(window.AutoVISAInput.text(k))+'</h3><p>'+escape(body||'—')+'</p>'+
               (body===next?'':'<p class="mp-difference"><strong>'+L('当前草稿','Current draft')+'</strong><br>'+escape(next||'—')+'</p>');
-          }).join('')+(saved.open.length?'<p>'+escape(saved.open.join(' · '))+'</p>':'');
+          }).join('')+'<h3>'+L('分析目标','Analysis objective')+'</h3><p>'+escape(goalText(saved.analysis?.objective)||'—')+'</p>'+
+            (goalText(saved.analysis?.objective)===goalText(this.notes.objective)?'':'<p class="mp-difference">'+escape(goalText(this.notes.objective)||'—')+'</p>')+(saved.open.length?'<p>'+escape(saved.open.join(' · '))+'</p>':'');
         };select.onchange=update;update();
       }
       this.host.append(d);d.querySelector('[data-close]').onclick=()=>d.close();d.onclose=()=>d.remove();d.showModal();
@@ -734,6 +884,18 @@
     preparationAction(action,b){
       if(action==='versions'){this.history();return true;}
       if(action==='confirm-model'){this.confirmModel();return true;}
+      if(action==='edit-objective'){
+        this.editGoal=true;this.side();this.host.querySelector('[data-goal-detail]')?.focus();return true;
+      }
+      if(action==='review'){this.confirmModel(true);return true;}
+      if(action==='show-targets'){
+        this.folded.delete('advanced');this.folded.delete('goal');this.side();
+        const select=this.presentation().knowledge.some(x=>['result','lemma'].includes(x.kind))&&this.host.querySelector('[data-reference-target]');
+        if(select){select.scrollIntoView({block:'center'});select.focus();}
+        else this.editEntry(newEntry('claim',''));
+        return true;
+      }
+      if(action==='preview-markdown'){this.previewMarkdown();return true;}
       if(action==='analyze-text'){void this.describe(true);return true;}
       if(action==='reopen'){delete this.notes.confirmed;this.persist();this.side();return true;}
       if(action==='resolve'){
@@ -747,11 +909,6 @@
       if(action==='amend'){
         const item=this.amendments[+b.dataset.item];
         if(item)this.amend(item);
-        return true;
-      }
-      if(action==='reference'){
-        const item=this.references[+b.dataset.item];
-        if(item)this.editEntry(newEntry('statement',item.r.expression,[item.d.id+':'+item.r.anchor.join(':')]));
         return true;
       }
       return false;
@@ -794,7 +951,7 @@
       return `<div class="mp-question ${item.kind==='guide'?'mp-guide':''}">${icon(item.kind==='guide'?'circle-help':'circle-alert')}<span>${escape(item.body)} ${item.loc?this.citations([item.loc]):''}</span><div>${actions}</div></div>`;
     }
     modelHTML(model){
-      this.questions=model.issues;this.references=model.refs;this.amendments=[];
+      this.questions=model.issues;this.amendments=[];
       const prompt={model:L('描述平台、任务和作业的执行方式。','Describe the platform, tasks and execution model.'),
         rules:L('选择调度策略，或写下自定义规则。','Choose a scheduling policy or write a custom rule.'),
         assumptions:L('尚未指定。可补充迁移、资源或开销条件。','Unspecified. Add migration, resource or overhead conditions if needed.')};
@@ -833,30 +990,19 @@
       if(auto){auto.disabled=!!this.busy;auto.lastChild.textContent=this.busy?L('提取中…','Extracting…'):doc.unit==='Page'?L('从论文提取','Extract from paper'):L('从文稿提取','Extract from manuscript');}
       for(const b of this.host.querySelectorAll('[data-rx=analyze-text],[data-rx=insert-description]'))b.disabled=!!this.busy;
       const footer=this.host.querySelector('.mp-confirm');
-      const hasModel=hasContent;
       const done=this.notes.confirmed===this.signature();
+      this.host.querySelector('[data-model-state]').textContent=done?L('已确认','Confirmed')+' v'+this.notes.versions.length:L('草稿','Draft');
       const tools=doc?.semanticDraft?.lookup&&doc.semanticDraft.lookup!=='off'?button('mir-rematch',L('重新匹配','Rematch'),'refresh-cw'):'';
-      footer.innerHTML=this.view==='draft'?(tools+(this.undoSelection?button('undo-selection',L('撤销','Undo'),'undo-2'):'')+
-        (done?button('reopen',L('已确认','Confirmed')+' v'+this.notes.versions.length,'check')+button('analysis-view',L('分析与命题','Analysis & claims'),'arrow-right','rx-primary'):
-          button('confirm-model',L('确认模型','Confirm model'),'check','rx-primary'))):button('review','Review inputs','arrow-right','rx-primary');
-      const confirm=footer.querySelector('[data-rx=confirm-model]');
-      if(confirm)confirm.disabled=this.busy||!hasModel;
+      footer.innerHTML=tools+(this.undoSelection?button('undo-selection',L('撤销','Undo'),'undo-2'):'')+
+        (done?button('reopen',L('重新编辑','Reopen'),'pencil'):'')+
+        button('confirm-model',done?L('继续','Continue'):L('确认并继续','Confirm & continue'),'arrow-right','rx-primary');
+      footer.querySelector('[data-rx=confirm-model]').disabled=!!this.busy||!hasContent;
     }
     side(){
       const model=this.presentation();
       this.paintPreparation(model);
       const side=this.host.querySelector('.rx-side');
-      for(const b of this.host.querySelectorAll('.rx-tabs button'))b.setAttribute('aria-pressed',String(b.dataset.rx===this.view));
-      if(this.view==='markdown'){
-        side.innerHTML=`<div class="rx-md-tools">${button('export','Export .md','download')}</div><article class="rx-document"><h2>${escape(this.host.querySelector('[data-paper-title]').textContent)}</h2>${[...Object.keys(sections),'unscoped'].map(k=>this.group(k,true)).join('')}</article>`;
-        graphics();this.a.math();return;
-      }
-      const ref=model.refs.length?'<details class="mp-refs"><summary>'+L('原文中的分析定义','Analysis definitions from sources')+'</summary>'+
-        model.refs.map(({d,r},i)=>'<p>'+escape(r.expression)+this.citations([d.id+':'+r.anchor.join(':')])+
-        '<button type="button" data-rx="reference" data-item="'+i+'">'+L('添加','Add')+'</button></p>').join('')+'</details>':'';
-      side.innerHTML=this.view==='draft'?this.modelHTML(model):`${['analysis','goal'].map(k=>this.group(k,false)).join('')}${ref}
-      ${this.pending.length?`<section class="rx-proposals"><header class="rx-proposal-heading"><h3>Suggested additions · ${this.pending.length}</h3>${button('accept-all','Accept all','list-checks','rx-accept-all')}</header>${this.pending.map((p,i)=>`<article><small>${p.evidence?.category==='rules'?'Rules':labels[p.kind]}${p.evidence?.scope==='local'?' · Local condition':p.evidence?.scope==='unknown'?' · Scope to review':''} · <button type="button" class="rx-cite" data-cite="${escape(this.doc.id+':'+p.anchor.join(':'))}">p. ${this.pageOf(p.anchor[0])}</button></small>${this.a.markdown(p.body)}<div>${button('accept-'+i,'Review & accept','check')}${button('dismiss-'+i,'Dismiss','x')}</div></article>`).join('')}</section>`:''}`;
-      this.references=model.refs;
+      side.innerHTML=this.modelHTML(model)+this.objectiveHTML(model)+this.referencesHTML(model)+this.proofTools(model)+this.legacyProposals();
       for(const b of side.querySelectorAll('[data-cite]')){
         const [id,from]=b.dataset.cite.split(':'),doc=this.a.docs.find(d=>d.id===id);
         if(doc?.unit==='Page'){
@@ -902,7 +1048,6 @@
       if(action==='import-paper'){this.host.querySelector('#av-file').click();return;}
       if(action==='insert-description'){void this.describe(false);return;}
       if(action==='prev'||action==='next')return this.goPage(this.page+(action==='next'?1:-1));
-      if(['draft','analysis-view','markdown'].includes(action)){this.view=action;this.side();return;}
       if(action==='export'){this.exportFile();return;}
       if(action==='categories'||action.startsWith('group-')){
         const group=action.slice(6);
@@ -927,12 +1072,6 @@
         }else {this.pending.splice(index,1);if(!this.a.save())this.warnStorage();this.side();}return;
       }
       if(action==='auto')void this.extract();
-      if(action==='review'){
-        if(this.presentation().issues.some(x=>x.kind!=='guide'&&!x.choice)){
-          this.view='draft';this.message=L('请先处理当前模型中的歧义。','Resolve the questions in Current model first.');this.side();return;
-        }
-        this.a.review(this);
-      }
       if(action==='settings')this.a.configureAI();
     }
     async extract(){
@@ -950,17 +1089,20 @@
           const blob=await originalPdf(this.doc.id,undefined,this.a.owner);if(!blob)throw Error('Reimport the original PDF to run extraction.');
           pdf=await this.a.pdfData(blob);
         }if(this.closed)return;
-        const originalDoc=this.doc.id,units=this.doc.units.slice(),before=JSON.stringify(this.notes.entries);
+        const originalDoc=this.doc.id,units=this.doc.units.slice(),before=this.signature();
         const version=await sourceHash(units);
         const unchanged=()=>!this.closed&&this.doc.id===originalDoc&&units.length===this.doc.units.length&&
-          units.every((s,i)=>s===this.doc.units[i])&&before===JSON.stringify(this.notes.entries);
+          units.every((s,i)=>s===this.doc.units[i])&&before===this.signature();
         if(this.closed)return;
         const result=await this.a.request('draft',{project:this.a.owner,units,pdf,purpose:'preparation'});if(this.closed)return;
         if(this.doc.id!==originalDoc||units.length!==this.doc.units.length||units.some((s,i)=>s!==this.doc.units[i])){
           this.message='The source changed. Extract again.';return;
         }
-        const changed=before!==JSON.stringify(this.notes.entries),text=units.join('\n');
+        const changed=before!==this.signature(),text=units.join('\n');
         if(result.candidate){
+          if(this.doc.semanticDraft?.claims?.length&&!result.candidate.claims?.length){
+            this.message=L('本次未定位到模型条件，保留原有提取。','No model conditions located. Previous extraction kept.');return;
+          }
           if(changed||!await this.applyCandidate(result,version,unchanged)){
             this.message='The draft or source changed. Extract again.';return;
           }
@@ -981,7 +1123,8 @@
           }
         }
         if(!result.candidate)this.message=changed?'The draft changed. Review new suggestions before merging.':added?'Review the suggested additions below.':'No new source-linked suggestions.';
-        if(result.skipped)this.message+=' Some quotes could not be located.';
+        if(result.skipped)this.message+=L(' 已跳过无法核对的引文。',' Unverified excerpts were skipped.');
+        if(result.quarantined)this.message+=L(' 与论文结论重合的条目已留在参考知识中。',' Overlapping conclusions kept as references only.');
         if(!this.a.save())this.warnStorage();
       }catch(err){this.message=err.message||'Extraction failed.';}
       finally{this.busy=false;if(!this.closed)this.side();}
@@ -992,7 +1135,7 @@
     const picker=a.doc&&a.docs.length>1?`<select data-doc-choice aria-label="Source document">${a.docs.map(d=>`<option value="${escape(d.id)}" ${a.doc.id===d.id?'selected':''}>${escape(d.name)}</option>`).join('')}</select>`:'';
     return `<span>${picker}<input hidden id="av-file" type="file" accept=".pdf,.md,.markdown,.txt,.docx,.tex"></span>`;
   }
-  window.ReadExtract={mount(slot,a){if(current&&current.doc===a.doc&&current.a.owner===a.owner&&current.notes===a.state.readingNotes){slot.replaceWith(current.host);current.a=a;current.sourceMode(!a.showSource,false);return;}this.leave();current=new Reader(a);current.open(slot);},
+  window.ReadExtract={goalText,mount(slot,a){if(current&&current.doc===a.doc&&current.a.owner===a.owner&&current.notes===a.state.readingNotes){slot.replaceWith(current.host);current.a=a;current.sourceMode(!a.showSource,false);return;}this.leave();current=new Reader(a);current.open(slot);},
     preview(slot,{doc,page,start,end},owner){
       const reader=new Reader({doc,docs:[doc],owner,page,preview:true,pageChanged(){}});
       reader.mark=[start,end];reader.scrollToMark=true;reader.open(slot);

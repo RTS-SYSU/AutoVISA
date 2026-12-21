@@ -41,7 +41,7 @@
       "skills": [
         "extract-scheduling-model"
       ],
-      "contract": "PDF 与编号原文 → 系统模型、规则和假设。按 Skill 输出格式保留原文与待审核候选，可选提取贡献和目标"
+      "contract": "论文、文稿或手写输入 → 模型、规则与假设。扩展格式独立提取论文目标和参考知识，保留原文定位，由研究者决定分析目标。"
     },
     {
       "id": "draft-text",

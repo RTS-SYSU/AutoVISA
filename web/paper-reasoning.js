@@ -98,11 +98,11 @@ function createPaperReasoning({esc,request,refresh,save,go,current,connection}){
         reader.a.direct(snapshot(),d.querySelector('#av-manual-formal').value.trim(),confirmedIR);d.close();
       };
     }
-    if(unscoped.length)d.querySelector('[data-scope]').onclick=()=>{d.close();reader.folded.delete('unscoped');reader.view='draft';reader.side();reader.host.querySelector('[data-section=assumptions]')?.scrollIntoView({block:'center'});};
+    if(unscoped.length)d.querySelector('[data-scope]').onclick=()=>{d.close();reader.folded.delete('unscoped');reader.side();reader.host.querySelector('[data-section=assumptions]')?.scrollIntoView({block:'center'});};
     d.querySelector('[data-next]').onclick=()=>{
       const runs=owner.paperRuns??=[];
       const run={id:crypto.randomUUID(),number:runs.length+1,paper,doc:reader.doc?.id||null,sourceMode:!reader.doc?'manual':reader.doc.unit==='Page'?'pdf':'manuscript',inputs:snapshot(),analysisIR:confirmedIR,created:new Date().toISOString(),strategy:'bidirectional',screen:'strategy',skills:{},agent:'',model:'',results:{}};
-      owner.paperRunId=run.id;runs.push(run);go('reasoning');d.close();
+      run.analysisObjective=structuredClone(reader.notes.objective||null);owner.showPreparation=false;owner.paperRunId=run.id;runs.push(run);go('reasoning');d.close();
     };
   }
   function history(owner){
@@ -122,9 +122,28 @@ function createPaperReasoning({esc,request,refresh,save,go,current,connection}){
         return '<div><label>'+names[phase]+' skill<select data-pr-skill="'+phase+'"><option value="">Use function default</option>'+opts.map(s=>'<option value="'+esc(s.id+'@'+s.version)+'" '+(s.id===chosen?.id&&s.version===chosen.version?'selected':'')+'>'+esc(s.name)+' · v'+s.version+'</option>').join('')+'</select></label><details class="pr-instructions"><summary>Skill instructions</summary><pre>'+esc(pinned?.instructions||'')+'</pre></details></div>';
       }).join('')+'<details><summary>Agent instructions for this run</summary><textarea data-pr-field="agent" maxlength="8000" rows="3" aria-label="Agent instructions">'+esc(r.agent)+'</textarea></details></div>';
   }
+  function preparedPage(owner){
+    const notes=owner.workspace?.readingNotes;
+    const v=notes?.versions?.at(-1);
+    if(!owner.showPreparation||!notes?.confirmed||!v?.analysis?.objective)return '';
+    const L=(cn,en)=>document.documentElement.lang.startsWith('zh')?cn:en;
+    const count=v.analysis.referenceKnowledge.length;
+    const claims=notes.entries.some(e=>e.type==='claim');
+    const action=(key,text,primary=false)=>'<button class="control '+(primary?'primary':'')+'" type="button" data-after-input="'+key+'">'+text+'</button>';
+    return `<section class="pr-page mp-prepared" data-i18n-ignore>
+      <div class="pr-meta">${L('模型准备','Model preparation')} · v${notes.versions.length}<span>${count?L('参考知识','References')+' · '+count:''}</span></div>
+      <h2>${L('分析目标','Analysis objective')}</h2><p>${esc(window.ReadExtract.goalText(v.analysis.objective))}</p>
+      ${v.open.length?'<p class="pr-warning">'+L('尚未确定的条件','Open conditions')+' · '+v.open.map(esc).join(' · ')+'</p>':''}
+      <p>${L('已保存分析输入，尚未计算时间界。若要进行证明推理，请指定具体命题。','Inputs saved. No timing bound has been computed. Proof reasoning requires a specific claim.')}</p>
+      <footer>${action('edit',L('编辑输入','Edit inputs'))}${claims?action('review',L('选择证明目标','Choose proof targets'),true):action('show-targets',L('添加证明目标','Add proof target'),true)}</footer>
+      ${owner.paperRuns?.length?'<details class="pr-previous"><summary>'+L('历史推理','Previous runs')+'</summary>'+history(owner)+'</details>':''}
+    </section>`;
+  }
   function page(owner){
+    const prepared=preparedPage(owner);
+    if(prepared)return prepared;
     const r=runOf(owner);
-    if(!r)return '<div class="pr-page"><h2>Confirm proof inputs</h2><p>Select a claim in the proof draft to start reasoning.</p>'+button('documents','Open proof inputs',true)+'</div>';
+    if(!r)return '<div class="pr-page"><h2>Model preparation</h2><p>Choose an analysis objective in the current model.</p>'+button('documents','Model preparation',true)+'</div>';
     const plan=plans[r.strategy],claims=r.inputs.filter(e=>e.type==='claim');
     let body='';
     if(r.screen==='strategy')body='<h2>Choose a reasoning strategy</h2><fieldset class="pr-strategies"><legend class="pr-sr">Reasoning strategy</legend>'+Object.keys(plans).map(s=>
@@ -180,7 +199,7 @@ function createPaperReasoning({esc,request,refresh,save,go,current,connection}){
     if(el.dataset.prSkill){const [id,v]=el.value.split('@');if(id)r.skills[el.dataset.prSkill]={id,version:Number(v)};else delete r.skills[el.dataset.prSkill];save();refresh();}
   }
   async function action(b,owner){
-    if(b.dataset.prRun){owner.paperRunId=b.dataset.prRun;go('reasoning');if(runOf(owner)?.screen==='config')await loadLibrary();return;}
+    if(b.dataset.prRun){owner.showPreparation=false;owner.paperRunId=b.dataset.prRun;go('reasoning');if(runOf(owner)?.screen==='config')await loadLibrary();return;}
     const r=runOf(owner),key=b.dataset.pr;
     if(key==='documents'){go('documents');return;}
     if(key==='inputs'){modal('Run inputs','<p class="pr-paper">'+esc(r.paper)+'</p><h3>Proof targets</h3>'+r.inputs.filter(e=>e.type==='claim').map(e=>'<p>'+esc(title(e))+'</p>').join('')+inputsHtml(r.inputs)+irHtml(r.analysisIR));return;}
@@ -198,6 +217,6 @@ function createPaperReasoning({esc,request,refresh,save,go,current,connection}){
     }
     if(key==='start'||key==='resume')await start(owner,r);
   }
-  function restore(owner){if(runOf(owner)?.screen==='config'&&!catalogState.library&&!catalogState.loading&&!catalogState.error)void loadLibrary();}
+  function restore(owner){if(!preparedPage(owner)&&runOf(owner)?.screen==='config'&&!catalogState.library&&!catalogState.loading&&!catalogState.error)void loadLibrary();}
   return {page,confirm,action,change,restore,history};
 }

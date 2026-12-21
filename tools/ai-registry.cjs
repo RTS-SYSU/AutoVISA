@@ -17,8 +17,10 @@ const file=()=>path.resolve(process.env.AUTOVISA_INPUT_DB||path.join(root,'artif
 const hosted=()=>!!(process.env.AUTOVISA_PUBLIC_ORIGIN||process.env.AUTOVISA_DATABASE_URL);
 const operations=Object.fromEntries(wf.operations.filter(o=>o.label).map(o=>[o.id,o.label]));
 const canvasTasks=wf.canvas;
-const modelSkill={id:'extract-scheduling-model',name:'Extract scheduling model',stage:'extraction',version:1,builtin:true,
-  extraction:'scheduling',instructions:source('skills/extract-scheduling-model/SKILL.md').replace(/^---\n[\s\S]*?\n---\n/,'').trim()};
+const modelSkill={id:'extract-scheduling-model',name:'Extract scheduling model',stage:'extraction',version:2,builtin:true,
+  extraction:'scheduling-analysis',instructions:source('skills/extract-scheduling-model/SKILL.md').replace(/^---\n[\s\S]*?\n---\n/,'').trim()};
+const priorModelSkill={...modelSkill,version:1,extraction:'scheduling',
+  instructions:source('skills/extract-scheduling-model/references/v1.md').trim()};
 const baseSkills=[modelSkill,paper.resource,paper.targetSkill,...require('../skills/builtin-reasoning.json'),
   ...Object.entries(prosa.contexts).map(([stage,c])=>({id:c.skill,stage,name:c.skill,version:1,builtin:true,
     instructions:source('skills/'+c.skill+'/SKILL.md')}))];
@@ -182,8 +184,8 @@ function normalize(kind,s,existing){
   check(stages.has(s.stage)&&(!existing||s.stage===existing.stage),'skill_order');
   const item={id,name,stage:s.stage,builtin:true,instructions:text(s.instructions,48000)};
   const format=s.extraction??existing?.extraction??'standard';
-  check(format==='standard'||(format==='scheduling'&&s.stage==='extraction'),'invalid_definition');
-  if(format==='scheduling')item.extraction=format;
+  check(format==='standard'||(['scheduling','scheduling-analysis'].includes(format)&&s.stage==='extraction'),'invalid_definition');
+  if(format!=='standard')item.extraction=format;
   for(const key of ['when','method','acceptance','example'])if(s[key])item[key]=text(s[key],8000,true);
   return item;
 }
@@ -203,16 +205,14 @@ function guidance(p,revision){
 }
 function content(s){return [s.instructions,s.when,s.method,s.acceptance,s.example].filter(Boolean).join('\n\n');}
 function available(db,kind,id,version){
-  if(kind==='skill'){
-    const old=baseSkills.find(s=>s.id===id&&s.version===version);
-    if(old)return old;
-  }
   check(Number.isSafeInteger(version)&&version>0,'missing_version');
-  const original=base[kind][id];
-  if(original?.version===version)return original;
+  // A locally authored version may predate a bundled upgrade with the same number.
   const row=db.prepare('SELECT spec,fingerprint FROM ai_versions WHERE kind=? AND name=? AND version=?').get(kind,id,version);
-  check(row,'missing_version');
-  return stored(row,'spec');
+  if(row)return stored(row,'spec');
+  if(kind==='skill'&&id===priorModelSkill.id&&version===1)return priorModelSkill;
+  const original=kind==='skill'?baseSkills.find(s=>s.id===id&&s.version===version):base[kind][id];
+  check(original?.version===version,'missing_version');
+  return original;
 }
 function compatible(p,kind,record){
   const next=structuredClone(p);
@@ -243,7 +243,9 @@ function inventory(db){
   const catalog=hasTable(db,'av_catalog_changes')?db.prepare('SELECT revision,changed,actor,reason,kind,name,operation FROM av_catalog_changes ORDER BY revision DESC').all():[];
   const publications=[...released,...catalog].sort((a,b)=>b.revision-a.revision);
   for(const r of versions)r.closed=archived.has(r.seq);
-  const history=[...versions,...baseSkills.map(s=>({kind:'skill',name:s.id,version:s.version})),
+  const originals=[priorModelSkill,...baseSkills].filter(s=>
+    !versions.some(v=>v.kind==='skill'&&v.name===s.id&&v.version===s.version));
+  const history=[...versions,...originals.map(s=>({kind:'skill',name:s.id,version:s.version})),
     ...['agent','binding'].flatMap(kind=>Object.values(base[kind]).map(s=>({kind,name:s.id,version:1})))];
   for(const r of history)r.live=current.plan[r.kind][r.name]?.version===r.version;
   const releasedThrough=new Map();
@@ -414,7 +416,7 @@ function execute(db,op,d){
 // definition must also exclude every earlier revision of the same ID.
 function skills(snap){
   const rows=new Map();
-  for(const s of baseSkills)rows.set(s.id+'@'+s.version,s);
+  for(const s of baseSkills)if(s.id!==modelSkill.id||snap.plan.skill[s.id]?.version===s.version)rows.set(s.id+'@'+s.version,s);
   if(snap.revision){
     const db=connect();
     try{

@@ -23,7 +23,7 @@
         seen.add(field+loc);
         facts.push({field,value,loc,quote:r.quote,scope:'system_and_all_tasks',
           entry:'guided:'+mir.document+':'+loc+':'+field,rule:'guided-paper/1',
-          release:mir.publication.revision,catalog:mir.catalog});
+          release:mir.matchRevision??mir.publication.revision,catalog:mir.catalog});
       };
       if(/^(uniformity|platform|processor|speed|machine|processor_model|platform_model)$/.test(r.facet)&&
          /\buniform multiprocessors?\b/.test(q)&&
@@ -205,7 +205,7 @@
          !wholeSentence(text,...row.anchor,row.quote))return [];
       const loc=d.id+':'+row.anchor.join(':');
       return [{field:row.match.field,value:row.match.value,entry:'mir:'+mir.document+':'+loc+':'+row.facet,
-        loc,quote:row.quote,scope:'system_and_all_tasks',rule:'paper-model/1',release:mir.publication.revision,catalog:mir.catalog}];
+        loc,quote:row.quote,scope:'system_and_all_tasks',rule:'paper-model/1',release:mir.matchRevision??mir.publication.revision,catalog:mir.catalog}];
     });
   }
   function sourceFacts(entries,docs){
@@ -712,7 +712,7 @@ async function autoFill(original,d,mir,other){
   if(!source.length)return {conflicts:[]};
   const data=await request('choices');
   const c=catalogue(data);
-  if(mir.catalog!==c.id||mir.publication.revision!==c.revision)throw Error('stale');
+  if(mir.catalog!==c.id||(mir.matchRevision??mir.publication.revision)!==c.revision)throw Error('stale');
   const saved=original?.selection,current=saved?.values||{};
   if(original&&!currentPacket(saved,c))throw Error('stale');
   const fields=new Set(source.map(f=>f.field));
@@ -720,7 +720,12 @@ async function autoFill(original,d,mir,other){
   const held=new Set(source.filter(f=>!(f.field in current)&&prior.some(p=>p.entry===f.entry&&p.quote===f.quote)).map(f=>f.field));
   const relevant=source.concat(other).filter(f=>fields.has(f.field)&&!held.has(f.field)&&(!f.catalog||f.catalog===c.id&&f.release===c.revision));
   const {added,conflicts}=proposals(c,current,relevant);
-  if(!Object.keys(added).length)return {conflicts};
+  if(!Object.keys(added).length){
+    if(!original||original.revision===c.revision)return {conflicts};
+    const refreshed=await checkedSelection(c,current);
+    if(refreshed.anchor!==original.anchor)throw Error('stale');
+    return {conflicts,body:describe(c,current),meta:{...original,...refreshed}};
+  }
   const v={...current,...added},meta=await checkedSelection(c,v);
   meta.origins={...original?.origins};
   if(original?.globalPolicy===v.policy)meta.globalPolicy=v.policy;
@@ -732,9 +737,11 @@ async function autoFill(original,d,mir,other){
 }
 async function rematch(d,mir){
   const data=await request('choices'),c=data.extended;
-  if(!c||c.format!=='av.choices/2'||mir.catalog!==c.id||mir.publication.revision!==(data.revision??0))throw Error('stale');
+  if(!c||c.format!=='av.choices/2'||mir.catalog!==c.id)throw Error('stale');
   const claims=matchRows(c,mir.claims,d.units.join('\n'));
-  return {...mir,claims,lookup:'ready',matchVersion:2,suppressed:false};
+  // A skill-only release need not invalidate an identical catalog. Preserve
+  // the original extraction receipt, and record the new matching revision.
+  return {...mir,claims,lookup:'ready',matchVersion:2,matchRevision:data.revision??0,suppressed:false};
 }
 // Resolve complete statements only. Unrecognized clauses are never discarded.
 async function describeText(original,body,requested='auto'){

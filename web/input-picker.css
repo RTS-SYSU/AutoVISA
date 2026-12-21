@@ -219,8 +219,7 @@
 .mp-resolved{margin-top:5px;color:var(--rt-muted);font-size:12px}
 .mp-history .rx-form>div p{white-space:pre-wrap;overflow-wrap:anywhere}
 .mp-history .mp-difference{background:var(--av-soft);padding:12px}
-.mp-refs{padding:12px 0}
-.mp-refs summary{cursor:pointer;color:var(--rt-blue)}
+
 .mp-status{color:var(--rt-muted);font-size:13px;margin-right:108px}
 #rt-workspace .mp-workspace .rx-footer select{border:1px solid var(--rt-line);max-width:32vw}
 #rt-workspace .av-picker .av-field-set>h4{color:var(--rt-blue);font-size:14px;margin:22px 0 0;font-weight:600}
@@ -256,3 +255,34 @@
 #rt-workspace .mp-workspace .mp-log .mp-doc span{min-width:0;text-overflow:ellipsis;white-space:nowrap;overflow:hidden}
 
 #rt-workspace .mp-workspace .rx-fallback pre{font-family:inherit;font-size:15px;line-height:1.75;white-space:pre-wrap;overflow-wrap:anywhere;background:none;color:#1e304a;padding:0}
+
+/* One model with an objective. Evidence and proof tools stay folded. */
+#rt-workspace .mp-model-heading strong{gap:8px;font-size:15px;font-weight:600}
+#rt-workspace .mp-model-heading svg{color:var(--rt-blue)}
+.mp-model-heading [data-model-state],.mp-disclosure>summary span{margin-left:auto;color:var(--rt-muted);font-size:12px;font-weight:400}
+#rt-workspace .mp-workspace :is(.mp-objective,.mp-advanced) select,
+#rt-workspace .mp-workspace .mp-objective textarea{
+  display:block;width:100%;min-width:0;max-width:100%;margin-top:7px;border:1px solid var(--rt-line);
+  border-radius:6px;font:inherit;line-height:1.5;color:var(--rt-ink);background:var(--rt-panel);
+  padding:8px 10px;text-overflow:ellipsis
+}
+#rt-workspace .mp-workspace .mp-objective textarea{resize:vertical;min-height:66px}
+#rt-workspace .mp-workspace :is(.mp-objective,.mp-advanced) :is(select,textarea):focus{outline:2px solid var(--rt-blue);outline-offset:1px}
+#rt-workspace .mp-workspace .mp-objective p,#rt-workspace .mp-refs p,.mp-prepared p{
+  margin:4px 0 7px;font-size:14px;line-height:1.6;overflow-wrap:anywhere
+}
+#rt-workspace .mp-workspace .mp-paper-aim strong{font-weight:550;color:var(--rt-muted);margin-right:4px}
+#rt-workspace .mp-disclosure{border-top:1px solid var(--rt-line);padding:0}
+#rt-workspace .mp-disclosure>summary{
+  list-style:none;display:flex;align-items:center;gap:10px;min-height:42px;
+  cursor:pointer;color:var(--rt-ink);font-size:14px;font-weight:550
+}
+.mp-disclosure>summary::-webkit-details-marker{display:none}
+.mp-disclosure>summary::before{content:'';height:6px;width:6px;border:solid var(--rt-muted);border-width:0 1.5px 1.5px 0;transform:rotate(-45deg);margin-left:3px}
+.mp-disclosure[open]>summary::before{transform:rotate(45deg)}
+#rt-workspace .mp-disclosure>summary:hover{color:var(--rt-blue)}
+#rt-workspace .mp-refs h4{margin:13px 0 4px;font-size:13px;color:var(--rt-muted);font-weight:600}
+#rt-workspace .mp-refs[open],#rt-workspace .mp-advanced[open]{padding-bottom:12px}
+#rt-workspace .mp-disclosure button[data-rx=review]{color:var(--rt-blue)}
+#rt-workspace .mp-prepared>p{margin:12px 0}
+#rt-workspace .mp-prepared>footer{flex-wrap:wrap}
