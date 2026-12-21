@@ -14,6 +14,10 @@ GitHub 的[实时提交记录](https://github.com/RTS-SYSU/AutoVISA/commits/dev/
 
 <!-- commit history -->
 
+- 2026-12-21 · ZH-Ther · Guide symbolic uniform-platform choices and export traceable candidate inputs ([5646e51](https://github.com/RTS-SYSU/AutoVISA/commit/5646e51fab8a94dfc6a7f0c4832bc4db2cc9e5b4)) <!-- commit:5646e51fab8a94dfc6a7f0c4832bc4db2cc9e5b4 -->
+  - 文件变更：新增 input/avinput/guidance.py、修改 input/gateway.py、修改 web/input-picker.css、修改 web/input-picker.js、论文导入与核对（修改 web/read-extract.js）。
+  - 文件变更：web/input-picker.js 的函数变动涉及 catalogue、guidedFacts、currentPacket、conditions。
+
 - 2026-12-21 · ZH-Ther · Align paper links with model choices and distinguish job demand from scheduling rules ([1195cbc](https://github.com/RTS-SYSU/AutoVISA/commit/1195cbcf8a17014aedfdd6734504cab54870ab42)) <!-- commit:1195cbcf8a17014aedfdd6734504cab54870ab42 -->
   - 文件变更：修改 web/input-picker.css、修改 web/input-picker.js、修改 web/paper-model.js、论文导入与核对（修改 web/read-extract.js）。
   - 文件变更：web/input-picker.js 的函数变动涉及 rows。
