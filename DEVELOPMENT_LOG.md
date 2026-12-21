@@ -14,6 +14,12 @@ GitHub 的[实时提交记录](https://github.com/RTS-SYSU/AutoVISA/commits/dev/
 
 <!-- commit history -->
 
+- 2026-12-21 · ZH-Ther · Unify paper and manuscript model preparation, inline source decisions and move MIR inspection to local admin ([df8d5cf](https://github.com/RTS-SYSU/AutoVISA/commit/df8d5cf71d2b2588a0b448b50d90d4cc000d4454)) <!-- commit:df8d5cf71d2b2588a0b448b50d90d4cc000d4454 -->
+  - 文件变更：修改 tools/ai-runtime.cjs、修改 tools/input-admin.cjs、模型连接（修改 tools/openai-service.cjs）、修改 tools/serve-prototype.cjs、工作台与导航（修改 web/autovisa-workspace.html），共涉及 16 个文件。
+  - 文件变更：tools/ai-runtime.cjs 的函数变动涉及 resolve、pdfPrompt。
+  - 文件变更：tools/input-admin.cjs 的函数变动涉及 serveFile、listen、forget。
+  - 文件变更：tools/openai-service.cjs 的函数变动涉及 draft。
+
 - 2026-12-21 · ZH-Ther · Compile typed input predicates with source links, formula previews and checked exports ([1419cfa](https://github.com/RTS-SYSU/AutoVISA/commit/1419cfa1738da9f740ac3a70f4f07a7cc1564f22)) <!-- commit:1419cfa1738da9f740ac3a70f4f07a7cc1564f22 -->
   - 文件变更：新增 input/avinput/typed\_mir.py、修改 input/gateway.py、修改 web/input-picker.css、修改 web/input-picker.js、修改 web/paper-model.js，共涉及 6 个文件。
   - 文件变更：web/input-picker.js 的函数变动涉及 rematch。
