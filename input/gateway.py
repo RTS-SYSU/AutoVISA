@@ -8,6 +8,7 @@ sys.path.insert(0,str(ROOT))
 from avinput.base import Invalid, need, parse, shape, encode
 from avinput.library import Library
 from avinput.guidance import build, capabilities
+from avinput.typed_mir import compile_tree
 from avinput.selection import catalog, preparation_catalog, project
 
 
@@ -28,15 +29,24 @@ def call(req,store,control=False,*,include_release=False):
         shape(body,[])
         base=catalog(lib)
         return {**base,"extended":preparation_catalog(lib,base),"guidance":capabilities(),**metadata}
+    refs={}
+    if isinstance(body,dict) and body.get("format")=="av.math-request/1":
+        shape(body,["format","selection","evidence","revision"])
+        need(body["revision"]==revision,"stale_selection")
+        refs=body["evidence"]
+        need(isinstance(refs,dict),"invalid_evidence")
+        body=body["selection"]
     if isinstance(body,dict) and body.get("format")=="av.selection/3":
         symbolic=build(body,lib)
-        return {**metadata, "selection":body,"taskModel":symbolic["taskModel"],
+        typed=compile_tree(body,refs,pending=symbolic["open"]+symbolic["deferred"])
+        return {**metadata,"typedMIR":typed, "selection":body,"taskModel":symbolic["taskModel"],
                 "anchor":symbolic["anchor"],"symbolic":symbolic,
                 "pending":symbolic["open"],"authority":"candidate_only"}
     out=project(body,None,lib)
     # The browser gets a candidate plus a replay anchor. No guesses about
     # freeform notes, task identities, quantities or source confirmations.
-    return {**metadata,"selection":out["selection"],"taskModel":out["taskModel"],"anchor":out["mir"]["id"],
+    typed=compile_tree(body,refs,out["mir"]["system"]["bindings"],out["pending_scope"])
+    return {**metadata,"typedMIR":typed,"selection":out["selection"],"taskModel":out["taskModel"],"anchor":out["mir"]["id"],
             "pending":out["pending_scope"],"authority":out["authority"]}
 
 

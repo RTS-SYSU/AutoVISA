@@ -705,5 +705,6 @@ async function rematch(d,mir){
   const claims=matchRows(c,mir.claims,d.units.join('\n'));
   return {...mir,claims,lookup:'ready',matchVersion:2,suppressed:false};
 }
-window.AutoVISAInput={open,rows,guidedFacts,sourceFacts,autoFill,rematch,display};
+const mathRequest=(selection,evidence,revision)=>request('selection',{format:'av.math-request/1',selection,evidence,revision:revision??0});
+window.AutoVISAInput={open,rows,guidedFacts,sourceFacts,autoFill,rematch,display,mathRequest};
 })();

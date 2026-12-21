@@ -76,6 +76,16 @@
 #rt-workspace .av-picker .av-key{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:28px}
 #rt-workspace .av-picker .av-key .av-text{padding-block:2px}
 #rt-workspace .av-picker .av-evidence{padding:10px 12px;margin-bottom:14px;border-inline-start:3px solid var(--rt-blue);background:var(--rt-panel);font-size:13px;overflow-wrap:anywhere}
+#rt-workspace .av-math-dialog{width:min(940px,94vw);overflow:auto;overscroll-behavior:contain}
+#rt-workspace .av-math-dialog header{position:sticky;top:0;z-index:1;background:var(--rt-panel);padding:14px 22px}
+#rt-workspace .av-math-dialog h2{font-size:19px;margin:0}
+#rt-workspace .av-math-dialog section{padding:0 22px 20px}
+#rt-workspace .av-math-dialog :is(p,small,blockquote){font-size:13px;line-height:1.6;color:var(--rt-muted)}
+#rt-workspace .av-math-dialog article{padding:18px 0;border-top:1px solid var(--rt-line)}
+#rt-workspace .av-formula-heading{display:flex;justify-content:space-between;gap:8px;align-items:center;font-size:15px}
+#rt-workspace .av-math-dialog .av-equation{overflow:auto;font-size:17px;padding:16px 0}
+#rt-workspace .av-math-dialog summary{cursor:pointer;color:var(--rt-blue);font-size:13px}
+#rt-workspace .av-math-dialog pre{font-size:12px;padding:12px;overflow:auto;max-height:340px;background:var(--av-quiet)}
 #rt-workspace .av-picker .av-guidance{margin:18px 0;font-size:14px}
 #rt-workspace .av-picker .av-guidance p{line-height:1.6;margin:8px 0;font-size:13px;color:var(--rt-muted)}
 #rt-workspace .av-picker .av-guidance summary{cursor:pointer;padding:11px 0;color:var(--rt-blue);font-weight:550}

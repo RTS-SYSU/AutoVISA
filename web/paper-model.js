@@ -156,7 +156,53 @@ function taskParameters(rows){
   });
   return parameters;
 }
-const api={axis,clean,direct,reference,summarize,titles,taskParameters};
+// Return citation coordinates only. Additional source facts are review candidates,
+// never silent additions to the model. A source anchor can support multiple roles.
+function mathEvidence(packet){
+  const out=Object.create(null);
+  const extra=[
+    ['job.cost',/^(work|execution_bound|job_cost)$/, /execution requirement at most C(?:ᵢ|[ _]?i\b)/i,/at most|≤/i],
+    ['job.deadline',/^(deadline|absolute_deadline)$/, /deadline.*D(?:ᵢ|[ _]?i\b).*after.*arrival/i,/deadline.*after/i],
+    ['job.serial',/^(parallelism|job_parallelism)$/, /each job.*at most one processor at each instant/i,/at most one processor/i],
+    ['execution.initial',/^(initial_placement|migration)$/, /may begin execution on any processor/i,/any processor/i],
+    ['execution.resume',/^(migration_on_resumption|migration)$/, /preempted job may resume.*same processor.*different processor/i,/resume.*different/i],
+    ['execution.free',/^(resumption|resume_cost)$/, /resumed later with no cost or penalty/i,/no cost|zero cost/i],
+    ['priority.dispatch',/^(dispatch|job_selection)$/, /favor for execution the jobs with the greatest priorities/i,/greatest priorit/i],
+    ['work.active',/^(work|work_conservation)$/, /no processor is idled while there is an active job awaiting execution/i,/active job/i]
+  ];
+  const guided={rate:/^(uniformity|platform|processor|speed|machine|processor_model|platform_model)$/,
+    pairing:/^(processor_assignment|core_assignment|placement)$/,coreUse:/^(underload_dispatch|underload_idling|core_selection)$/};
+  for(const [di,doc] of (packet.review||[]).entries()){
+    if(doc.suppressed)continue;
+    for(const [ci,r] of doc.claims.entries()){
+      if(!Array.isArray(r.anchor)||!Number.isSafeInteger(r.unit)||r.unit<1)continue;
+      const mark=[di+1,ci+1,r.unit];
+      const add=k=>{(out[k]??=[]).push(mark);};
+      for(const [field,entry] of Object.entries(packet.origins||{})){
+        if(entry.mode!=='paper'||entry.value!==packet.selection.values[field])continue;
+        const linked=entry.sources?.some(s=>s.quote===r.quote&&s.entry.includes(doc.document)&&s.loc.endsWith(':'+r.anchor.join(':')));
+        if(linked&&(r.match?.field===field&&r.match.value===entry.value||
+           Object.hasOwn(guided,field)&&guided[field].test(r.facet)&&(r.scope==='system'||
+           field==='coreUse'&&r.scope==='local'&&/fewer active jobs than processors/i.test(clean(r.quote)))))add(field);
+      }
+      if(r.scope!=='system'||reference(r))continue;
+      const q=clean(r.quote);
+      if(/\b(?:not|except|unless|experiment|baseline|lemma|theorem|example|instead|only if|variant|assum(?:ing|ption))\b/i.test(q))continue;
+      if(packet.origins?.rate?.mode==='paper'&&packet.selection.values.rate==='uniform@1'&&
+         packet.origins.rate.sources?.some(s=>s.entry.includes(doc.document))){
+        if(r.facet==='cores'&&/uniform multiprocessor.*m\s*≥\s*1 processors/i.test(q))add('platform.size');
+        if(r.facet==='work'&&/uniform multiprocessor.*t\s*×\s*s units/i.test(q))add('platform.service');
+        if(r.facet==='speed'&&/uniform multiprocessor.*speed or computing capacity/i.test(q))add('platform.rate');
+      }
+      for(const [key,facet,quote,expr] of extra){
+        if(r.guard&&!(key==='work.active'&&/active job awaiting execution/i.test(r.guard)))continue;
+        if(facet.test(r.facet)&&quote.test(q)&&expr.test(clean(r.expression)))add(key);
+      }
+    }
+  }
+  return out;
+}
+const api={axis,clean,direct,reference,summarize,titles,taskParameters,mathEvidence};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;
 else window.AutoVISAPaperModel=api;
 })();

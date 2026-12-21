@@ -389,9 +389,9 @@
       if(!prompt&&!meta)return '';
       return '<div class="av-row-actions" data-i18n-ignore>'+
         (prompt?button('configure-platform',prompt,'cpu'):'')+
-        (meta?button('input-snapshot',L('导出模型输入','Export model input'),'download'):'')+'</div>';
+        (meta?button('input-math',L('数学模型','Math model'),'sigma')+button('input-snapshot',L('导出模型输入','Export model input'),'download'):'')+'</div>';
     }
-    exportInput(){
+    inputPacket(){
       const meta=this.notes.entries.find(x=>x.inputSelection)?.inputSelection;
       if(!meta)return;
       const drafts=this.a.manual?[]:(this.a.docs||[]).filter(d=>d.semanticDraft?.format==='av.project-mir/1');
@@ -406,9 +406,64 @@
         selection:meta.selection,taskModel:meta.taskModel,anchor:meta.anchor,symbolic:meta.symbolic,
         origins:meta.origins,review,notes:this.notes.entries.filter(e=>!e.inputSelection).map(e=>({
           type:e.type,body:e.body,scope:e.note,targets:e.targets,id:e.id,sources:e.sources,title:e.title}))};
-      const a=document.createElement('a');
-      a.href=URL.createObjectURL(new Blob([JSON.stringify(packet,null,2)],{type:'application/json'}));
-      a.download='autovisa-input.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+      return packet;
+    }
+    async exportInput(preview=false){
+      if(this.mathBusy)return;
+      const packet=this.inputPacket();
+      if(!packet)return;
+      const zh=document.documentElement.lang.startsWith('zh'),L=(cn,en)=>zh?cn:en;
+      const snapshot=JSON.stringify(packet);
+      const status=this.host.querySelector('.rx-status');
+      this.mathBusy=true;
+      try{
+        const evidence=window.AutoVISAPaperModel.mathEvidence(packet);
+        const result=await window.AutoVISAInput.mathRequest(packet.selection,evidence,packet.revision);
+        if(this.closed||!this.host.isConnected)return;
+        if(snapshot!==JSON.stringify(this.inputPacket())||result.anchor!==packet.anchor||
+           result.typedMIR?.format!=='av.typed-mir/1'||result.typedMIR.authority!=='candidate_only')throw Error('stale');
+        packet.typedMIR=result.typedMIR;
+        if(preview){this.showMath(packet,L,zh);return;}
+        const a=document.createElement('a');
+        a.href=URL.createObjectURL(new Blob([JSON.stringify(packet,null,2)],{type:'application/json'}));
+        a.download='autovisa-input.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+      }catch(e){
+        if(status)status.textContent=e.message==='stale'?L('模型或版本已变化，请重新打开选择器核对。','Model or version changed. Reopen model settings to review.'):
+          L('无法生成数学模型，请检查本地服务和选项。','Cannot build the math model. Check the local service and selection.');
+      }finally{this.mathBusy=false;}
+    }
+    showMath(packet,L,zh){
+      const {typedMIR:m,review}=packet;
+      const dlg=document.createElement('dialog');
+      dlg.className='rx-dialog av-math-dialog';dlg.setAttribute('data-i18n-ignore','');
+      dlg.setAttribute('aria-labelledby','av-math-title');
+      const role={selected:L('来自选择','From selection'),conditional:L('依赖待核实','Conditional'),paper_candidate:L('原文候选','Paper candidate')};
+      const problem=review.some(d=>!d.suppressed&&d.flags.some(x=>x.issues.includes('ordering')));
+      const hints={activeSet:['活跃作业范围','Active jobs'],check_active_vs_ready_for_work:['活跃与就绪是否一致','Active vs. ready'],
+        boundary:['改派时机','Redispatch'],waiting_scope:['等待集合','Waiting jobs'],tie:['同级裁决','Tie-breaking'],
+        readiness:['就绪条件','Readiness'],body:['作业结构','Job structure'],arrival:['释放','Arrival'],
+        preemption:['抢占','Preemption'],work:['工作守恒','Work conservation'],deadline:['截止期','Deadline'],
+        coreUse:['核选择','Core selection'],pairing:['作业分配','Job placement'],policy:['优先级','Priority']};
+      const waiting=m.open.map(k=>Object.hasOwn(hints,k)?L(...hints[k]):k);
+      if(problem)waiting.unshift(L('速度排序冲突','Conflicting speed order'));
+      const list=m.formulas.map(f=>{
+        const sources=f.sources.map(([d,i,p])=>'p. '+p+' · '+L('记录 ','claim ')+i+(review.length>1?' / '+d:''));
+        const quotes=[...new Set(f.sources.map(([d,i])=>review[d-1]?.claims[i-1]?.quote).filter(Boolean))];
+        return '<article><div class="av-formula-heading"><b>'+escape(f.title[zh?0:1])+'</b><small>'+role[f.role]+'</small></div>'+
+          '<div class="av-equation" data-display="true" data-tex="'+escape(f.latex)+'">'+escape(f.latex)+'</div>'+
+          '<details><summary>'+L('表达式树','Expression tree')+(sources.length?' · '+escape(sources.join(', ')):'')+'</summary>'+
+          quotes.map(q=>'<blockquote>'+escape(q)+'</blockquote>').join('')+'<pre>'+escape(JSON.stringify(f.tree,null,2))+'</pre></details></article>';
+      }).join('');
+      dlg.innerHTML='<header><h2 id="av-math-title">'+L('数学模型','Math model')+' · '+m.formulas.length+'</h2>'+
+        '<button type="button" data-close-math>'+L('关闭','Close')+'</button></header><section>'+
+        '<p>'+L('仅显示已转换的候选公式。原文候选和条件式仍需核对。','Translated candidate formulas only. Check source and conditional statements before use.')+'</p>'+
+        (waiting.length?'<p>'+L('待确定 · ','Open · ')+escape(waiting.join(' · '))+'</p>':'')+
+        (m.untranslated.length?'<p>'+L('未转换 · ','Untranslated · ')+escape(m.untranslated.join(' · '))+'</p>':'')+
+        list+'</section>';
+      this.host.append(dlg);
+      dlg.querySelector('[data-close-math]').onclick=()=>dlg.close();
+      dlg.onclose=()=>dlg.remove();
+      dlg.showModal();this.a.math();
     }
     exportFile(){
       const link=document.createElement('a'),blob=new Blob([this.exportText()],{type:'text/markdown;charset=utf-8'});
@@ -733,7 +788,7 @@
       }
       const action=b.dataset.rx||'';
       if(action.startsWith('mir-')){void this.candidateAction(action);return;}
-      if(action==='input-snapshot'){this.exportInput();return;}
+      if(action==='input-snapshot'||action==='input-math'){void this.exportInput(action==='input-math');return;}
       if(action==='undo-selection'&&this.undoSelection){
         if(this.undoSelection.after===JSON.stringify(this.notes.entries)){
           this.notes.entries=this.undoSelection.entries;
