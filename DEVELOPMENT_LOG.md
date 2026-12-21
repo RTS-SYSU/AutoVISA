@@ -14,6 +14,11 @@ GitHub 的[实时提交记录](https://github.com/RTS-SYSU/AutoVISA/commits/dev/
 
 <!-- commit history -->
 
+- 2026-12-21 · ZH-Ther · Compile typed input predicates with source links, formula previews and checked exports ([1419cfa](https://github.com/RTS-SYSU/AutoVISA/commit/1419cfa1738da9f740ac3a70f4f07a7cc1564f22)) <!-- commit:1419cfa1738da9f740ac3a70f4f07a7cc1564f22 -->
+  - 文件变更：新增 input/avinput/typed\_mir.py、修改 input/gateway.py、修改 web/input-picker.css、修改 web/input-picker.js、修改 web/paper-model.js，共涉及 6 个文件。
+  - 文件变更：web/input-picker.js 的函数变动涉及 rematch。
+  - 文件变更：web/paper-model.js 的函数变动涉及 taskParameters、mathEvidence。
+
 - 2026-12-21 · ZH-Ther · Guide symbolic uniform-platform choices and export traceable candidate inputs ([5646e51](https://github.com/RTS-SYSU/AutoVISA/commit/5646e51fab8a94dfc6a7f0c4832bc4db2cc9e5b4)) <!-- commit:5646e51fab8a94dfc6a7f0c4832bc4db2cc9e5b4 -->
   - 文件变更：新增 input/avinput/guidance.py、修改 input/gateway.py、修改 web/input-picker.css、修改 web/input-picker.js、论文导入与核对（修改 web/read-extract.js）。
   - 文件变更：web/input-picker.js 的函数变动涉及 catalogue、guidedFacts、currentPacket、conditions。
