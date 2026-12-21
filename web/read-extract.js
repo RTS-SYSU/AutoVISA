@@ -1,6 +1,9 @@
 /* PDF reader and source-grounded editor. The project MSA draft is the single
    editable copy; only unaccepted suggestions are stored on the document. */
 (() => {
+  const preparation=window.AutoVISAPreparation;
+  const zh=()=>document.documentElement.lang.startsWith('zh');
+  const L=(cn,en)=>zh()?cn:en;
   const labels={model:'System model',goal:'Claims',assumptions:'Assumptions',analysis:'Analysis method'};
   const glyphs={rules:'git-branch',model:'boxes',goal:'crosshair',assumptions:'list-checks',analysis:'function-square'};
   const kinds=Object.keys(labels);
@@ -8,7 +11,7 @@
   const icon=name=>`<i data-lucide="${name}" aria-hidden="true"></i>`;
   const button=(action,label,glyph,cls='')=>`<button type="button" data-rx="${action}" class="${cls}" aria-label="${escape(label)}" title="${escape(label)}">${glyph?icon(glyph):''}${cls==='rx-icon'?'':escape(label)}</button>`;
   const graphics=()=>window.lucide?.createIcons({attrs:{width:16,height:16,'stroke-width':1.65}});
-  const sections={model:'System model',rules:'Rules',assumptions:'Assumptions',analysis:'Analysis method',goal:'Claims'};
+  const sections={model:'System model',rules:'Scheduling rules',assumptions:'Assumptions',analysis:'Analysis method',goal:'Claims'};
   // Only system-wide assumptions map to the global MSA assumption field.
   const formats={
     model:['System description','model','model'],scheduler:['Scheduler','rules','model'],
@@ -93,49 +96,72 @@
       this.host=document.createElement('div');this.host.id='read-extract';this.host.className='rx';
       this.controller=new AbortController();
       if(a.preview)return;
-      if(a.manual){
-        this.notes=a.manual;
-        if(!this.notes.entries)this.notes.entries=Object.entries(manualTypes).filter(([k])=>a.initial[k]?.trim()).map(([k,type])=>({...newEntry(type,a.initial[k]),manualField:k}));
-      }else this.notes=loadNotes(a.state);
-      this.before=structuredClone(this.notes.entries);this.folded=new Set();this.view='draft';
-      this.message='';this.pending=a.manual?[]:(this.doc.extractionSuggestions??=[]);this.active='';
+      const state=a.state;
+      const notes=this.notes=loadNotes(state);
+      // Merge legacy editor copies once. A conflicting copy stays editable and
+      // unscoped until the owner resolves it. A selection is never overwritten.
+      if(a.legacy){
+        const legacy=a.legacy;
+        if(!notes.preparationText)notes.preparationText=legacy.preparationText||'';
+        const ids=new Map();
+        const incoming=structuredClone(legacy.entries||[]);
+        for(const e of incoming){
+          const same=notes.entries.find(x=>x.id===e.id||x.type===e.type&&x.body===e.body&&x.note===e.note&&JSON.stringify(x.sources)===JSON.stringify(e.sources));
+          if(same&&same.body===e.body&&same.type===e.type&&same.note===e.note&&
+             JSON.stringify(same.sources)===JSON.stringify(e.sources)&&same.inputSelection?.anchor===e.inputSelection?.anchor){
+            ids.set(e.id,same.id);continue;
+          }
+          if(same||e.inputSelection&&notes.entries.some(x=>x.inputSelection)){
+            if(e.inputSelection)e.archivedSelection=e.inputSelection;
+            delete e.inputSelection;e.type='unscoped';e.note=L('旧版手写草稿，待核对','Earlier manual draft. Check scope.');
+            const old=e.id;e.id=crypto.randomUUID();ids.set(old,e.id);
+          }
+          notes.entries.push(e);
+        }
+        for(const e of incoming)e.targets=(e.targets||[]).map(id=>ids.get(id)||id);
+        a.consumeLegacy();
+      }
+      notes.decisions??={};notes.messages??=[];notes.versions??=a.versions||[];
+      this.folded=new Set();this.view='draft';this.message='';
+      this.pending=this.doc?(this.doc.extractionSuggestions??=[]):[];this.active='';
+      this.persist(false);
     }
     open(slot){
       slot.replaceWith(this.host);
       const {doc,host}=this;
-      const manual=this.a.manual;
-      if(manual)host.classList.add('rx-manual-draft');
-      const name=(doc?.units[0]||'').split('\n').map(t=>t.trim()).find(t=>t.length>15 && t.length<170);
-
-      const paper=button('show-paper','Paper','book-open');
-      const source=button('description','Description','pencil');
-      const tabs=()=>`<div class="rx-sources">${manual?button('import-paper','Add document','file-plus'):paper}${source}</div>`;
-      const draftText=`<section class="rx-description" ${manual?'':'hidden'}>
+      const manual=!doc;
+      host.classList.toggle('mp-workspace',!this.a.preview);
+      const tabs=()=>`<div class="rx-sources">${button('description','Describe system','message-square')}${doc?button('show-paper',doc.unit==='Page'?'Paper':'Manuscript','book-open'):''}${button('configure-template','Model selector','sliders-horizontal','av-model-open')}</div>`;
+      const draftText=`<section class="rx-description">
         <header>${tabs()}</header>
-        <div class="rx-description-body"><label for="av-description">Describe your system</label>
-        <textarea id="av-description" rows="8" placeholder="Processors, tasks, scheduling rules or assumptions…">${escape(this.notes?.preparationText||'')}</textarea>
+        <div class="mp-log" aria-live="polite"></div>
+        <div class="mp-compose"><label for="av-description">Describe your system</label>
+        <textarea id="av-description" rows="4" placeholder="Processors, tasks, scheduling rules or assumptions…">${escape(this.notes?.preparationText||'')}</textarea>
         <div class="rx-describe-controls"><select aria-label="Entry type" data-description-type>
-          ${['model','scheduler','global','unscoped','statement','claim'].map(k=>'<option value="'+k+'">'+formats[k][0]+'</option>').join('')}</select>
-          ${button('insert-description','Add to draft','plus','rx-primary')}</div>
-        <p class="rx-help">You can also select a model without entering a description.</p></div></section>`;
-      host.innerHTML=`<div class="rx-subhead"><span data-paper-title>${escape(manual?this.a.name:doc.title||name||doc.name)}</span><b>·</b><span>${manual?'Manual input':doc.units.length+' pages'}</span></div>
+          <option value="auto">Automatic</option>${['model','scheduler','global','unscoped','statement','claim'].map(k=>'<option value="'+k+'">'+formats[k][0]+'</option>').join('')}</select>
+          ${button('insert-description','Apply','arrow-up','rx-primary')}</div></div>
+        <div class="mp-tools">${button('import-paper','Add document','paperclip')}${button('analyze-text','Extract from text','sparkles')}${button('settings','Extraction AI setup','settings-2','rx-icon')}</div></section>`;
+      host.innerHTML=`<div class="rx-subhead"><span data-paper-title data-i18n-ignore>${escape(manual?this.a.name:doc.title||doc.name)}</span><span role="status" data-read-status></span></div>
       <div class="rx-layout">${this.a.preview?'':draftText}${manual?'':`<section class="rx-paper" aria-label="Paper reader">
-      <header>${this.a.preview?'<strong>'+icon('book-open')+' Paper</strong>':tabs()}<div class="rx-controls">${button('prev','Previous page','chevron-left','rx-icon')}<span data-page-no></span>${button('next','Next page','chevron-right','rx-icon')}<em></em><label>${icon('zoom-in')} <select data-zoom aria-label="Page zoom"><option value="1">Fit width</option><option value="1.25">125%</option><option value="1.5">150%</option><option value="2">200%</option></select></label></div></header>
-      <div class="rx-scroll" tabindex="0" aria-label="PDF page"><div class="rx-sheet"><div class="rx-page"></div></div></div><div class="rx-popup" hidden></div>
-      </section>`}<aside class="rx-draft" aria-label="Model preparation"><header><div class="rx-tabs" aria-label="Draft view">${button('draft','Model','boxes')}${button('analysis-view','Analysis & claims','notebook-tabs')}${button('markdown','Markdown','code-xml')}</div></header><div class="rx-side"></div></aside></div>
-      <footer class="rx-footer">${aDocumentOptions(this.a)}${button('review','Review inputs','arrow-right')}</footer>`;
+      <header>${this.a.preview?'<strong>'+icon('book-open')+' Paper</strong>':tabs()}<div class="rx-controls">${button('prev','Previous page','chevron-left','rx-icon')}<span data-page-no></span>${button('next','Next page','chevron-right','rx-icon')}<em></em><label ${doc.unit==='Page'?'':'hidden'}>${icon('zoom-in')} <select data-zoom aria-label="Page zoom"><option value="1">Fit width</option><option value="1.25">125%</option><option value="1.5">150%</option><option value="2">200%</option></select></label></div></header>
+      <div class="rx-scroll" tabindex="0" aria-label="Document"><div class="rx-sheet"><div class="rx-page"></div></div></div><div class="rx-popup" hidden></div>
+      ${this.a.preview?'':`<div class="mp-tools">${button('import-paper','Add document','file-plus')}${button('settings','Extraction AI setup','settings-2','rx-icon')}${button('auto',doc.unit==='Page'?'Extract from paper':'Extract from manuscript','sparkles','rx-primary')}</div>`}
+      </section>`}<aside class="rx-draft" aria-label="Model preparation"><header><div class="rx-tabs" aria-label="Draft view">${button('draft','Current model','boxes')}${button('analysis-view','Analysis & claims','notebook-tabs')}${button('markdown','Markdown','file-text')}</div></header>
+      <div class="rx-side"></div><div class="mp-confirm"></div></aside></div>
+      <footer class="rx-footer">${aDocumentOptions(this.a)}<span class="mp-status" role="status"></span></footer>`;
       if(this.a.preview){
         host.querySelector('.rx-draft').remove();host.querySelector('.rx-footer').remove();
       }
       const signal=this.controller.signal;
       if(!this.a.preview){
-        this.sourceMode(Boolean(manual));
+        this.sourceMode(manual||!this.a.showSource,false);
+        window.addEventListener('focus',()=>this.inspect(),{signal});
         const box=host.querySelector('#av-description');
         box.addEventListener('input',()=>{
           this.notes.preparationText=box.value;
           if(!this.a.save()){
             this.warnStorage();
-            const status=host.querySelector('.rx-status');
+            const status=host.querySelector('.mp-status');
             if(status)status.textContent=this.message;
           }
         });
@@ -160,10 +186,16 @@
       this.scroller=host.querySelector('.rx-scroll');this.surface=host.querySelector('.rx-page');
       this.scroller.addEventListener('scroll',()=>{if(!this.popup.hidden)this.placeMenu();});
       this.resize=new ResizeObserver(()=>this.fit());this.resize.observe(this.scroller);
-      if(!this.a.preview)this.side();
+      if(!this.a.preview){
+        this.side();
+        if(!this.notes.confirmed&&doc.semanticDraft?.lookup==='ready'&&!doc.semanticDraft.suppressed&&
+           !doc.semanticDraft.modelReview&&doc.semanticDraft.fidelity!=='reviewed'&&!doc.semanticDraft.generation)
+          void this.candidateAction('mir-rematch');
+      }
       this.toolbar();void this.load();
     }
     async load(){
+      if(this.doc.unit!=='Page'){await this.drawPage();return;}
       try{
         const original=await originalPdf(this.doc.id,undefined,this.a.owner);
         if(!original)throw Error('Original PDF unavailable. Showing saved page text.');
@@ -186,6 +218,15 @@
     async drawPage(){
       this.toolbar();this.clearSelection();this.scroller.scrollTop=0;
       const token=++this.generation;this.readyPage=0;
+      if(this.doc.unit!=='Page'){
+        this.readyPage=this.page;this.dims=null;
+        const text=this.doc.units.join('\n');
+        this.surface.innerHTML='<div class="rx-fallback"><pre data-offset="0" data-i18n-ignore>'+escape(text)+'</pre></div>';
+        if(!this.mark&&this.page>1){
+          const start=this.offsets[this.page-1];this.mark=[start,start+this.doc.units[this.page-1].length];this.scrollToMark=true;
+        }
+        this.restoreMark();return;
+      }
       if(!this.pdf){this.fallback('Saved page text');return;}
       try{
         const page=await this.pdf.getPage(this.page);
@@ -243,7 +284,8 @@
       };
       const start=endpoint(range.startContainer,range.startOffset,false),end=endpoint(range.endContainer,range.endOffset,true);
       if(start===null||end===null||end<=start){this.clearSelection();return;}
-      const unit=this.doc.units[this.page-1],base=this.offsets[this.page-1];
+      const full=this.doc.unit!=='Page';
+      const unit=full?this.doc.units.join('\n'):this.doc.units[this.page-1],base=full?0:this.offsets[this.page-1];
       const quote=unit.slice(start-base,end-base);if(!quote.trim()){this.clearSelection();return;}
       this.selected=[start,end];this.range=range.cloneRange();
       if(this.popup.hidden){this.popup.innerHTML=button('categories','Add to draft','plus','rx-primary');this.popup.hidden=false;graphics();}
@@ -275,8 +317,7 @@
       if(!doc)return {label:'Source unavailable',title:'Source unavailable',quote:''};
       let off=0,page=1;
       for(const unit of doc.units){if(off+unit.length>=+from)break;off+=unit.length+1;page++;}
-      const title=doc.id===this.doc.id?this.host.querySelector('[data-paper-title]').textContent:
-        (doc.title||doc.units[0]?.split('\n').find(s=>s.trim().length>15&&s.trim().length<170)||doc.name);
+      const title=doc.id===this.doc?.id?this.host.querySelector('[data-paper-title]').textContent:(doc.title||doc.name);
       return {label:(doc.unit==='Page'?'p. ':doc.unit+' ')+page,title,quote:doc.units.join('\n').slice(+from,+to)};
     }
     cited(e){
@@ -294,14 +335,15 @@
         ${e.type==='equation'?'<span class="rx-check">'+(e.checked?'Transcription checked':'Check transcription')+'</span>':''} ${e.sourceEdited?'<span class="rx-check">Edited · view source</span> ':''}</article>`;
     }
 
-    sourceMode(describing){
+    sourceMode(describing,save=true){
+      if(save)this.a.sourceMode(!describing);
       const paper=this.host.querySelector('.rx-paper');
       if(paper)paper.hidden=describing;
       this.host.querySelector('.rx-description').hidden=!describing;
       for(const b of this.host.querySelectorAll('.rx-sources button')){
         b.setAttribute('aria-pressed',String(b.dataset.rx===(describing?'description':'show-paper')));
       }
-      if(!describing&&this.scroller)this.fit();
+      if(!describing&&this.scroller){this.fit();if(this.mark){this.scrollToMark=true;this.restoreMark();}}
     }
     showType(type){
       const group=formats[type][1];
@@ -313,6 +355,7 @@
       const evidence=()=>window.AutoVISAInput.sourceFacts(this.notes.entries,this.a.docs||[]);
       const facts=evidence(),before=JSON.stringify(facts);
       const original=JSON.stringify(this.notes.entries);
+      const summary=this.presentation();
       window.AutoVISAInput.open(this.host,prior?.inputSelection,(result,additional,removed)=>{
         if(this.closed||!this.host.isConnected||original!==JSON.stringify(this.notes.entries)||before!==JSON.stringify(evidence()))return false;
         const entries=this.notes.entries;
@@ -320,7 +363,7 @@
         if(result&&!result.clear){
           const entry=prior||newEntry('model','');
           entry.body=result.body;
-          if(this.a.manual)entry.manualField='model';
+          entry.manualField='model';
           entry.inputSelection=result.meta;
           if(!prior)entries.push(entry);
         }
@@ -333,35 +376,28 @@
         for(const ext of additional)this.notes.entries.push({...newEntry(ext.type,ext.body),...ext});
         this.view='draft';
         for(const key of ['model','rules','assumptions','unscoped'])this.folded.delete(key);
-        this.canPrefill=false;
+
         this.undoSelection.after=JSON.stringify(this.notes.entries);
         this.persist();this.side();
-        this.host.closest('#av-module-page')?.querySelector('.av-model-open')?.focus({preventScroll:true});
+        this.host.querySelector('section:not([hidden]) .av-model-open')?.focus({preventScroll:true});
         return true;
-      },group,this.notes.entries,facts);
+      },group,this.notes.entries,facts,summary);
     }
     group(k,preview){
-      const items=this.notes.entries.filter(e=>formats[e.type][1]===k);
+      const items=(preview?this.effectiveEntries():this.notes.entries).filter(e=>formats[e.type][1]===k);
       const title=sections[k]||'Scope to review';
       if(k==='unscoped'&&!items.length)return '';
       if(preview)return '<section class="rx-md-section"><h3>'+escape(title)+'</h3>'+(items.map(e=>this.renderEntry(e,true)).join('')||'<p class="rx-empty">No entries yet.</p>')+'</section>';
-      const pick=this.notes.entries.find(e=>e.inputSelection?.fixed&&Array.isArray(e.inputSelection.simple)&&e.inputSelection.names&&e.inputSelection.selection?.values);
-      const rows=pick&&window.AutoVISAInput&&['model','rules','assumptions'].includes(k)?window.AutoVISAInput.rows(pick.inputSelection,k):'';
-      const typed=items.filter(e=>e!==pick||!window.AutoVISAInput);
-      const count=typed.length+(rows.match(/class="av-value"|class="av-require"/g)||[]).length;
-      const raw=pick&&window.AutoVISAInput&&k==='model'?`<div class="rx-entry av-structured"><div class="rx-entry-head"><small>Model selection</small>${button('entry-'+pick.id,'Edit entry','pencil','rx-icon')}</div>
-        ${pick.title?'<h4>'+escape(pick.title)+'</h4>':''}${pick.note?'<p>'+escape(pick.note)+'</p>':''}${this.cited(pick)}</div>`:'';
-      const config={model:'task',rules:'rules',assumptions:'assumption'}[k];
-      const action=config&&window.AutoVISAInput?button('configure-'+config,k==='assumptions'?'Choose assumptions':k==='rules'?'Choose rules':'Model settings','sliders-horizontal','av-configure'):'';
-      return `<details data-section="${k}" class="rx-section" ${this.folded.has(k)?'':'open'}><summary>${icon(glyphs[k]||'circle-help')}<strong>${title}</strong><span>${count||''}</span></summary>
-        ${typed.map(e=>this.renderEntry(e,false)).join('')}${raw}
-        ${rows?'<div class="av-view" data-i18n-ignore>'+rows+'</div>':''}
-        <div class="av-row-actions">${button('new-'+k,'Add entry','plus','rx-add')}${action}</div></details>`;
+      return `<details data-section="${k}" class="rx-section" ${this.folded.has(k)?'':'open'}><summary>${icon(glyphs[k]||'circle-help')}<strong>${title}</strong><span>${items.length||''}</span></summary>
+        ${items.map(e=>this.renderEntry(e,false)).join('')}
+        <div class="av-row-actions">${button('new-'+k,'Add entry','plus','rx-add')}</div></details>`;
     }
     exportText(){
       const lines=['# '+this.host.querySelector('[data-paper-title]').textContent,''];
+      const pending=this.presentation().issues.filter(q=>!q.choice||q.choice==='later');
+      if(pending.length)lines.push('## '+L('待确定','Open questions'),'',...pending.map(q=>'- '+q.body),'');
       for(const k of [...Object.keys(sections),'unscoped']){
-        const items=this.notes.entries.filter(e=>formats[e.type][1]===k);
+        const items=this.effectiveEntries().filter(e=>formats[e.type][1]===k);
         if(!items.length&&k==='unscoped')continue;
         lines.push('## '+(sections[k]||'Scope to review'),'');
         if(!items.length)lines.push('_No entries yet._','');
@@ -373,104 +409,40 @@
           if(e.type==='equation'&&e.checked)lines.push('_Transcription checked._','');
           const parents=this.notes.entries.filter(r=>e.targets.includes(r.id));
           if(parents.length)lines.push('Applies to: '+parents.map(p=>p.title||p.body).join(', '),'');
-          for(const loc of e.sources){const s=this.location(loc);lines.push('Source: '+s.title+' · '+s.label,'');}
+          const cites=[...new Set(e.sources.map(loc=>{const s=this.location(loc);return s.title+' · '+s.label;}))];
+          if(cites.length)lines.push(...cites.map(t=>'Source: '+t),'');
         }
       }
       return lines.join('\n');
     }
-    inputActions(){
-      const meta=this.notes.entries.find(x=>x.inputSelection)?.inputSelection;
-      const zh=document.documentElement.lang.startsWith('zh'),L=(a,b)=>zh?a:b;
-      const candidate=this.doc&&!this.a.manual&&window.AutoVISAInput?.guidedFacts(this.doc).find(x=>x.field==='rate');
-      const newRate=candidate&&!meta?.selection?.values?.rate&&!meta?.reviewedSources?.some(x=>x.entry===candidate.entry);
-      const pending=meta?.symbolic?.open?.length||meta?.symbolic?.deferred?.includes('activeSet');
-      const prompt=newRate?L('查看原文中的异速平台','Review uniform platform from paper'):
-        pending?L('补充平台规则','Review platform rules'):'';
-      if(!prompt&&!meta)return '';
-      return '<div class="av-row-actions" data-i18n-ignore>'+
-        (prompt?button('configure-platform',prompt,'cpu'):'')+
-        (meta?button('input-math',L('数学模型','Math model'),'sigma')+button('input-snapshot',L('导出模型输入','Export model input'),'download'):'')+'</div>';
-    }
     inputPacket(){
       const meta=this.notes.entries.find(x=>x.inputSelection)?.inputSelection;
-      if(!meta)return;
-      const drafts=this.a.manual?[]:(this.a.docs||[]).filter(d=>d.semanticDraft?.format==='av.project-mir/1');
-      const values={...meta.selection.values,...meta.fixed};
+      const drafts=(this.a.docs||[]).filter(d=>d.semanticDraft?.format==='av.project-mir/1');
+      const values={...meta?.selection?.values,...meta?.fixed};
       const review=drafts.map(d=>{
         const m=d.semanticDraft,view=window.AutoVISAPaperModel.summarize(m.claims,values,m.conflicts||[]);
-        return {document:m.document,publication:m.publication,claims:m.claims,fidelity:m.fidelity,modelReview:m.modelReview,
+        const excluded=m.claims.flatMap((r,i)=>this.notes.decisions[d.id+'/'+m.document+'/'+r.anchor.join('-')+'/'+(m.generation||'legacy')+'/'+i]==='exclude'?[i]:[]);
+        return {format:m.format,authority:'candidate_only',name:d.name,lookup:m.lookup,matchVersion:m.matchVersion,catalog:m.catalog,excluded,
+          taskParameters:window.AutoVISAPaperModel.taskParameters(m.claims),
+          modelGroups:view.panels.map(g=>({topic:g.kind,subject:g.subject,facts:g.facts.map(f=>({match:f.match,claims:f.items.flatMap(i=>i.indices)}))})),
+          document:m.document,publication:m.publication,claims:m.claims,fidelity:m.fidelity,modelReview:m.modelReview,
           suppressed:!!m.suppressed,conflicts:m.conflicts,flags:view.panels.filter(g=>g.issues.size).map(g=>({topic:g.kind,issues:[...g.issues]})),
           gaps:(m.gaps||[]).filter(g=>g.kind!=='catalog'||!Object.hasOwn(values,g.facet))};
       });
-      const packet={format:'av.input-handoff/1',authority:'candidate_only',revision:meta.revision,
-        selection:meta.selection,taskModel:meta.taskModel,anchor:meta.anchor,symbolic:meta.symbolic,
-        origins:meta.origins,review,notes:this.notes.entries.filter(e=>!e.inputSelection).map(e=>({
+      const packet={format:'av.input-handoff/1',authority:'candidate_only',revision:meta?.revision,
+        selection:meta?.selection,taskModel:meta?.taskModel,anchor:meta?.anchor,symbolic:meta?.symbolic,
+        origins:meta?.origins,globalPolicy:meta?.globalPolicy,review,confirmed:!!this.notes.confirmed,
+        unresolved:this.presentation().issues.filter(x=>!x.choice||x.choice==='later').map(x=>x.body),decisions:this.notes.decisions,versions:this.notes.versions.length,
+        notes:this.notes.entries.filter(e=>!e.inputSelection).map(e=>({
           type:e.type,body:e.body,scope:e.note,targets:e.targets,id:e.id,sources:e.sources,title:e.title}))};
       return packet;
-    }
-    async exportInput(preview=false){
-      if(this.mathBusy)return;
-      const packet=this.inputPacket();
-      if(!packet)return;
-      const zh=document.documentElement.lang.startsWith('zh'),L=(cn,en)=>zh?cn:en;
-      const snapshot=JSON.stringify(packet);
-      const status=this.host.querySelector('.rx-status');
-      this.mathBusy=true;
-      try{
-        const evidence=window.AutoVISAPaperModel.mathEvidence(packet);
-        const result=await window.AutoVISAInput.mathRequest(packet.selection,evidence,packet.revision);
-        if(this.closed||!this.host.isConnected)return;
-        if(snapshot!==JSON.stringify(this.inputPacket())||result.anchor!==packet.anchor||
-           result.typedMIR?.format!=='av.typed-mir/1'||result.typedMIR.authority!=='candidate_only')throw Error('stale');
-        packet.typedMIR=result.typedMIR;
-        if(preview){this.showMath(packet,L,zh);return;}
-        const a=document.createElement('a');
-        a.href=URL.createObjectURL(new Blob([JSON.stringify(packet,null,2)],{type:'application/json'}));
-        a.download='autovisa-input.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
-      }catch(e){
-        if(status)status.textContent=e.message==='stale'?L('模型或版本已变化，请重新打开选择器核对。','Model or version changed. Reopen model settings to review.'):
-          L('无法生成数学模型，请检查本地服务和选项。','Cannot build the math model. Check the local service and selection.');
-      }finally{this.mathBusy=false;}
-    }
-    showMath(packet,L,zh){
-      const {typedMIR:m,review}=packet;
-      const dlg=document.createElement('dialog');
-      dlg.className='rx-dialog av-math-dialog';dlg.setAttribute('data-i18n-ignore','');
-      dlg.setAttribute('aria-labelledby','av-math-title');
-      const role={selected:L('来自选择','From selection'),conditional:L('依赖待核实','Conditional'),paper_candidate:L('原文候选','Paper candidate')};
-      const problem=review.some(d=>!d.suppressed&&d.flags.some(x=>x.issues.includes('ordering')));
-      const hints={activeSet:['活跃作业范围','Active jobs'],check_active_vs_ready_for_work:['活跃与就绪是否一致','Active vs. ready'],
-        boundary:['改派时机','Redispatch'],waiting_scope:['等待集合','Waiting jobs'],tie:['同级裁决','Tie-breaking'],
-        readiness:['就绪条件','Readiness'],body:['作业结构','Job structure'],arrival:['释放','Arrival'],
-        preemption:['抢占','Preemption'],work:['工作守恒','Work conservation'],deadline:['截止期','Deadline'],
-        coreUse:['核选择','Core selection'],pairing:['作业分配','Job placement'],policy:['优先级','Priority']};
-      const waiting=m.open.map(k=>Object.hasOwn(hints,k)?L(...hints[k]):k);
-      if(problem)waiting.unshift(L('速度排序冲突','Conflicting speed order'));
-      const list=m.formulas.map(f=>{
-        const sources=f.sources.map(([d,i,p])=>'p. '+p+' · '+L('记录 ','claim ')+i+(review.length>1?' / '+d:''));
-        const quotes=[...new Set(f.sources.map(([d,i])=>review[d-1]?.claims[i-1]?.quote).filter(Boolean))];
-        return '<article><div class="av-formula-heading"><b>'+escape(f.title[zh?0:1])+'</b><small>'+role[f.role]+'</small></div>'+
-          '<div class="av-equation" data-display="true" data-tex="'+escape(f.latex)+'">'+escape(f.latex)+'</div>'+
-          '<details><summary>'+L('表达式树','Expression tree')+(sources.length?' · '+escape(sources.join(', ')):'')+'</summary>'+
-          quotes.map(q=>'<blockquote>'+escape(q)+'</blockquote>').join('')+'<pre>'+escape(JSON.stringify(f.tree,null,2))+'</pre></details></article>';
-      }).join('');
-      dlg.innerHTML='<header><h2 id="av-math-title">'+L('数学模型','Math model')+' · '+m.formulas.length+'</h2>'+
-        '<button type="button" data-close-math>'+L('关闭','Close')+'</button></header><section>'+
-        '<p>'+L('仅显示已转换的候选公式。原文候选和条件式仍需核对。','Translated candidate formulas only. Check source and conditional statements before use.')+'</p>'+
-        (waiting.length?'<p>'+L('待确定 · ','Open · ')+escape(waiting.join(' · '))+'</p>':'')+
-        (m.untranslated.length?'<p>'+L('未转换 · ','Untranslated · ')+escape(m.untranslated.join(' · '))+'</p>':'')+
-        list+'</section>';
-      this.host.append(dlg);
-      dlg.querySelector('[data-close-math]').onclick=()=>dlg.close();
-      dlg.onclose=()=>dlg.remove();
-      dlg.showModal();this.a.math();
     }
     exportFile(){
       const link=document.createElement('a'),blob=new Blob([this.exportText()],{type:'text/markdown;charset=utf-8'});
       link.href=URL.createObjectURL(blob);link.download=(this.doc?.name||this.a.name).replace(/\.[^.]+$/,'')+'-analysis.md';
       link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000);
     }
-    persist(){
+    persist(change=true){
       if(this.undoSelection&&this.undoSelection.after!==JSON.stringify(this.notes.entries))this.undoSelection=null;
       if(this.notes.entries.some(e=>e.inputSelection?.origins)){
         const live=window.AutoVISAInput.sourceFacts(this.notes.entries,this.a.docs||[]);
@@ -479,20 +451,20 @@
           if(!o.sources.length&&o.mode==='paper')o.mode='detached';
         }
       }
-      if(this.a.manual){
-        if(!this.a.save())this.warnStorage();return;
-      }
-      const state=this.a.state;this.a.start();
+      const state=this.a.state,rows=this.effectiveEntries();
+      if(rows.length)this.a.start();
       for(const key of Object.keys(defaults)){
-        // Preserve untouched legacy fields and source numbering exactly.
-        const before=this.before||[];const old=projection(before,key),next=projection(this.notes.entries,key);
-        if(old.text!==next.text||old.ref!==next.ref){
-          state.inputDraft[key]=next.text;state.draftRefs[key+'Ref']=next.ref;
-          this.notes.snapshot[key]=next;
+        const next=projection(rows,key),old=this.notes.snapshot[key];
+        if(change||!old||rows.some(r=>r.prepared)||this.a.legacy){
+          state.inputDraft[key]=next.text;state.draftRefs[key+'Ref']=next.ref;this.notes.snapshot[key]=next;
         }
       }
-      state.readingNotes=this.notes;this.before=structuredClone(this.notes.entries);
-      if(!this.a.save())this.warnStorage();
+      state.readingNotes=this.notes;
+      if(this.notes.confirmed&&this.notes.confirmed!==this.signature())delete this.notes.confirmed;
+      const ok=this.a.save();
+      if(!ok)this.warnStorage();
+      if(ok)this.inspect();
+      return ok;
     }
     editEntry(entry,proposal=null){
       const e=structuredClone(entry),d=document.createElement('dialog');d.className='rx-dialog';
@@ -504,13 +476,13 @@
         <label><span data-body-label></span><textarea name="body" required>${escape(e.body)}</textarea></label>
         <label data-code>Code language<input name="language" value="${escape(e.language)}" placeholder="text, python, pseudocode"></label>
         <label data-description>Symbols and interpretation<textarea name="note" rows="2">${escape(e.note)}</textarea></label>
-        <label data-verified class="rx-checkbox"><input name="checked" type="checkbox" ${e.checked?'checked':''}>${this.a.manual?'Formula checked':'Transcription checked against the PDF'}</label>
+        <label data-verified class="rx-checkbox"><input name="checked" type="checkbox" ${e.checked?'checked':''}>${!this.doc?'Formula checked':'Transcription checked against the source'}</label>
         <fieldset data-targets></fieldset><p role="alert"></p></div>
-        <footer><button type="button" data-close>Cancel</button>${existing&&this.a.manual?'<button type="button" data-remove>Remove entry</button>':''}<button class="rx-save" type="submit">${existing?'Save changes':proposal?'Accept suggestion':'Add to draft'}</button></footer></form>`;
+        <footer><button type="button" data-close>Cancel</button>${existing?'<button type="button" data-remove>Remove entry</button>':''}<button class="rx-save" type="submit">${existing?'Save changes':proposal?'Accept suggestion':'Add to draft'}</button></footer></form>`;
       this.host.append(d);const f=d.querySelector('form');
       const refresh=()=>{
         const type=f.elements.type.value,eq=type==='equation',code=type==='algorithm'||type==='scheduler';
-        d.querySelector('[data-body-label]').textContent=eq?'Formula · LaTeX':code?'Code or pseudocode':'Statement';
+        d.querySelector('[data-body-label]').textContent=eq?'Formula · LaTeX':type==='algorithm'?'Code or pseudocode':'Statement';
         d.querySelector('[data-code]').hidden=!code;d.querySelector('[data-verified]').hidden=!eq;d.querySelector('[data-description]').hidden=!eq&&!e.note;
         const box=d.querySelector('[data-targets]'),scope=type==='condition'?'analysis':type==='premise'?'goal':null;
         const choices=this.notes.entries.filter(x=>scope&&formats[x.type][1]===scope&&!['premise','condition'].includes(x.type)&&x.id!==e.id);
@@ -540,10 +512,11 @@
           if(e.sources.length&&e.body!==entry.body)e.sourceEdited=true;
         }
         if(e.title||e.note||e.targets.length){delete e.inputPreset;delete e.inputSelection;}
-        if(this.a.manual){
+        if(!e.sources.length){
           const field=Object.keys(manualTypes).find(key=>manualTypes[key]===type);
           if(field)e.manualField=field;
         }
+        delete e.conflict;
         if(existing)this.notes.entries[this.notes.entries.findIndex(x=>x.id===e.id)]=e;else this.notes.entries.push(e);
         if(proposal)this.pending.splice(this.pending.indexOf(proposal),1);
         this.showType(type);this.persist();d.close();this.side();
@@ -583,79 +556,9 @@
       this.message='Added '+entries.length+' suggestion'+(entries.length===1?'':'s')+' to the draft.';
       this.canPrefill=window.AutoVISAInput?.sourceFacts(entries,this.a.docs||[]).length>0;
       this.persist();this.side();
-      this.host.querySelector('.rx-status').focus();
+      this.host.querySelector('.mp-status')?.focus();
     }
 
-    candidatePanel(){
-      const m=this.doc?.semanticDraft;
-      if(this.a.manual||this.view!=='draft'||m?.format!=='av.project-mir/1')return '';
-      const zh=document.documentElement.lang.startsWith('zh'),L=(a,b)=>zh?a:b;
-      const api=window.AutoVISAPaperModel;
-      const meta=this.notes.entries.find(x=>x.inputSelection)?.inputSelection;
-      const current={...meta?.selection?.values,...meta?.fixed};
-      const view=api.summarize(m.claims,current,m.conflicts);
-      const status=m.fidelity==='reviewed'||m.modelReview?.status==='reviewed';
-      const cite=s=>'<button type="button" class="rx-cite" data-cite="'+escape(this.doc.id+':'+s.anchor.join(':'))+'">p. '+s.unit+'</button>';
-      const names={trigger:'触发',guard:'条件',effect:'效果',duration:'持续区间',appliesTo:'适用范围',request:'请求',waiting:'等待',
-        queue:'排队顺序',acquire:'获取',release:'释放',priority_change:'优先级变化',restoration:'优先级恢复',arrival:'到达方式',
-        deadline:'截止期',preemption:'抢占方式',tie:'同级裁决',readiness:'就绪条件'};
-      const label=k=>escape(zh&&Object.hasOwn(names,k)?names[k]:k==='tie'?'Tie-breaking':k);
-      const panel=g=>{
-        const title=escape(L(...api.titles[g.kind]))+(g.subject?' · '+escape(g.subject):'');
-        const sources=[...g.sources];
-        const statement=({row:r,index,sources:refs})=>{
-          const selected=r.match&&current[r.match.field]===r.match.value;
-          const scope=r.scope==='local'?L('局部','Local'):r.scope==='unknown'?L('范围待定','Unclear scope'):'';
-          const detail=['appliesTo','trigger','guard','effect','duration'].filter(k=>r[k])
-            .map(k=>'<div><b>'+label(k)+'</b> · '+escape(r[k])+'</div>').join('');
-          return '<div class="av-statement"><p>'+(scope?'<small>'+scope+' · </small>':'')+escape(r.expression)+
-            ' <small>['+refs.map(s=>s.index).join(', ')+']</small></p>'+
-            (detail?'<details><summary>'+L('适用条件','Scope and conditions')+'</summary>'+detail+'</details>':'')+
-            (selected?'':button('mir-copy-'+index,g.kind==='reference'?L('添加到分析','Add to analysis'):L('编辑并添加','Edit and add'),'plus'))+'</div>';
-        };
-        const value=match=>escape(window.AutoVISAInput.display(match.value,meta?.names));
-        const items=g.facts.map(f=>{
-          if(!f.match||f.items.length===1)return statement(f.items[0]);
-          return '<details class="av-aliases"><summary>'+value(f.match)+' · '+
-            L('合并表述','Combined statements')+'</summary>'+f.items.map(statement).join('')+'</details>';
-        }).join('');
-        const preview=[...new Set(g.facts.filter(f=>f.match).map(f=>value(f.match)))];
-        if(g.kind==='task'){
-          const params=m.taskParameters||api.taskParameters(m.claims);
-          const symbols=['C','D','T'].filter(k=>params[k]).map(k=>k+'ᵢ');
-          if(symbols.length)preview.unshift('τᵢ · '+symbols.join(', '));
-        }
-        const short=preview.length?'<span class="av-fact-preview">'+preview.join(' · ')+'</span>':'';
-        return '<details class="av-fact-group" data-topic="'+g.kind+'"><summary>'+title+
-          ' <small>· '+sources.map(s=>s.unit).filter((x,i,a)=>a.indexOf(x)===i).sort((a,b)=>a-b).map(n=>'p. '+n).join(', ')+'</small>'+short+'</summary>'+items+'</details>';
-      };
-      const references=view.panels.filter(g=>g.kind==='reference');
-      const main=view.panels.filter(g=>g.kind!=='reference');
-      const alerts=[];
-      if(view.panels.some(g=>g.issues.has('ordering')))alerts.push(L('速度排序的文字与不等式方向相反，暂不采用排序。','The stated order and the inequality disagree. The order stays open.'));
-      if(view.panels.some(g=>g.issues.has('choice')))alerts.push(L('选项存在冲突，已保留当前选择。','Conflicting options. Current selections kept.'));
-      if(view.panels.some(g=>g.issues.has('scope')))alerts.push(L('有条件的适用范围尚未确定。','Some conditions have unclear scope.'));
-      if(m.reread==='failed')alerts.push(L('补查未完成，已保留首轮结果。','Reread unavailable. First pass kept.'));
-      if(m.lookup==='stale'||m.lookup==='unavailable')alerts.push(L('模型库暂不可用或版本已变化，未自动应用。','Library unavailable or changed. No automatic changes.'));
-      const gaps=m.gaps.filter(g=>!Object.hasOwn(current,g.facet)).map(g=>
-        (g.kind==='catalog'?'':escape(g.subject)+' · ')+label(g.facet)).join(' / ');
-      const sources=view.sources.map(s=>'<blockquote><small>['+s.index+']</small> '+cite(s)+' '+escape(s.quote)+'</blockquote>').join('');
-      const summary=status?L('人工已核对','Reviewed'):view.attention?
-        L(view.attention+' 组疑点',view.attention+(view.attention===1?' flagged group':' flagged groups')+' to check'):L('待核对摘要','Pending');
-      const rematch=m.lookup!=='off'&&(!m.matchVersion||m.lookup==='unavailable'||m.suppressed);
-      return '<section class="av-candidate" data-i18n-ignore>'+
-        (rematch?'<div class="av-rematch">'+button('mir-rematch',L('用已有结果重新匹配','Rematch saved extraction'),'refresh-cw')+
-        '<small>'+L('无需重新调用模型','No AI call')+'</small></div>':'')+
-        alerts.map(t=>'<p class="av-caution">'+t+'</p>').join('')+
-        '<details class="av-review"><summary>'+L('模型核对','Model review')+' · '+summary+'</summary>'+
-        (gaps?'<p><small>'+L('未指定','Unspecified')+' · '+gaps+'</small></p>':'')+
-        main.map(panel).join('')+
-        '<div class="av-candidate-actions">'+(main.length?button('mir-review',status?L('重新核对','Reopen review'):L('确认模型表述','Confirm model fidelity'),'check'):'')+
-        button('mir-export',L('导出候选','Export candidate'),'download')+'</div>'+
-        '<small>'+L('只核对模型表述，未决条件保持为空。','Review covers model statements only. Open conditions remain unset.')+'</small>'+
-        references.map(panel).join('')+'<details class="av-citations"><summary>'+L('原文依据','Source passages')+
-        ' · '+view.sources.length+'</summary>'+sources+'</details></details></section>';
-    }
     async candidateAction(action){
       const m=this.doc.semanticDraft;
       if(!m||this.busy)return;
@@ -666,8 +569,8 @@
       }
       if(action==='mir-rematch'){
         if(m.lookup==='off')return;
-        const original=JSON.stringify(this.notes.entries);
-        const unchanged=()=>this.doc.semanticDraft===m&&JSON.stringify(this.notes.entries)===original&&
+        const original=this.signature();
+        const unchanged=()=>this.doc.semanticDraft===m&&this.signature()===original&&
           JSON.stringify(units)===JSON.stringify(this.doc.units);
         this.busy=true;this.side();
         try{
@@ -679,44 +582,10 @@
         }finally{this.busy=false;if(!this.closed)this.side();}
         return;
       }
-      if(action==='mir-review'){
-        const reviewed=m.fidelity==='reviewed'||m.modelReview?.status==='reviewed';
-        const modelOnly=m.claims.some(window.AutoVISAPaperModel.reference);
-        if(reviewed){m.fidelity='pending';delete m.reviewedAt;delete m.modelReview;}
-        else if(modelOnly){
-          m.modelReview={status:'reviewed',reviewedAt:new Date().toISOString(),
-            indices:m.claims.flatMap((r,i)=>window.AutoVISAPaperModel.reference(r)?[]:[i])};
-        }else{m.fidelity='reviewed';m.reviewedAt=new Date().toISOString();}
-        this.message='';
-        if(!this.a.save())this.warnStorage();
-        this.side();return;
-      }
-      if(action==='mir-export'){
-        const link=document.createElement('a');
-        const api=window.AutoVISAPaperModel;
-        const grouped=api.summarize(m.claims);
-        const modelGroups=grouped.panels.map(g=>({topic:g.kind,subject:g.subject,
-          facts:g.facts.map(f=>({match:f.match,claims:f.items.flatMap(i=>i.indices)}))}));
-        const result={...m,taskParameters:api.taskParameters(m.claims),modelGroups};
-        link.href=URL.createObjectURL(new Blob([JSON.stringify(result,null,2)],{type:'application/json'}));
-        link.download='project-model-candidate.json';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000);
-        return;
-      }
-      if(!action.startsWith('mir-copy-'))return;
-      const row=m.claims[Number(action.slice(9))];
-      if(!row)return;
-      const body=[row.expression,...['appliesTo','trigger','guard','effect','duration'].filter(k=>row[k]).map(k=>k+' · '+row[k])].join('\n');
-      if(window.AutoVISAPaperModel.reference(row)){
-        this.editEntry(this.suggestedEntry({kind:'analysis',body,anchor:row.anchor}));
-        return;
-      }
-      const evidence={loc:this.doc.id+':'+row.anchor.join(':'),document:digest,unit:row.unit,quote:row.quote,
-        category:row.category,scope:row.scope,choices:[],release:m.publication.revision,skills:m.publication.skills};
-      this.editEntry(this.suggestedEntry({body,kind:row.category==='assumptions'?'assumptions':'model',anchor:row.anchor,evidence}));
     }
-    async applyCandidate(result,version,unchanged,rematching=false){
-      const d=this.doc,prior=this.notes.entries.find(x=>x.inputSelection);
-      const mir={...result.candidate,publication:result.publication,model:result.model,document:version};
+    async applyCandidate(result,version,unchanged,rematching=false,d=this.doc){
+      const prior=this.notes.entries.find(x=>x.inputSelection);
+      const mir={...result.candidate,generation:rematching?(d.semanticDraft?.generation||'legacy'):crypto.randomUUID(),publication:result.publication,model:result.model,document:version};
       mir.taskParameters=window.AutoVISAPaperModel.taskParameters(mir.claims);
       let fill={conflicts:[]};
       if(mir.lookup==='ready'){
@@ -726,41 +595,268 @@
         }catch(e){if(rematching)throw e;mir.lookup=e.message==='stale'?'stale':'unavailable';mir.suppressed=true;}
       }
       if(this.closed||!unchanged())return false;
+      if(!this.a.docs.includes(d))this.a.docs.push(d);
       const previous=d.semanticDraft;
-      this.undoSelection={entries:structuredClone(this.notes.entries),paper:true,previous};
+      this.undoSelection={entries:structuredClone(this.notes.entries),paper:true,previous,doc:d};
       mir.conflicts=fill.conflicts;d.semanticDraft=mir;
       if(fill.meta){
         const entry=prior||newEntry('model','');
         entry.inputSelection=fill.meta;entry.body=fill.body;
         if(!prior)this.notes.entries.push(entry);
       }
-      this.view='draft';this.canPrefill=fill.conflicts.length>0;
+      this.view='draft';
       for(const k of ['model','rules','assumptions'])this.folded.delete(k);
       const zh=document.documentElement.lang.startsWith('zh');
       this.message=fill.conflicts.length?(zh?'已保留现有选择，请核对冲突项。':'Current choices kept. Review conflicting options.'):
-        fill.meta?(zh?'已按原文预填，请核对。':'Prefilled from the paper. Review the source.'):
-        (zh?'候选已保存在当前项目，请核对原文。':'Candidate saved in this project. Review the source.');
+        mir.suppressed?L('暂时无法匹配，已保留原文。','Matching unavailable. Source wording preserved.'):L('已更新模型草稿。','Model draft updated.');
       this.undoSelection.after=JSON.stringify(this.notes.entries);
       this.persist();
       return true;
     }
+    presentation(){
+      return preparation.compose(this.notes,this.a.docs,zh()?'zh':'en',window.AutoVISAInput);
+    }
+    effectiveEntries(){
+      return preparation.effective(this.notes,this.presentation());
+    }
+    signature(){
+      // Locale-independent revision: a language switch does not edit a model.
+      return JSON.stringify([this.notes.entries.filter(e=>['model','global','scheduler','unscoped'].includes(e.type)).map(e=>
+        [e.id,e.inputSelection?.anchor||e.body,e.inputSelection?.globalPolicy,e.note,e.type,e.sources]),this.notes.decisions,
+        this.a.docs.filter(d=>d.semanticDraft).map(d=>[d.id,d.semanticDraft.document,d.semanticDraft.publication?.revision,d.semanticDraft.generation])]);
+    }
+    inspect(){
+      clearTimeout(this.inspectionTimer);
+      if(!['127.0.0.1','localhost'].includes(location.hostname))return;
+      this.inspectionTimer=setTimeout(async()=>{
+        if(this.closed)return;
+        try{
+          const response=await window.WorkspaceStorage.request('/api/input/inspection',{cache:'no-store'});
+          if(!response.ok||!(await response.json()).enabled||this.closed)return;
+          const packet=this.inputPacket();
+          const evidence=packet.selection?window.AutoVISAPaperModel.mathEvidence(packet):{};
+          await window.WorkspaceStorage.request('/api/input/inspection',{method:'POST',headers:{'Content-Type':'application/json'},
+            body:JSON.stringify({id:this.a.owner,name:this.a.name,packet,evidence})});
+        }catch{/* The optional local console is independent of model persistence. */}
+      },260);
+    }
+    async describe(ai){
+      const box=this.host.querySelector('#av-description'),raw=box.value.trim();
+      if(!raw||this.busy){box.focus();return;}
+      const mode=this.host.querySelector('[data-description-type]').value;
+      const before=this.signature(),original=box.value;
+      const unchanged=()=>!this.closed&&before===this.signature()&&box.value===original;
+      this.busy=true;this.message='';this.side();
+      try{
+        let doc=null;
+        if(ai){
+          const settings=await this.a.request('settings');
+          if(!unchanged())return;
+          if(!settings.keySource){this.message=L('请先配置模型连接。','Set up a model connection first.');await this.a.settings();return;}
+          doc={id:crypto.randomUUID(),name:L('手写输入','Written input')+' '+(1+this.a.docs.filter(d=>d.written).length),
+            units:[raw],unit:'Paragraph',written:true,importedAt:new Date().toISOString()};
+          const version=await sourceHash(doc.units);
+          const result=await this.a.request('draft',{project:this.a.owner,purpose:'preparation',units:doc.units});
+          if(!unchanged()){this.message=L('输入已变化，保留原稿。','Input changed. Kept your draft.');return;}
+          if(!result.candidate?.claims?.length)throw Error(L('没有可定位的声明，可直接应用原文。','No anchored statements. Apply the original wording instead.'));
+          if(!await this.applyCandidate(result,version,unchanged,false,doc))throw Error('Input changed. Kept your draft.');
+        }else{
+          const pick=this.notes.entries.find(e=>e.inputSelection);
+          let result;
+          try{
+            result=mode==='auto'?await window.AutoVISAInput.describeText(pick?.inputSelection,raw):{rows:[{type:mode,raw}]};
+          }catch{
+            result={rows:window.AutoVISAInput.paperText(raw)};this.message=L('模型库暂不可用，已保留原文。','Library unavailable. Kept your wording.');
+          }
+          if(!unchanged()){this.message=L('输入已变化，请重新应用。','Input changed. Apply again.');return;}
+          const entries=this.notes.entries;
+          this.undoSelection={entries:structuredClone(entries)};
+          if(result.meta){
+            const entry=pick||newEntry('model','');
+            entry.inputSelection=result.meta;entry.body=L('模型选择','Model selection');
+            if(!pick)entries.push(entry);
+          }
+          for(const row of result.rows){
+            if(entries.some(e=>e.type===row.type&&e.body.trim()===row.raw.trim()))continue;
+            const entry=newEntry(row.type,row.raw);
+            const field=Object.keys(manualTypes).find(k=>manualTypes[k]===entry.type);
+            if(field)entry.manualField=field;
+            if(result.conflicts?.some(k=>Object.hasOwn(row.values||{},k))){
+              entry.conflict=true;entry.note=L('与当前选择冲突，请核对。','Conflicts with current choices. Check before use.');
+            }
+            entries.push(entry);
+          }
+          this.undoSelection.after=JSON.stringify(entries);
+          this.showType(result.rows[0]?.type||'model');
+        }
+        this.notes.messages.push({body:raw,ai,at:new Date().toISOString()});
+        box.value='';this.notes.preparationText='';
+        this.persist();
+        if(doc)this.a.changeDoc(doc.id);
+      }catch(err){this.message=err.message||'Extraction failed.';}
+      finally{this.busy=false;if(!this.closed)this.side();}
+    }
+    confirmModel(){
+      const model=this.presentation();
+      const open=model.issues.filter(x=>x.kind!=='guide'&&!x.choice);
+      if(open.length){
+        this.message=L('请处理标出的歧义或选择暂留。','Resolve or defer the highlighted questions.');
+        this.side();this.host.querySelector('.mp-question:not(.mp-guide) button')?.focus();return;
+      }
+      const sections=Object.fromEntries(Object.entries(model.parts).map(([k,items])=>[k,items.map(x=>x.body).join('\n')]));
+      if(!Object.values(sections).some(Boolean))return;
+      const snapshot={sections,at:new Date().toISOString(),open:model.issues.filter(i=>i.choice==='later'||i.kind==='guide').map(i=>i.body),
+        sources:this.a.docs.filter(d=>d.semanticDraft).map(d=>({name:d.name,document:d.semanticDraft.document})),
+        anchor:this.notes.entries.find(e=>e.inputSelection)?.inputSelection.anchor};
+      this.notes.versions.push(snapshot);this.notes.confirmed=this.signature();
+      this.message='';
+      if(!this.persist()){delete this.notes.confirmed;this.notes.versions.pop();}else this.undoSelection=null;
+      this.side();
+    }
+    history(){
+      const d=document.createElement('dialog');d.className='rx-dialog mp-history';d.setAttribute('aria-label',L('版本历史','Version history'));
+      const versions=this.notes.versions;
+      d.innerHTML=`<header><h2>${L('版本历史','Version history')}</h2><button type="button" data-close aria-label="Close">×</button></header>
+        <div class="rx-form">${versions.length?'<select aria-label="Version">'+versions.map((v,i)=>'<option value="'+i+'">v'+(i+1)+' · '+escape(new Date(v.at).toLocaleString())+'</option>').reverse().join('')+'</select>':'<p>'+L('确认模型后，版本将显示在这里。','Confirm a model to save its first version.')+'</p>'}<div data-compare></div></div>`;
+      const select=d.querySelector('select');
+      if(select){
+        const update=()=>{
+          const saved=versions[+select.value],model=this.presentation();
+          d.querySelector('[data-compare]').innerHTML=Object.entries(saved.sections).map(([k,body])=>{
+            const next=model.parts[k].map(x=>x.body).join('\n');
+            return '<h3>'+escape(window.AutoVISAInput.text(k))+'</h3><p>'+escape(body||'—')+'</p>'+
+              (body===next?'':'<p class="mp-difference"><strong>'+L('当前草稿','Current draft')+'</strong><br>'+escape(next||'—')+'</p>');
+          }).join('')+(saved.open.length?'<p>'+escape(saved.open.join(' · '))+'</p>':'');
+        };select.onchange=update;update();
+      }
+      this.host.append(d);d.querySelector('[data-close]').onclick=()=>d.close();d.onclose=()=>d.remove();d.showModal();
+    }
+    preparationAction(action,b){
+      if(action==='versions'){this.history();return true;}
+      if(action==='confirm-model'){this.confirmModel();return true;}
+      if(action==='analyze-text'){void this.describe(true);return true;}
+      if(action==='reopen'){delete this.notes.confirmed;this.persist();this.side();return true;}
+      if(action==='resolve'){
+        const item=this.questions[+b.dataset.issue];
+        if(!item)return true;
+        const choice=b.dataset.choice;
+        if(choice==='reset')delete this.notes.decisions[item.key];
+        else this.notes.decisions[item.key]=choice;
+        this.message='';this.persist();this.side();return true;
+      }
+      if(action==='amend'){
+        const item=this.amendments[+b.dataset.item];
+        if(item)this.amend(item);
+        return true;
+      }
+      if(action==='reference'){
+        const item=this.references[+b.dataset.item];
+        if(item)this.editEntry(newEntry('statement',item.r.expression,[item.d.id+':'+item.r.anchor.join(':')]));
+        return true;
+      }
+      return false;
+    }
+    amend(item){
+      const d=document.createElement('dialog');
+      d.className='rx-dialog';d.setAttribute('aria-label',L('修改表述','Edit wording'));
+      d.innerHTML=`<form><header><h2>${L('修改表述','Edit wording')}</h2></header><div class="rx-form">
+        <details><summary>${L('查看原文','View source')}</summary>${[...new Set(item.locations.map(loc=>this.location(loc).quote))].map(q=>'<blockquote>'+escape(q)+'</blockquote>').join('')}</details>
+        <label>${L('原文保留在来源中','Original preserved in sources')}<textarea required name="body">${escape(item.body)}</textarea></label></div>
+        <footer><button type="button" data-cancel>${L('取消','Cancel')}</button><button type="button" data-omit>${L('从模型中移除','Exclude from model')}</button>
+        <button type="submit" class="rx-save">${L('保存','Save changes')}</button></footer></form>`;
+      this.host.append(d);d.querySelector('[data-cancel]').onclick=()=>d.close();
+      const commit=body=>{
+        for(const id of item.ids)this.notes.decisions[id]='exclude';
+        if(body)this.notes.entries.push({...newEntry(preparation.fields[item.group],body,item.locations),sourceEdited:true});
+        this.persist();d.close();this.side();
+      };
+      d.querySelector('[data-omit]').onclick=()=>commit('');
+      d.querySelector('form').onsubmit=e=>{e.preventDefault();const value=d.querySelector('textarea').value.trim();if(value)commit(value);};
+      d.onclose=()=>d.remove();d.showModal();
+    }
+    citations(locations){
+      const pages=new Map();
+      for(const loc of [...new Set(locations)].sort((a,b)=>a.localeCompare(b,'en',{numeric:true}))){
+        const info=this.location(loc),id=loc.split(':')[0],key=id+':'+info.label;
+        if(!pages.has(key))pages.set(key,`<button class="rx-cite" type="button" title="${escape(info.title+' · '+info.label)}" data-cite="${escape(loc)}">${escape((id===this.doc?.id?'':info.title+' · ')+info.label)}</button>`);
+      }
+      return pages.size?'<span class="mp-sources">'+[...pages.values()].join('')+'</span>':'';
+    }
+    question(item,index){
+      const decide=(kind,label)=>`<button type="button" data-rx="resolve" data-issue="${index}" data-choice="${kind}">${escape(label)}</button>`;
+      if(item.kind==='ordering'&&item.choice)return '<div class="mp-resolved">'+(item.choice==='later'?L('排序待定','Speed order deferred'):L('已选排序','Speed order chosen'))+this.citations([item.loc])+decide('reset',L('更改','Change'))+'</div>';
+      let actions='';
+      if(item.kind==='ordering')actions=decide('formula',L('按公式 ','Formula ')+item.formula)+decide('text',L('按文字 ','Text ')+item.text)+decide('later',L('暂留','Decide later'));
+      if(item.kind==='scope')actions=decide(item.group,L('适用于全系统','System-wide'))+decide('exclude',L('保留在原文','Keep in source only'));
+      if(item.kind==='choice'&&item.key)actions=decide('keep',L('保留当前选择','Keep selection'));
+      if(item.field)actions+=button('configure-'+window.AutoVISAInput.byKey(item.field),L('选择','Choose'),'sliders-horizontal');
+      if(item.entry)actions+=button('entry-'+item.entry,L('编辑','Edit'),'pencil');
+      return `<div class="mp-question ${item.kind==='guide'?'mp-guide':''}">${icon(item.kind==='guide'?'circle-help':'circle-alert')}<span>${escape(item.body)} ${item.loc?this.citations([item.loc]):''}</span><div>${actions}</div></div>`;
+    }
+    modelHTML(model){
+      this.questions=model.issues;this.references=model.refs;this.amendments=[];
+      const prompt={model:L('描述平台、任务和作业的执行方式。','Describe the platform, tasks and execution model.'),
+        rules:L('选择调度策略，或写下自定义规则。','Choose a scheduling policy or write a custom rule.'),
+        assumptions:L('尚未指定。可补充迁移、资源或开销条件。','Unspecified. Add migration, resource or overhead conditions if needed.')};
+      return Object.keys(preparation.fields).map(k=>{
+        const items=model.parts[k],title=window.AutoVISAInput.text(k);
+        const paragraphs=items.filter(x=>!x.entry);
+        const fixed=paragraphs.filter(x=>!x.ids.length),other=paragraphs.filter(x=>x.ids.length);
+        const content=fixed.length?'<p>'+escape(fixed.map(x=>x.body).join(zh()?'':' '))+'</p>':'';
+        const editable=other.map(x=>{
+          const n=this.amendments.push({...x,group:k})-1;
+          return `<button type="button" data-rx="amend" data-item="${n}" title="${L('修改表述','Edit wording')}">${escape(x.body)}</button>`;
+        }).join(' ');
+        const manual=items.filter(x=>x.entry).map(({entry:e})=>`<div class="mp-manual"><div>${e.title?'<strong>'+escape(e.title)+'</strong>':''}${this.a.markdown(entryMarkdown(e))}${e.note?'<small>'+escape(e.note)+'</small>':''}${this.citations(e.sources)}</div>${button('entry-'+e.id,L('编辑','Edit'),'pencil','rx-icon')}</div>`).join('');
+        const questions=model.issues.map((q,i)=>q.group===k?this.question(q,i):'').join('');
+        return `<section class="mp-section" data-section="${k}" data-i18n-ignore>
+          <header><h3>${icon(glyphs[k])}${title}</h3><span>${button('new-'+k,L('添加','Add')+' '+title,'plus','rx-icon')}${button('configure-'+(k==='assumptions'?'assumption':k),L('编辑','Edit')+' '+title,'sliders-horizontal','rx-icon')}</span></header>
+          <div class="mp-prose">${content}${editable?'<p>'+editable+'</p>':''}${this.citations(paragraphs.flatMap(x=>x.locations))}${manual}${!items.length&&!questions?'<p class="mp-empty">'+prompt[k]+'</p>':''}</div>${questions}</section>`;
+      }).join('');
+    }
+    paintPreparation(model){
+      const log=this.host.querySelector('.mp-log');
+      const messages=this.notes.messages;
+
+      const doc=this.doc;
+      const source=doc?`<button type="button" data-rx="show-paper" class="mp-doc">${icon('file-text')}<span data-i18n-ignore>${escape(doc.name.replaceAll('_',' '))}</span>${icon('arrow-up-right')}</button>`:'';
+      const hasContent=Object.values(model.parts).some(items=>items.length);
+      const intro=hasContent?L('继续完善当前模型','Refine your model'):L('从系统描述开始','Start with a system description');
+      const guidance=hasContent?L('例如，输入“改用 FP”调整调度策略，其他选项会保留。','Try “Switch to FP” to change the scheduling policy and keep the other settings.'):L('直接写下已知条件、导入文稿，或从模型库选择。','Write what you know, add a manuscript or choose from the model library.');
+      log.innerHTML=source+(messages.length?messages.map(m=>'<article data-i18n-ignore><strong>'+L('你','You')+'</strong><p>'+escape(m.body)+'</p></article>').join(''):
+        '<div class="mp-start" data-i18n-ignore><h3>'+intro+'</h3><p>'+guidance+'</p></div>')+
+        (messages.length?'<p class="mp-reply">'+L('已更新模型草稿。','Model draft updated.')+'</p>':'');
+      log.scrollTop=log.scrollHeight;
+      const status=this.host.querySelector('.mp-status');
+      status.textContent=this.busy?L('正在整理输入…','Preparing your model…'):this.message;
+      const auto=this.host.querySelector('[data-rx=auto]');
+      if(auto){auto.disabled=!!this.busy;auto.lastChild.textContent=this.busy?L('提取中…','Extracting…'):doc.unit==='Page'?L('从论文提取','Extract from paper'):L('从文稿提取','Extract from manuscript');}
+      for(const b of this.host.querySelectorAll('[data-rx=analyze-text],[data-rx=insert-description]'))b.disabled=!!this.busy;
+      const footer=this.host.querySelector('.mp-confirm');
+      const hasModel=hasContent;
+      const done=this.notes.confirmed===this.signature();
+      const tools=doc?.semanticDraft?.lookup&&doc.semanticDraft.lookup!=='off'?button('mir-rematch',L('重新匹配','Rematch'),'refresh-cw'):'';
+      footer.innerHTML=this.view==='draft'?(tools+(this.undoSelection?button('undo-selection',L('撤销','Undo'),'undo-2'):'')+
+        (done?button('reopen',L('已确认','Confirmed')+' v'+this.notes.versions.length,'check')+button('analysis-view',L('分析与命题','Analysis & claims'),'arrow-right','rx-primary'):
+          button('confirm-model',L('确认模型','Confirm model'),'check','rx-primary'))):button('review','Review inputs','arrow-right','rx-primary');
+      const confirm=footer.querySelector('[data-rx=confirm-model]');
+      if(confirm)confirm.disabled=this.busy||!hasModel;
+    }
     side(){
+      const model=this.presentation();
+      this.paintPreparation(model);
       const side=this.host.querySelector('.rx-side');
       for(const b of this.host.querySelectorAll('.rx-tabs button'))b.setAttribute('aria-pressed',String(b.dataset.rx===this.view));
       if(this.view==='markdown'){
         side.innerHTML=`<div class="rx-md-tools">${button('export','Export .md','download')}</div><article class="rx-document"><h2>${escape(this.host.querySelector('[data-paper-title]').textContent)}</h2>${[...Object.keys(sections),'unscoped'].map(k=>this.group(k,true)).join('')}</article>`;
         graphics();this.a.math();return;
       }
-      side.innerHTML=`${this.a.manual?'':'<div class="rx-actions">'+button('auto',this.busy?'Extracting…':'Extract from paper','sparkles','rx-primary')+button('settings','Extraction AI setup','settings-2','rx-icon')+'</div>'}
-      <p class="rx-status" role="status" tabindex="-1">${escape(this.message)}</p>
-      ${this.canPrefill&&this.view==='draft'?button('configure-task','Review model choices','sliders-horizontal'):''}
-      ${this.undoSelection?button('undo-selection','Undo model change','undo-2'):''}
-      ${!this.a.manual&&!this.notes.entries.length?'<p class="rx-help">Select a passage in the paper to add it to the draft.</p>':''}
-      ${(this.view==='analysis-view'?['analysis','goal']:['model','rules','assumptions','unscoped']).map(k=>this.group(k,false)).join('')}
-      ${this.view==='draft'?this.inputActions():''}
-      ${this.candidatePanel()}
+      const ref=model.refs.length?'<details class="mp-refs"><summary>'+L('原文中的分析定义','Analysis definitions from sources')+'</summary>'+
+        model.refs.map(({d,r},i)=>'<p>'+escape(r.expression)+this.citations([d.id+':'+r.anchor.join(':')])+
+        '<button type="button" data-rx="reference" data-item="'+i+'">'+L('添加','Add')+'</button></p>').join('')+'</details>':'';
+      side.innerHTML=this.view==='draft'?this.modelHTML(model):`${['analysis','goal'].map(k=>this.group(k,false)).join('')}${ref}
       ${this.pending.length?`<section class="rx-proposals"><header class="rx-proposal-heading"><h3>Suggested additions · ${this.pending.length}</h3>${button('accept-all','Accept all','list-checks','rx-accept-all')}</header>${this.pending.map((p,i)=>`<article><small>${p.evidence?.category==='rules'?'Rules':labels[p.kind]}${p.evidence?.scope==='local'?' · Local condition':p.evidence?.scope==='unknown'?' · Scope to review':''} · <button type="button" class="rx-cite" data-cite="${escape(this.doc.id+':'+p.anchor.join(':'))}">p. ${this.pageOf(p.anchor[0])}</button></small>${this.a.markdown(p.body)}<div>${button('accept-'+i,'Review & accept','check')}${button('dismiss-'+i,'Dismiss','x')}</div></article>`).join('')}</section>`:''}`;
-      if(!this.a.manual)side.querySelector('[data-rx=auto]').disabled=!!this.busy;
+      this.references=model.refs;
       for(const b of side.querySelectorAll('[data-cite]')){
         const [id,from]=b.dataset.cite.split(':'),doc=this.a.docs.find(d=>d.id===id);
         if(doc?.unit==='Page'){
@@ -783,19 +879,19 @@
         const [doc,start,end]=b.dataset.cite.split(':');
         if(this.doc&&!this.a.preview)this.sourceMode(false);
         if(doc===this.doc?.id)this.goPage(this.pageOf(+start),[+start,+end]);
-        else if(this.a.docs.some(d=>d.id===doc&&d.unit==='Page')){this.a.changeDoc(doc);window.ReadExtract.goTo(+start,+end);}
+        else if(this.a.docs.some(d=>d.id===doc)){this.a.changeDoc(doc);window.ReadExtract.goTo(+start,+end);}
         else this.a.otherSource(b.dataset.cite);return;
       }
       const action=b.dataset.rx||'';
-      if(action.startsWith('mir-')){void this.candidateAction(action);return;}
-      if(action==='input-snapshot'||action==='input-math'){void this.exportInput(action==='input-math');return;}
+      if(action==='mir-rematch'){void this.candidateAction(action);return;}
+      if(this.preparationAction(action,b))return;
       if(action==='undo-selection'&&this.undoSelection){
         if(this.undoSelection.after===JSON.stringify(this.notes.entries)){
           this.notes.entries=this.undoSelection.entries;
           if(this.undoSelection.paper){
-            if(this.undoSelection.previous)this.doc.semanticDraft=this.undoSelection.previous;
-            else this.doc.semanticDraft.suppressed=true;
-            this.canPrefill=false;this.message='';
+            if(this.undoSelection.previous)this.undoSelection.doc.semanticDraft=this.undoSelection.previous;
+            else delete this.undoSelection.doc.semanticDraft;
+            this.message='';
           }
           this.undoSelection=null;this.persist();
         }else this.undoSelection=null;
@@ -804,23 +900,7 @@
       if(action.startsWith('configure-')){this.choose(action.slice(10));return;}
       if(action==='description'||action==='show-paper'){this.sourceMode(action==='description');return;}
       if(action==='import-paper'){this.host.querySelector('#av-file').click();return;}
-      if(action==='insert-description'){
-        const box=this.host.querySelector('#av-description');
-        const body=box.value.trim();
-        if(!body){box.focus();return;}
-        const type=this.host.querySelector('[data-description-type]').value;
-        const entry=newEntry(type,body);
-        if(this.a.manual){
-          const field=Object.keys(manualTypes).find(k=>manualTypes[k]===type);
-          if(field)entry.manualField=field;
-        }
-        this.notes.entries.push(entry);
-        box.value='';this.notes.preparationText='';
-        this.showType(type);this.persist();this.side();
-        this.host.querySelector('[data-rx="entry-'+entry.id+'"]')?.scrollIntoView({block:'nearest'});
-        return;
-      }
-      if(action==='mode'){this.a.changeMode();return;}
+      if(action==='insert-description'){void this.describe(false);return;}
       if(action==='prev'||action==='next')return this.goPage(this.page+(action==='next'?1:-1));
       if(['draft','analysis-view','markdown'].includes(action)){this.view=action;this.side();return;}
       if(action==='export'){this.exportFile();return;}
@@ -831,8 +911,8 @@
         graphics();this.placeMenu();this.popup.querySelector('button').focus({preventScroll:true});return;
       }
       if(action.startsWith('add-')&&this.selected){
-        const span=this.selected.slice(),base=this.offsets[this.page-1],type=action.slice(4);
-        const quote=this.doc.units[this.page-1].slice(span[0]-base,span[1]-base).trim();
+        const span=this.selected.slice(),type=action.slice(4);
+        const quote=this.doc.units.join('\n').slice(...span).trim();
         const body=['equation','algorithm','scheduler'].includes(type)?quote:quote.replace(/\s+/g,' ');
         this.clearSelection();getSelection()?.removeAllRanges();this.mark=span;this.restoreMark();
         this.editEntry(newEntry(type,body,[this.doc.id+':'+span.join(':')]));return;
@@ -847,27 +927,35 @@
         }else {this.pending.splice(index,1);if(!this.a.save())this.warnStorage();this.side();}return;
       }
       if(action==='auto')void this.extract();
-      if(action==='review')this.a.review(this);
+      if(action==='review'){
+        if(this.presentation().issues.some(x=>x.kind!=='guide'&&!x.choice)){
+          this.view='draft';this.message=L('请先处理当前模型中的歧义。','Resolve the questions in Current model first.');this.side();return;
+        }
+        this.a.review(this);
+      }
       if(action==='settings')this.a.configureAI();
     }
     async extract(){
-      if(this.busy)return;this.busy=true;this.message='';this.side();
+      if(this.busy||!this.doc)return;this.busy=true;this.message='';this.side();
       try{
-        if(this.doc.semanticDraft?.fidelity==='reviewed'||this.doc.semanticDraft?.modelReview?.status==='reviewed'){
+        if(this.doc.semanticDraft&&(this.notes.confirmed||this.doc.semanticDraft?.fidelity==='reviewed'||this.doc.semanticDraft?.modelReview?.status==='reviewed')){
           const message=document.documentElement.lang.startsWith('zh')?'重新提取将替换当前项目的已核对候选，新结果需要重新核对。继续吗？':'Replace this reviewed candidate? New results will need review.';
           if(!await window.AutoVISALanguage.confirm(message)||this.closed)return;
         }
         const settings=await this.a.request('settings');
         if(this.closed)return;
         if(!settings.keySource){this.message='Configure a model connection to extract from this paper.';await this.a.settings();return;}
-        const blob=await originalPdf(this.doc.id,undefined,this.a.owner);if(!blob)throw Error('Reimport the original PDF to run extraction.');
-        const pdf=await this.a.pdfData(blob);if(this.closed)return;
+        let pdf;
+        if(this.doc.unit==='Page'){
+          const blob=await originalPdf(this.doc.id,undefined,this.a.owner);if(!blob)throw Error('Reimport the original PDF to run extraction.');
+          pdf=await this.a.pdfData(blob);
+        }if(this.closed)return;
         const originalDoc=this.doc.id,units=this.doc.units.slice(),before=JSON.stringify(this.notes.entries);
         const version=await sourceHash(units);
-        const unchanged=()=>this.doc.id===originalDoc&&units.length===this.doc.units.length&&
+        const unchanged=()=>!this.closed&&this.doc.id===originalDoc&&units.length===this.doc.units.length&&
           units.every((s,i)=>s===this.doc.units[i])&&before===JSON.stringify(this.notes.entries);
         if(this.closed)return;
-        const result=await this.a.request('draft',{project:this.a.owner,units,pdf});if(this.closed)return;
+        const result=await this.a.request('draft',{project:this.a.owner,units,pdf,purpose:'preparation'});if(this.closed)return;
         if(this.doc.id!==originalDoc||units.length!==this.doc.units.length||units.some((s,i)=>s!==this.doc.units[i])){
           this.message='The source changed. Extract again.';return;
         }
@@ -898,27 +986,19 @@
       }catch(err){this.message=err.message||'Extraction failed.';}
       finally{this.busy=false;if(!this.closed)this.side();}
     }
-    close(){this.host.querySelector('dialog[open]')?.close();this.closed=true;this.generation++;this.controller.abort();this.resize?.disconnect();CSS.highlights?.delete(rangeKey);this.task?.destroy().catch(()=>{});}
+    close(){clearTimeout(this.inspectionTimer);this.host.querySelector('dialog[open]')?.close();this.closed=true;this.generation++;this.controller.abort();this.resize?.disconnect();CSS.highlights?.delete(rangeKey);this.task?.destroy().catch(()=>{});}
   }
   function aDocumentOptions(a){
-    const picker=!a.manual&&a.docs.length>1?`<select data-doc-choice aria-label="Source document">${a.docs.map(d=>`<option value="${escape(d.id)}" ${a.doc.id===d.id?'selected':''}>${escape(d.name)}</option>`).join('')}</select>`:'';
-    return `<span>${picker}<label class="rx-import" ${a.manual?'hidden':''}>${icon('file-plus')} Add document<input id="av-file" type="file" accept=".pdf,.md,.markdown,.txt,.docx"></label>${!a.preview&&(!a.manual||a.docs.some(d=>d.unit==='Page'))?button('mode',a.manual?'Open PDF':'Open manual input',''):''}</span>`;
+    const picker=a.doc&&a.docs.length>1?`<select data-doc-choice aria-label="Source document">${a.docs.map(d=>`<option value="${escape(d.id)}" ${a.doc.id===d.id?'selected':''}>${escape(d.name)}</option>`).join('')}</select>`:'';
+    return `<span>${picker}<input hidden id="av-file" type="file" accept=".pdf,.md,.markdown,.txt,.docx,.tex"></span>`;
   }
-  window.ReadExtract={mount(slot,a){if(current&&current.doc===a.doc&&current.a.owner===a.owner&&current.a.manual===a.manual){slot.replaceWith(current.host);return;}this.leave();current=new Reader(a);current.open(slot);},
+  window.ReadExtract={mount(slot,a){if(current&&current.doc===a.doc&&current.a.owner===a.owner&&current.notes===a.state.readingNotes){slot.replaceWith(current.host);current.a=a;current.sourceMode(!a.showSource,false);return;}this.leave();current=new Reader(a);current.open(slot);},
     preview(slot,{doc,page,start,end},owner){
       const reader=new Reader({doc,docs:[doc],owner,page,preview:true,pageChanged(){}});
       reader.mark=[start,end];reader.scrollToMark=true;reader.open(slot);
       return reader;
     },
-    seedPaper(state,manual){
-      // Copy the initial hand-written entries once. Never merge over a pre-existing paper draft.
-      const entries=structuredClone(manual.entries),snapshot={};
-      for(const key of Object.keys(defaults)){
-        const row=snapshot[key]=projection(entries,key);
-        state.inputDraft[key]=row.text;state.draftRefs[key+'Ref']=row.ref;
-      }
-      state.readingNotes={entries,snapshot,preparationText:manual.preparationText||''};
-    },
+    action(action){current?.click({dataset:{rx:action}});},
     choose(){return current?.choose();},
     extract(){return current?.extract();},
     goTo(start,end){if(current)current.goPage(current.pageOf(start),[start,end]);},

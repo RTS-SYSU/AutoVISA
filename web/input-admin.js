@@ -5,7 +5,7 @@
   const icon=x=>'<i data-lucide="'+x+'" aria-hidden="true"></i>';
   const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const icons=()=>window.lucide?.createIcons();
-  const modules={library:['模型库','library','新增定义'],skill:['Skills','book-marked','新增 Input 指导'],
+  const modules={library:['模型库','library','新增定义'],inspection:['输入检查','file-search',''],skill:['Skills','book-marked','新增 Input 指导'],
     agent:['Agent 配置','bot','新增 Input 配置'],binding:['功能绑定','workflow',''],releases:['发布版本','layers',''],calls:['执行记录','activity',''],account:['账号','users','新增账号'],events:['操作记录','history','']};
   const slots={template:'模型模板',arrival:'任务到达',body:'作业结构',preemption:'抢占方式',readiness:'就绪条件',
     policy:'调度策略',machine:'执行平台',pause:'自挂起',resources:'资源规则',work:'工作守恒',order:'执行顺序',
@@ -39,10 +39,10 @@
   const stateName=row=>row.kind==='agent'&&row.state==='active'&&row.key===registry?.profile?'当前使用':states[row.state];
   const author=$('#editor');
   let managed=null,ticket='',registry=null,people=null,area='library',key='',shown=[],actor='',busy=false,cycle=0;
-  let timer,expiresAt=0;
+  let timer,inspectionTimer,expiresAt=0;
   function message(s,bad=false){$('#message').textContent=s;$('#message').className=bad?'error':'';}
   function clear(text=''){
-    clearTimeout(timer);expiresAt=0;
+    clearTimeout(timer);clearTimeout(inspectionTimer);expiresAt=0;
     depth=0;detailToken++;cycle++;ticket='';registry=people=managed=null;shown=[];key='';actor='';busy=false;area='library';
     $('#console').hidden=true;$('#gate').hidden=false;
     if(author.open)author.close();
@@ -269,7 +269,55 @@
     if(restore?.filter&&Array.from($('#filter').options).some(o=>o.value===restore.filter))$('#filter').value=restore.filter;
     list();if(restore?.y!=null)$('#list').scrollTop=restore.y;icons();
   }
+  async function inspectModel(action={}){
+    const token=++detailToken;
+    const target=$('#detail');
+    target.innerHTML='<p role="status">正在读取本机输入…</p>';
+    try{
+      const result=await call('inspect-model',action);
+      if(token!==detailToken||area!=='inspection'||!ticket)return;
+      const {packet:p,enabled}=result;
+      clearTimeout(inspectionTimer);
+      if(enabled)inspectionTimer=setTimeout(()=>{
+        if(ticket&&area==='inspection'&&token===detailToken){
+          target.replaceChildren();void inspectModel();
+        }
+      },Math.max(0,result.until-Date.now()+100));
+      target.innerHTML='<h2>当前模型</h2><p class="sub">开启后 10 分钟内，切回本机研究者的模型准备页即可同步。仅在内存中保留最近一份输入及引文，停止接收或锁定后台会清除。</p>'+
+        '<div class="actions">'+(enabled?'<button data-receive>重新读取</button><button data-stop>停止接收并清除</button>':'<button class="primary" data-start>接收本机模型</button>')+'</div>'+
+        (enabled&&!p?'<p>等待输入。请切换到模型准备页，返回此页后点击重新读取。</p>':'');
+      target.querySelector('[data-receive]')?.addEventListener('click',()=>inspectModel());
+      target.querySelector('[data-start]')?.addEventListener('click',()=>inspectModel({start:true}));
+      target.querySelector('[data-stop]')?.addEventListener('click',()=>inspectModel({stop:true}));
+      if(!p)return;
+      const mir=p.typedMIR;
+      const download=(file,obj)=>{
+        const link=document.createElement('a');
+        link.href=URL.createObjectURL(new Blob([JSON.stringify(obj,null,2)],{type:'application/json'}));
+        link.download=file;link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000);
+      };
+      target.insertAdjacentHTML('beforeend','<h3>'+esc(result.name)+'</h3><p class="sub">'+esc(when(result.received))+' · '+(p.revision!=null?'R'+esc(p.revision)+' · ':'')+'候选输入</p>'+
+        '<div class="actions"><button data-export-input>导出模型输入</button></div>'+
+        (result.stale?'<p role="alert">模型库已变化或无法重新生成数学表达式。请重新应用模型选择后再检查。</p>':'')+
+        '<h3>类型化 MIR</h3>'+(mir?mir.formulas.map(f=>'<details><summary>'+esc(f.title[0])+' · '+esc(f.role)+'</summary><div data-math>'+esc(f.latex)+'</div><pre>'+esc(f.latex)+'</pre>'+
+          raw(f.tree,'表达式树')+raw(f.sources,'引文位置')+'</details>').join('')+raw(mir,'完整 MIR'):'<p>当前没有可重放的数学表达式。</p>')+
+        '<h3>提取与映射</h3>'+raw(p.selection||{},'模型选择')+raw(p.origins||{},'字段来源')+raw(p.decisions||{},'研究者的选择')+
+        p.review.map((r,i)=>'<h4>来源 '+(i+1)+'</h4>'+raw(r.claims,'原文声明 · '+r.claims.length)+raw({flags:r.flags,gaps:r.gaps},'冲突与未决项')+
+          '<button data-candidate="'+i+'">导出候选</button>').join('')+raw(p.notes,'自定义输入'));
+      for(const node of target.querySelectorAll('[data-math]')){
+        try{window.katex.render(node.textContent,node,{displayMode:true,output:'mathml',throwOnError:true,trust:false});}
+        catch{node.remove();}
+      }
+      target.querySelector('[data-export-input]').onclick=()=>download('autovisa-input.json',p);
+      for(const b of target.querySelectorAll('[data-candidate]'))b.onclick=()=>download('project-model-candidate.json',p.review[Number(b.dataset.candidate)]);
+    }catch(e){if(token===detailToken)target.textContent=note(e);}
+  }
   function list(){
+    const inspecting=area==='inspection';
+    $('.workspace').classList.toggle('inspect-mode',inspecting);
+    $('.workspace .index').hidden=inspecting;
+    if(inspecting){shown=[];key='';$('#list').replaceChildren();void inspectModel();return;}
+
     const id=$('#filter').value;
     const q=$('#query').value.toLocaleLowerCase().trim();
     shown=entries().filter(r=>(id||r.state!=='deleted')&&(!id||(area==='library'||area==='events'||area==='calls'?r.slot:id==='draft'&&r.draft?'draft':r.state)===id)&&

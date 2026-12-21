@@ -175,7 +175,7 @@ function mathEvidence(packet){
   for(const [di,doc] of (packet.review||[]).entries()){
     if(doc.suppressed)continue;
     for(const [ci,r] of doc.claims.entries()){
-      if(!Array.isArray(r.anchor)||!Number.isSafeInteger(r.unit)||r.unit<1)continue;
+      if(doc.excluded?.includes(ci)||!Array.isArray(r.anchor)||!Number.isSafeInteger(r.unit)||r.unit<1)continue;
       const mark=[di+1,ci+1,r.unit];
       const add=k=>{(out[k]??=[]).push(mark);};
       for(const [field,entry] of Object.entries(packet.origins||{})){
@@ -202,7 +202,7 @@ function mathEvidence(packet){
   }
   return out;
 }
-const api={axis,clean,direct,reference,summarize,titles,taskParameters,mathEvidence};
+const api={axis,section,orderingConflict,clean,direct,reference,summarize,titles,taskParameters,mathEvidence};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;
 else window.AutoVISAPaperModel=api;
 })();

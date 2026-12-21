@@ -190,3 +190,10 @@ form .hint{margin-top:3px}
  .step-actions{grid-column:2;justify-content:flex-end}
  .step-actions button{min-width:40px}
 }
+
+.workspace.inspect-mode{grid-template-columns:minmax(0,1fr)}
+.workspace.inspect-mode .index{display:none}
+.workspace.inspect-mode #detail{max-width:100%;overflow-wrap:anywhere}
+.workspace.inspect-mode #detail pre{white-space:pre-wrap;overflow:auto;max-height:24rem}
+
+.workspace.inspect-mode [data-math]{overflow-x:auto;margin:10px 0;font-size:1.1rem}

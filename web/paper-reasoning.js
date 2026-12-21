@@ -39,9 +39,9 @@ function createPaperReasoning({esc,request,refresh,save,go,current,connection}){
     ).join('')+'</details>';
   }
   function confirm(reader,owner){
-    const entries=reader.notes.entries.map(e=>{
+    const entries=reader.effectiveEntries().map(e=>{
       const passages=e.sources.map(loc=>reader.location(loc));
-      return {...structuredClone(e),cites:reader.a.manual?['Manual input']:passages.map(s=>s.title+' · '+s.label),quotes:passages.map(s=>s.quote)};
+      return {...structuredClone(e),cites:!passages.length?['Manual input']:passages.map(s=>s.title+' · '+s.label),quotes:passages.map(s=>s.quote)};
     });
     const claims=entries.filter(e=>e.type==='claim'),unscoped=entries.filter(e=>e.type==='unscoped');
     const previousGoal=owner.manualGoal||owner.workspace?.inputDraft?.goal;
@@ -90,7 +90,7 @@ function createPaperReasoning({esc,request,refresh,save,go,current,connection}){
     d.onchange=update;
     d.addEventListener('click',event=>{
       const id=event.target.closest('[data-ir-edit]')?.dataset.irEdit;
-      if(id){d.close();reader.editEntry(reader.notes.entries.find(e=>e.id===id));}
+      if(id){d.close();const entry=reader.notes.entries.find(e=>e.id===id);if(entry)reader.editEntry(entry);else reader.choose(id.endsWith('assumptions')?'assumption':id.endsWith('rules')?'rules':'model');}
     });
     update();
     if(reader.a.direct){
@@ -98,10 +98,10 @@ function createPaperReasoning({esc,request,refresh,save,go,current,connection}){
         reader.a.direct(snapshot(),d.querySelector('#av-manual-formal').value.trim(),confirmedIR);d.close();
       };
     }
-    if(unscoped.length)d.querySelector('[data-scope]').onclick=()=>{d.close();reader.folded.delete('unscoped');reader.view='draft';reader.side();reader.host.querySelector('[data-section=unscoped]').scrollIntoView({block:'center'});};
+    if(unscoped.length)d.querySelector('[data-scope]').onclick=()=>{d.close();reader.folded.delete('unscoped');reader.view='draft';reader.side();reader.host.querySelector('[data-section=assumptions]')?.scrollIntoView({block:'center'});};
     d.querySelector('[data-next]').onclick=()=>{
       const runs=owner.paperRuns??=[];
-      const run={id:crypto.randomUUID(),number:runs.length+1,paper,doc:reader.doc?.id||null,sourceMode:reader.a.manual?'manual':'pdf',inputs:snapshot(),analysisIR:confirmedIR,created:new Date().toISOString(),strategy:'bidirectional',screen:'strategy',skills:{},agent:'',model:'',results:{}};
+      const run={id:crypto.randomUUID(),number:runs.length+1,paper,doc:reader.doc?.id||null,sourceMode:!reader.doc?'manual':reader.doc.unit==='Page'?'pdf':'manuscript',inputs:snapshot(),analysisIR:confirmedIR,created:new Date().toISOString(),strategy:'bidirectional',screen:'strategy',skills:{},agent:'',model:'',results:{}};
       owner.paperRunId=run.id;runs.push(run);go('reasoning');d.close();
     };
   }

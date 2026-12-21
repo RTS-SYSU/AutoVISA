@@ -29,12 +29,12 @@ async function readInputDocument(file){
     if(xml.getElementsByTagName('parsererror').length)throw Error('The Word document contains unreadable XML.');
     const ns=xml.documentElement.namespaceURI;
     units=Array.from(xml.getElementsByTagNameNS(ns,'p'),paragraph=>Array.from(paragraph.getElementsByTagNameNS(ns,'*')).map(node=>node.localName==='t'?node.textContent:node.localName==='tab'?'\t':node.localName==='br'?'\n':'').join(''));
-  }else if(['md','markdown','txt'].includes(ext)){
+  }else if(['md','markdown','txt','tex'].includes(ext)){
     const bytes=new Uint8Array(await file.arrayBuffer());
     const encoding=bytes[0]===255&&bytes[1]===254?'utf-16le':bytes[0]===254&&bytes[1]===255?'utf-16be':'utf-8';
     try{units=new TextDecoder(encoding,{fatal:true}).decode(bytes).replace(/\r\n?/g,'\n').split('\n');}
     catch{throw Error('Save the text as UTF-8 and choose it again.');}
-  }else throw Error('Choose PDF, Markdown, TXT or DOCX.');
+  }else throw Error('Choose PDF, Markdown, TeX, TXT or DOCX.');
   if(ext!=='pdf'&&!units.some(text=>text.trim()))throw Error('No readable text in this document.');
   return {id:crypto.randomUUID(),name:file.name,units,unit};
 }

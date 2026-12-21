@@ -7,7 +7,7 @@
 <meta name="color-scheme" content="light">
 <script src="/appearance.js"></script>
 <title>AutoVISA Workspace</title>
-<link rel="stylesheet" href="/read-extract.css"><link rel="stylesheet" href="/input-picker.css"><script src="/paper-model.js"></script><script src="/input-picker.js"></script><script src="/read-extract.js"></script>
+<link rel="stylesheet" href="/read-extract.css"><link rel="stylesheet" href="/input-picker.css"><script src="/paper-model.js"></script><script src="/input-picker.js"></script><script src="/model-preparation.js"></script><script src="/read-extract.js"></script>
 <link rel="stylesheet" href="/paper-reasoning.css"><script src="/analysis-contract.js"></script><script src="/paper-reasoning.js"></script><link rel="stylesheet" href="/proof-canvas.css"><script src="/proof-graph.js"></script><script src="/proof-canvas.js"></script>
 <script defer src="/vendor/ui/lucide.js" crossorigin="anonymous"></script>
 <style>:root{color-scheme:light}body{margin:0}#rt-workspace{min-height:100vh}#rt-workspace .proof-tree{margin:12px 0;min-width:0;text-align:left}
@@ -652,7 +652,7 @@
   }
   let projectDraft=blankProjectDraft();
   function suggestedProjectName(file){
-    const base=file.name.replace(/\.pdf$/i,'').trim()||'Untitled paper';
+    const base=file.name.replace(/\.(pdf|docx|md|markdown|tex|txt)$/i,'').trim()||'Untitled paper';
     let name=base.slice(0,100);
     for(let i=2;projects.some(item=>item.name.toLowerCase()===name.toLowerCase());i++){
       const suffix=' ('+i+')';
@@ -663,8 +663,8 @@
   function chooseProjectPaper(files){
     if(quickImporting||!files.length)return;
     const file=files[0];
-    if(files.length!==1 || !/\.pdf$/i.test(file.name)){
-      projectDraft.message='Choose one PDF file.';
+    if(files.length!==1 || !/\.(pdf|docx|md|markdown|tex|txt)$/i.test(file.name)){
+      projectDraft.message='Choose one PDF, DOCX, TeX, Markdown or TXT file.';
     }else{
       projectDraft.file=file;
       projectDraft.message='';
@@ -681,10 +681,10 @@
     return `<form id="project-form" class="new-project-form" novalidate>
       <fieldset class="start-options"><legend>Starting point</legend><div class="start-choices">
       ${choice('paper','Import a paper','Use a research paper as your source.','file-text')}
-      ${choice('manual','Start manually','Enter your model and proof target.','square-pen')}</div></fieldset>
-      ${paper?`<div class="project-paper-field"><label for="project-paper">Paper PDF</label><label class="paper-drop">
-        <input id="project-paper" type="file" accept=".pdf,application/pdf" aria-label="Choose paper PDF" ${locked}>
-        <span class="drop-icon">${icon(file?'file-text':'upload')}</span><span class="drop-copy"><strong ${file?'data-i18n-ignore':''}>${file?esc(file.name):'Drop your paper here'}</strong><small>${file?'PDF · '+Math.max(1,Math.round(file.size/1024))+' KB':'PDF with selectable text'}</small></span>
+      ${choice('manual','Start manually','Describe your model or add a manuscript.','square-pen')}</div></fieldset>
+      ${paper?`<div class="project-paper-field"><label for="project-paper">Paper or manuscript</label><label class="paper-drop">
+        <input id="project-paper" type="file" accept=".pdf,.docx,.tex,.md,.markdown,.txt" aria-label="Choose a document" ${locked}>
+        <span class="drop-icon">${icon(file?'file-text':'upload')}</span><span class="drop-copy"><strong ${file?'data-i18n-ignore':''}>${file?esc(file.name):'Drop your paper here'}</strong><small>${file?esc(file.name.split('.').pop().toUpperCase())+' · '+Math.max(1,Math.round(file.size/1024))+' KB':'PDF, DOCX, TeX, Markdown, TXT'}</small></span>
         <span class="browse-paper">${file?'Change file':'Browse files'}</span></label></div>`:''}
       <label class="project-name">Project name<input name="projectName" required maxlength="100" autocomplete="off" placeholder="e.g. Sporadic task analysis" value="${esc(name)}" ${locked}></label>
       <p id="project-message" class="project-message" role="status">${esc(quickImporting?quickImportStatus:message)}</p>
@@ -711,7 +711,7 @@
   }
   function projectDirectoryActions(){
     return `<div class="project-directory-actions">
-      <label class="control file-trigger">${icon('upload')}<span>Import PDF</span><input id="av-paper-upload" type="file" accept=".pdf,application/pdf" aria-label="Choose paper PDF" ${quickImporting?'disabled':''}></label>
+      <label class="control file-trigger">${icon('upload')}<span>Import document</span><input id="av-paper-upload" type="file" accept=".pdf,.docx,.tex,.md,.markdown,.txt" aria-label="Choose a document" ${quickImporting?'disabled':''}></label>
       <button class="control primary" type="button" data-module-action="new-project">${icon('plus')}<span>New project</span></button>
     </div>`;
   }
@@ -1034,12 +1034,12 @@
     quickImportStatus='Reading '+file.name+'…';
     render();
     try{
-      if(!/\.pdf$/i.test(file.name))throw Error('Choose a PDF file.');
+      if(!/\.(pdf|docx|md|markdown|tex|txt)$/i.test(file.name))throw Error('Choose PDF, DOCX, TeX, Markdown or TXT.');
       const doc=await readInputDocument(file);
       doc.importedAt=new Date().toISOString();
       const name=requestedName??suggestedProjectName(file);
       const next={id:crypto.randomUUID(),name,description:'',workspace:null,documents:[doc],selectedDocument:doc.id};
-      await originalPdf(doc.id,file,next.id);
+      if(doc.unit==='Page')await originalPdf(doc.id,file,next.id);
       projects.unshift(next);
       openProject(next);
       navigate('documents');
@@ -1047,7 +1047,7 @@
       readStatus='Paper imported.';
       if(!remember())readStatus+=' Browser storage is full; the project is available in this tab.';
       quickImportStatus='';
-      void checkPaperCertificate(next,doc,file);
+      if(doc.unit==='Page')void checkPaperCertificate(next,doc,file);
     }catch(error){
       quickImportStatus=error.message||'Could not import the paper.';
       if(requestedName!==undefined && creating)projectDraft.message=quickImportStatus;
@@ -1614,15 +1614,19 @@
     root.querySelector('[data-read-status]').textContent=readStatus;
     if(window.lucide)window.lucide.createIcons({attrs:{width:16,height:16}});
   }
-  function readingPaper(){return state.page==='documents' && state.documentTab==='pdf' && selectedDocument()?.unit==='Page';}
+  function readingPaper(){return state.page==='documents' && state.documentTab==='pdf' && !!selectedDocument();}
   function manualInputPage(){return state.page==='documents'&&state.documentTab==='manual';}
-  function mountManualInputs(){
-    const manual=project.manualDraft??={};
-    const initial=!state.readingNotes&&state.draftSource==='Manual input'?state.inputDraft:{};
+  function mountPreparation(){
+    const doc=selectedDocument()||null;
     ReadExtract.mount(root.querySelector('#read-extract-slot'),{
-      manual,initial,name:project.name,owner:project.id,docs:project.documents||[],save:remember,
-      markdown:markdownView,math:renderMath,review:reader=>paperFlow.confirm(reader,project),
-      changeMode:()=>{const doc=project.documents.find(d=>d.id===project.selectedDocument&&d.unit==='Page')||project.documents.find(d=>d.unit==='Page');project.selectedDocument=doc.id;state.documentTab='pdf';render();remember();},
+      doc,showSource:readingPaper(),docs:project.documents??=[],owner:project.id,name:project.name,
+      state,versions:project.savedModelVersions,legacy:project.manualDraft,consumeLegacy:()=>{delete project.manualDraft;},
+      page:doc?documentPage(doc):1,start:startInput,save:remember,
+      pageChanged:n=>{if(doc)sourcePages.set(doc.id,n);},markdown:markdownView,math:renderMath,
+      request:modelRequest,pdfData,settings:connectionDialog,configureAI:()=>configureAI('draft'),otherSource:showSource,
+      changeDoc:id=>{project.selectedDocument=id;state.documentTab='pdf';reading++;render();remember();},
+      sourceMode:visible=>{state.documentTab=visible&&selectedDocument()?'pdf':'manual';remember();},
+      review:reader=>paperFlow.confirm(reader,project),
       direct:(rows,formal,analysisIR)=>{
         const text=types=>rows.filter(e=>types.includes(e.type)).map(e=>e.body).join('\n\n');
         const inputs={model:text(['model','scheduler']),assumptions:text(['global','premise']),analysis:text(['statement','equation','algorithm','condition']),goal:text(['claim']),formal,analysisIR};
@@ -1635,10 +1639,10 @@
     const files=project.documents||[];
     const rows=files.map(d=>`<button type="button" class="av-source-file" data-source-open="${esc(d.id)}">${icon('file-text')}<span data-i18n-ignore>${esc(d.name)}</span>${icon('arrow-right')}</button>`).join('');
     return `<div class="surface stack av-documents"><div class="action-row">
-    <label class="control file-trigger">${icon('file-plus')} Add document<input id="av-file" type="file" accept=".pdf,.md,.markdown,.txt,.docx" aria-label="Choose a document"></label>
+    <label class="control file-trigger">${icon('file-plus')} Add document<input id="av-file" type="file" accept=".pdf,.md,.markdown,.txt,.docx,.tex" aria-label="Choose a document"></label>
     ${pageLink('documents','Model preparation',true)}</div>
     <span class="local-feedback" role="status" data-read-status>${esc(readStatus)}</span>
-    ${rows||'<p>PDF, DOCX, Markdown or plain text.</p>'}</div>`;
+    ${rows||'<p>PDF, DOCX, TeX, Markdown or plain text.</p>'}</div>`;
   }
   function inputPage(){
     if(readingPaper()||manualInputPage())return '<div id="read-extract-slot"></div>';
@@ -1647,7 +1651,7 @@
     const picker=doc?`<label class="field">Source document<select id="source-choice">${project.documents.map(d=>`<option value="${esc(d.id)}" ${doc.id===d.id?'selected':''}>${esc(d.name)}</option>`).join('')}</select></label>`:'';
     const source=doc&&!manual?`<section class="stack surface paper-source">${picker}<h2>Document preview</h2>${documentPreview(doc,true)}${doc.units.some(text=>text.trim())?`<details ${editing&&doc.unit!=='Page'?'open':''}><summary>Source text</summary><textarea aria-label="Source text" id="source-text" class="source-text" readonly>${esc(doc.units.join('\n'))}</textarea>${editing||doc.unit==='Page'?`<div class="action-row">${passageButtons()}</div>`:''}</details>`:''}</section>`:'';
     const fields=`<div id="av-input-form" class="stack"><h2>${/^(OpenAI|AI) ·/.test(state.draftSource)?'Review MSA draft':'Analysis inputs'}</h2>${reviewField('goal','Target for this run',manual)}${reviewField('model','M · System model',manual)}${reviewField('assumptions','S · Assumptions',manual)}<section class="msa-analysis"><h3>A · Analysis</h3>${reviewField('analysis','Analysis method',manual)}</section><label class="field av-picker" ${manual?'hidden':''}>Proof route<select id="av-draft-route"><option value="prosa" ${state.draftRoute==='prosa'?'selected':''}>Prefer Prosa reuse</option><option value="independent" ${state.draftRoute==='independent'?'selected':''}>Independent</option></select></label>${state.draftParent?'<label class="field">Revision note (optional)<textarea id="av-revision-note" maxlength="350">'+esc(state.draftNote)+'</textarea></label>':''}<div class="action-row">${actionButton('freeze','Confirm MSA',true)}${state.draftStarted?actionButton('discard','Discard draft'):''}</div>${reviewDetails()}</div>`;
-    const upload=manual?'':`<section class="paper-picker"><div><h2>${doc?'Add another document':'Choose a paper'}</h2><p>PDF, DOCX, Markdown or plain text.</p></div><label class="control ${doc?'':'primary'} file-trigger">${icon('upload')} Choose file<input id="av-file" type="file" accept=".pdf,.md,.markdown,.txt,.docx" aria-label="Choose a document"></label></section><span class="local-feedback" role="status" data-read-status>${esc(readStatus)}</span>`;
+    const upload=manual?'':`<section class="paper-picker"><div><h2>${doc?'Add another document':'Choose a paper'}</h2><p>PDF, DOCX, TeX, Markdown or plain text.</p></div><label class="control ${doc?'':'primary'} file-trigger">${icon('upload')} Choose file<input id="av-file" type="file" accept=".pdf,.md,.markdown,.txt,.docx,.tex" aria-label="Choose a document"></label></section><span class="local-feedback" role="status" data-read-status>${esc(readStatus)}</span>`;
     const progress=doc&&!manual?`<div class="stack" data-paper-actions>${paperActions(doc,editing)}</div>`:'';
     if(!editing)return `<div class="stack">${choices}${progress}${source}${upload}</div>`;
     const panes=manual?'':`<div class="pane-switch">${actionButton('source-pane','Source',inputPane==='source')}${actionButton('inputs-pane','Inputs',inputPane==='inputs')}</div>`;
@@ -1668,10 +1672,6 @@
       if(!existing)(project.documents??=[]).push(doc);project.selectedDocument=doc.id;
       if(existing)delete existing.paperVerification;
       if(!remember()){if(!existing)project.documents.pop();project.selectedDocument=previous;throw Error('Browser storage is full. Choose a shorter document or enter inputs manually.');}
-      if(doc.unit==='Page'&&!existing&&project.documents.filter(d=>d.unit==='Page').length===1&&
-         !state.readingNotes&&!state.draftStarted&&!Object.values(state.inputDraft).some(Boolean)&&project.manualDraft?.entries){
-        ReadExtract.seedPaper(state,project.manualDraft);
-      }
       state.documentTab='pdf';readStatus='';if(state.page==='sources')navigate('documents');remember();
       if(doc.unit==='Page')void checkPaperCertificate(owner,existing||doc,file);
     }catch(error){if(ticket===reading)readStatus=error.message||'Could not read this document.';}
@@ -2120,7 +2120,7 @@
     const scope=recordsPage?(state.page==='resources'?'Shared across projects':sharedRecord?'Saved review record':project.name):'';
     const history=state.page==='runs'&&recordFor(state.activeId).id&&project.paperRuns?.length?recordSection('Reasoning runs',paperFlow.history(project)):'';
     const prepare=(readingPaper()||manualInputPage())&&window.AutoVISAInput;
-    const chooseModel=prepare?`<button type="button" data-rx="select-model" class="control primary av-model-open">${icon('sliders-horizontal')} Select model</button>`:'';
+    const chooseModel=prepare?`<div class="av-prep-tools"><button type="button" data-prepare-action="versions" class="control">${icon('history')} Version history</button><button type="button" data-prepare-action="export" class="control">${icon('download')} Export .md</button></div>`:'';
     panel.innerHTML=showGraph?'':`<div class="pagehead"><h1>${title}</h1>${chooseModel}${scope?'<p class="record-context">'+esc(scope)+'</p>':''}${directory?projectDirectoryActions():''}</div><div class="page-content">${history}${moduleBody()}<p class="local-feedback" id="av-feedback" role="status">${esc(feedback)}</p></div>`;
   }
   /** Navigate without discarding the previously inspected derivation artifact.
@@ -2319,10 +2319,10 @@
         rememberReview:rememberTargetReview,
         saveManual:v=>{
           const input={model:v.variables,assumptions:v.assumptions,goal:v.statement};
-          if(project.manualDraft?.entries){
+          if(state.readingNotes?.entries){
             for(const [field,body] of Object.entries(input)){
-              const row=project.manualDraft.entries.find(e=>e.manualField===field);
-              if(row&&project.manualDraft.entries.filter(e=>(field==='model'?['model','scheduler']:field==='assumptions'?['global','premise']:['claim']).includes(e.type)).length===1){
+              const row=state.readingNotes.entries.find(e=>e.manualField===field);
+              if(row&&state.readingNotes.entries.filter(e=>(field==='model'?['model','scheduler']:field==='assumptions'?['global','premise']:['claim']).includes(e.type)).length===1){
                 if(row.body!==body)delete row.inputSelection;
                 row.body=body;
               }
@@ -2346,17 +2346,11 @@
     const auditBody=root.querySelector('#av-target-audit');
     if(auditBody)leaveAudit=ProofCanvas.mountAudit(auditBody,project,recordFor(state.activeId),page=>{navigate(page);render();remember();},{rememberReview:rememberTargetReview},auditRecord);
     if(state.page==='reasoning')paperFlow.restore(project);
-    if(manualInputPage()){mountManualInputs();}else if(readingPaper()){
-      const doc=selectedDocument();
-      ReadExtract.mount(root.querySelector('#read-extract-slot'),{
-        doc,docs:project.documents,owner:project.id,page:documentPage(doc),state,start:startInput,save:remember,
-        pageChanged:n=>sourcePages.set(doc.id,n),markdown:markdownView,math:renderMath,
-        request:modelRequest,pdfData,settings:connectionDialog,configureAI:()=>configureAI('draft'),otherSource:showSource,
-        changeDoc:id=>{project.selectedDocument=id;reading++;render();remember();},
-        changeMode:()=>{state.documentTab='manual';render();remember();},
-        review:reader=>paperFlow.confirm(reader,project)
-      });
-    }else if(state.page==='documents')annotateDraft();
+    if(manualInputPage()||readingPaper()){
+      mountPreparation();
+      const status=root.querySelector('[data-read-status]');if(status)status.textContent=readStatus;
+    }
+    else if(state.page==='documents')annotateDraft();
     if((state.page!=='runs'||project.irKeys?.[state.activeId])&&['runs','modeling','derivation','overview'].includes(state.page)&&state.activeId&&!(isExample()&&state.activeId===exampleRun.id)&&!irViews.has(irIdentity(project,state.activeId))){
       const owner=project,run=state.activeId;
       queueMicrotask(()=>{if(owner===project&&run===state.activeId)loadIR(owner,run,!owner.irKeys?.[run]);});
@@ -2495,6 +2489,7 @@
   }
   /** Clear the editor state once its contents have been frozen or discarded. @returns {void} */
   function clearDraft(){
+    if(state.readingNotes?.versions?.length)project.savedModelVersions=structuredClone(state.readingNotes.versions);
     state.readingNotes=null;
     state.paperReview=null;state.inputDraft={model:'',assumptions:'',analysis:'',goal:''};state.draftRefs={};state.draftNote='';state.draftSource='Manual input';state.draftStarted=false;state.reviewing=false;
   }
@@ -2550,7 +2545,7 @@
     /** @type {Object} New project uses an immutable ID independent of the display name. */
     if(projectDraft.mode==='paper'){
       if(!projectDraft.file){
-        projectDraft.message='Choose a paper PDF to continue.';render();
+        projectDraft.message='Choose a paper or manuscript to continue.';render();
         root.querySelector('#project-paper').focus();return;
       }
       void importPaperProject(projectDraft.file,name);return;
@@ -2610,7 +2605,7 @@
   },true);
   root.addEventListener('click',async event=>{
     if(event.target.closest('#proof-studio,#av-target-audit'))return;
-    if(event.target.closest('.av-model-open')){ReadExtract.choose();return;}
+    const prepAction=event.target.closest('[data-prepare-action]');if(prepAction){ReadExtract.action(prepAction.dataset.prepareAction);return;}
     const sourceOpen=event.target.closest('[data-source-open]');
     if(sourceOpen){
       const doc=project.documents?.find(d=>d.id===sourceOpen.dataset.sourceOpen);
@@ -2826,7 +2821,7 @@
       if(button.dataset.record&&state.page==='resources')openProject(projects.find(item=>item.id==='example'));
       if(button.dataset.record){selectRun(Number(button.dataset.record));state.runTab=button.dataset.page==='compare'?'compare':'summary';state.modelTab='model';}
       if(button.dataset.page==='documents'&&(button.classList.contains('navrow')||state.page==='sources')&&!selectedDocument())state.documentTab='manual';
-      if(button.dataset.page==='documents'&&selectedDocument()?.unit==='Page'&&state.documentTab==='extract')state.documentTab='pdf';
+      if(button.dataset.page==='documents'&&selectedDocument()&&state.documentTab==='extract')state.documentTab='pdf';
       if(button.dataset.page==='modeling')state.reviewing=false;
       navigate(button.dataset.page==='compare'?'runs':button.dataset.page);
     }
@@ -2995,7 +2990,7 @@
     const target=projects.find(p=>p.id===targetParams.get('project'));
     if(target){
       openProject(target);
-      if(state.documentTab==='extract'&&selectedDocument()?.unit==='Page')state.documentTab='pdf';
+      if(state.documentTab==='extract'&&selectedDocument())state.documentTab='pdf';
       navigate('documents');
     }
   }

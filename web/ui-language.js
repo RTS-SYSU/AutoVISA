@@ -194,6 +194,22 @@ Loading original page…|正在加载原始页面…
 Source text|来源文本
 Proof inputs|证明输入
 Model preparation|模型准备
+Current model|当前模型
+Processors, tasks, scheduling rules or assumptions…|处理器、任务、调度规则或假设…
+Paper or manuscript|论文或文稿
+Describe your model or add a manuscript.|描述你的模型或导入文稿。
+Choose a paper or manuscript to continue.|请选择论文或文稿。
+Describe system|描述系统
+Model selector|模型选择器
+Version history|版本历史
+Automatic|自动识别
+Extract from text|从文本提取
+Extract from manuscript|从文稿提取
+Manuscript|文稿
+Confirm model|确认模型
+Scheduling rules|调度规则
+Apply|应用
+Add document|添加文档
 Description|手动描述
 Rules|规则
 Analysis & claims|分析与命题

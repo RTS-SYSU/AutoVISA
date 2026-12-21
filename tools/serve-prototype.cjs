@@ -19,6 +19,9 @@ const root = path.resolve(__dirname, "../web");
 /** @type {number} Optional local port, independent from the existing backend. */
 const port = Number(process.argv[process.argv.indexOf("--port") + 1]) || 8769;
 let hostedRequests = 0;
+// A local console can request a transient copy of the active input. No file,
+// model credentials, prompts or project database access are exposed.
+const inspection={until:0,latest:null};
 /**
  * Map a request to a prototype resource, keeping the rest of the repository private.
  * @param {import('node:http').IncomingMessage} request Local browser request.
@@ -45,6 +48,20 @@ function serve(request, response, auth, site, workspaces) {
   if (route.startsWith('/api/')) {
     const dispatch = () => {
       if (route.startsWith('/api/workspace/') && workspaces) return workspaces(request, response, route, session.user.id);
+      if (route==='/api/input/inspection'&&!site) {
+        const {respond,readJson}=require('./input-bridge.cjs');
+        const enabled=Date.now()<inspection.until;
+        if(request.method==='GET')return respond(response,200,{enabled});
+        if(!enabled||request.method!=='POST'||request.headers.origin!=='http://'+request.headers.host)
+          return respond(response,403,{error:'disabled'});
+        return readJson(request,1500000).then(data=>{
+          if(inspection.until<=Date.now()||data.packet?.format!=='av.input-handoff/1'||data.packet.authority!=='candidate_only'||
+             typeof data.name!=='string'||!Array.isArray(data.packet.review)||!Array.isArray(data.packet.notes))
+            return respond(response,400,{error:'invalid_snapshot'});
+          inspection.latest={...data,received:new Date().toISOString()};
+          respond(response,200,{ok:true});
+        },e=>respond(response,e.status||400,{error:'invalid_snapshot'}));
+      }
       if (route.startsWith('/api/input/')) return require('./input-bridge.cjs').serveSelection(request, response, route, site?.origin || 'http://' + request.headers.host);
       if (route === '/api/canvas-proof') return serveCanvasProof(request, response, port);
       if (route === '/api/proof-tools/status') return serveProofToolStatus(request, response);
@@ -75,7 +92,7 @@ function serve(request, response, auth, site, workspaces) {
   }
   /** @type {Object<string,string>} Only the workspace and its local document readers are served. */
   const assets = {
-    "/paper-model.js":"paper-model.js", "/input-picker.js":"input-picker.js", "/input-picker.css":"input-picker.css",
+    "/model-preparation.js":"model-preparation.js", "/paper-model.js":"paper-model.js", "/input-picker.js":"input-picker.js", "/input-picker.css":"input-picker.css",
     "/login":"login.html", "/login.js":"login.js", "/workspace-storage.js":"workspace-storage.js",
     "/appearance.js":"appearance.js", "/ui-language.js":"ui-language.js", "/ui-language.css":"ui-language.css",
     "/analysis-contract.js":"analysis-contract.js",
@@ -129,7 +146,7 @@ async function start() {
   server.listen(port, "127.0.0.1", async () => {
     console.log(`AutoVISA workspace: ${site?.origin || `http://127.0.0.1:${port}`}/ (accounts: ${connectionString?"PostgreSQL":"SQLite"})`);
     if(adminPort){
-      try {admin=await require('./input-admin.cjs').listen(adminPort,auth.localOperator,{workspacePort:port});}
+      try {admin=await require('./input-admin.cjs').listen(adminPort,auth.localOperator,{workspacePort:port,inspection});}
       catch {console.error('Input developer console could not start. Check the admin port.');process.exitCode=1;server.close();}
     }
   });

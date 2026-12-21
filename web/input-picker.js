@@ -88,6 +88,35 @@
     const m=s.match(/^(?:the system has ([1-9]\d{0,5}) processors|系统有\s*([1-9]\d{0,5})\s*个处理器)$/i);
     return m?{cores:Number(m[1]||m[2])}:sentences.find(([re])=>re.test(s))?.[1]||{};
   }
+  function paperText(body,requested='auto'){
+    const rows=[];
+    for(const line of body.trim().split(/\r?\n/)){
+      if(!line.trim())continue;
+      const parts=line.split(/(?<=[.。])(?:\s+|(?=[\u3400-\u9fff]))/);
+      for(const part of parts){
+        const raw=part.trim();if(!raw)continue;
+        const s=raw.replace(/[.。]$/,'').trim();
+        const change=s.match(/^(?:switch(?: the policy)? to|change (?:the )?(?:scheduler|policy) to|改用|改为|将调度策略改为)\s*(EDF|FP|fixed[- ]priority|固定优先级)(?: scheduling|调度)?$/i);
+        let values=literal(s);
+        if(change)values={policy:/^edf$/i.test(change[1])?'policy.edf@1':'policy.fp@1'};
+        else if(/^(?:(?:global )?EDF(?: scheduling)?|最早截止期优先|(?:全局)?\s*EDF(?:\s*调度)?)$/i.test(s))values={policy:'policy.edf@1'};
+        else if(/^(?:FP|fixed[- ]priority(?: scheduling)?|固定优先级调度)$/i.test(s))values={policy:'policy.fp@1'};
+        else if(/^(?:sporadic tasks|偶发任务)$/i.test(s))values={arrival:'arrive.sporadic@1'};
+        else if(/^(?:periodic tasks|周期任务)$/i.test(s))values={arrival:'arrive.periodic@1'};
+        else if(/^(?:uniform multiprocessor|异速多处理器)$/i.test(s))values={rate:'uniform@1'};
+        else if(/^(?:fully preemptive|完全抢占)$/i.test(s))values={preemption:'preempt.full@1'};
+        // "Global" is stronger than priority alone. Retain its placement semantics.
+        const global=/\bglobal\b|全局/.test(s.toLowerCase())&&values.policy;
+        const named=s.match(/^(?:we (?:use|consider)|the system (?:has|uses)) (?:a )?([1-9]\d{0,4})[- ](?:core|processor)(?: system| platform|s)?$/i)||
+          s.match(/^([1-9]\d{0,4})\s*(?:核|个处理器)(?:系统|平台)?$/);
+        if(named)values={cores:Number(named[1])};
+        const type=requested!=='auto'?requested:values.policy||values.preemption||/^(?:scheduling|rules?|调度规则|调度策略)\b/i.test(s)?'scheduler':
+          values.sharing||values.suspension||/^(?:we assume|assume|assumptions?\b|假设|不考虑|忽略|每个作业最多)/i.test(s)?'global':'model';
+        rows.push({raw,values,replace:!!change,type,global:!!global});
+      }
+    }
+    return rows;
+  }
   // A suggestion needs both a registered choice and a literal cue in the source.
   // Cue checks are deliberately conservative. Free-form ambiguity stays editable.
   const cues=[
@@ -182,7 +211,7 @@
   function sourceFacts(entries,docs){
     const facts=[],texts=new Map();
     for(const e of entries){
-      if(!['model','scheduler','global','unscoped'].includes(e.type)||e.inputSelection||e.sourceEdited||e.targets?.length||e.note)continue;
+      if(e.prepared||!['model','scheduler','global','unscoped'].includes(e.type)||e.inputSelection||e.sourceEdited||e.targets?.length||e.note)continue;
       const ev=e.paperEvidence;
       if(ev&&(ev.changed||ev.body!==e.body||ev.type!==e.type))continue;
       // A contribution-level citation can refer to a different passage.
@@ -241,7 +270,7 @@
     }
     return {added,conflicts};
   }
-  if(typeof module!=='undefined'&&module.exports){module.exports={guidedFacts,catalogue,supports,valuesFor,literal,mapping,sourceFacts,proposals,matchClaim,matchRows,candidateFacts};return;}
+  if(typeof module!=='undefined'&&module.exports){module.exports={paperText,guidedFacts,catalogue,supports,valuesFor,literal,mapping,sourceFacts,proposals,matchClaim,matchRows,candidateFacts};return;}
 
   async function request(type,selection){
     const init=selection?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(selection)}:{};
@@ -257,7 +286,7 @@ const esc=v=>String(v??'').replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&
 const ico=name=>'<i aria-hidden="true" data-lucide="'+name+'"></i>';
 const graphics=()=>window.lucide?.createIcons({attrs:{width:16,height:16,'stroke-width':1.7}});
 const labs={
-  model:['系统模型','System model'],rules:['规则','Rules'],assumptions:['假设','Assumptions'],
+  model:['系统模型','System model'],rules:['调度规则','Scheduling rules'],assumptions:['假设','Assumptions'],
   activeSet:['活跃作业','Active jobs'],
   'activeReady@1':['只计就绪作业','Ready jobs only'],
   'activePending@1':['计入所有已到达但未完成的作业','All arrived, unfinished jobs'],
@@ -291,16 +320,13 @@ const labs={
 };
 const text=k=>labs[k]?L(...labs[k]):String(k);
 const groups={
- template:['模板','Templates','panels-top-left',['template']],
- platform:['处理器与时间','Platform & time','cpu',['rate','cores','unit']],
- task:['任务模型','Task model','network',['arrival','deadline']],
- job:['作业执行','Job execution','blocks',['body','order']],
- rules:['调度规则','Scheduling','git-branch',['policy','preemption','tie','dispatch','work']],
- ready:['就绪与资源','Readiness & resources','list-tree',['readiness','sharing','suspension']],
- assumption:['附加假设','Assumptions','list-checks',['assumption']]
+ template:['模板','Template','panels-top-left',['template']],
+ model:['系统模型','System model','boxes',['rate','cores','unit','arrival','deadline','body']],
+ rules:['调度规则','Scheduling rules','git-branch',['policy','preemption','tie','dispatch','work','order','readiness']],
+ assumption:['假设','Assumptions','list-checks',['sharing','suspension','assumption']]
 };
 const gname=g=>L(...groups[g]);
-const byKey=k=>['coreUse','pairing','activeSet','boundary'].includes(k)?'platform':Object.keys(groups).find(g=>groups[g][3].includes(k))||'assumption';
+const byKey=k=>['coreUse','pairing','boundary'].includes(k)?'rules':Object.keys(groups).find(g=>groups[g][3].includes(k))||'assumption';
 
 const explain={
  'uniform@1':['sₚ 只随处理器而定，可同速。留空核数时保留 m ≥ 1。','Speed depends only on the core. Equal speeds are allowed. Leave the count blank for m ≥ 1.'],
@@ -392,7 +418,7 @@ function reason(c,v,k,x){
   return L('与当前任务或附加假设不兼容。','Incompatible with this task or assumption.');
 }
 const btn=(attr,body,cls='',extra='')=>`<button type="button" ${attr} class="${cls}" ${extra}>${body}</button>`;
-function open(host,original,commit,group='task',entries=[],source=[]){
+function open(host,original,commit,group='template',entries=[],source=[],summaryModel=null){
   if(host.querySelector('dialog.av-picker[open]'))return;
   const d=document.createElement('dialog');
   d.className='rx-dialog av-picker';d.setAttribute('data-i18n-ignore','');d.setAttribute('aria-labelledby','av-picker-title');
@@ -432,7 +458,7 @@ function open(host,original,commit,group='task',entries=[],source=[]){
     }));
   }
   let presets={},given=new Set(),chosen=new Set();
-  let c,v={},busy=false,stale=false,refreshRequired=false,loading=true,numeric='',tab=Object.hasOwn(groups,group)?group:'task',summary=false;
+  let c,v={},busy=false,stale=false,refreshRequired=false,loading=true,numeric='',tab=Object.hasOwn(groups,group)?group:'model',summary=false;
   let error='',custom='',scope='',kind='global',adding=false,invalid=false;
   function choice(k,x){
     const fixed=template(c,v),on=(fixed[k]||v[k])===x;
@@ -453,7 +479,7 @@ function open(host,original,commit,group='task',entries=[],source=[]){
       `<div class="av-options ${['template','readiness','body','arrival','assumption'].includes(k)?'av-list':''}">${[...c.axes[k]].sort((a,b)=>index(a)-index(b)).map(x=>choice(k,x)).join('')}</div>`;
     return `<section class="av-field"><div class="av-key"><h3>${text(k)}</h3>${clear}</div>${items}</section>`;
   }
-  function guide(){
+  function guide(tab){
     if(!v.rate||!c.guidance)return '';
     const question=(key,body)=>{
       const answer=field(key);
@@ -467,9 +493,9 @@ function open(host,original,commit,group='task',entries=[],source=[]){
     const pair=question('pairing',L('两个作业都能执行。高优先级作业一定要分到更快的核吗？','Both jobs can run. Must the higher-priority job get the faster core?'));
     const active=v.coreUse==='fastest@1'?question('activeSet',L('一个作业已释放但正在等锁。判断活跃作业数时，它算在内吗？','A released job is waiting for a lock. Does it count as active when choosing cores?')):'';
     const deferred=question('boundary',L('快核速度为 3，剩余工作为 1。可以在 1/3 个时隙后立刻改派吗？','At speed 3 with 1 unit left, can the next job start after ⅓ of a tick?'));
-    return '<div class="av-guidance"><p>'+L('不确定时可留空。选择“不限制”会明确允许两种安排。','Leave unknowns blank. No preference explicitly allows either arrangement.')+'</p>'+
-      (v.cores===1&&!v.coreUse&&!v.pairing?'':use+pair+active)+
-      '<details class="av-later" '+(v.boundary?'open':'')+'><summary>'+L('准备映射到 Prosa 时再确定','For Prosa mapping')+'</summary>'+deferred+'</details></div>';
+    if(tab==='assumption')return active&&v.cores!==1?'<div class="av-guidance">'+active+'</div>':'';
+    return '<div class="av-guidance">'+(v.cores===1&&!v.coreUse&&!v.pairing?'':use+pair)+
+      '<details class="av-later" '+(v.boundary?'open':'')+'><summary>'+L('改派时机','Redispatch timing')+'</summary>'+deferred+'</details></div>';
   }
   function customEntry(){
     const question=L('自定义条目','Custom entry');
@@ -482,17 +508,18 @@ function open(host,original,commit,group='task',entries=[],source=[]){
   function options(){
     const help={
       template:L('模板会预填一组规则。也可跳过模板，逐项选择。','Templates supply a set of rules. You can choose individual settings instead.'),
-      platform:L('时隙长度决定数值的单位。未知时留空。','The tick length sets the time scale. Leave it open if unknown.'),
-      task:L('任务 τᵢ 定义作业的释放规律。Tᵢ 表示周期或间隔，Dᵢ 是相对截止期，Cᵢ 是串行作业的执行需求上界。仅选择适用于全部任务的条件。',
-        'Task τᵢ defines a stream of jobs. Tᵢ is the period or gap, Dᵢ the relative deadline and Cᵢ the execution bound for sequential jobs. Select only shared constraints.'),
-      job:L('Jᵢ,ₖ 是任务 τᵢ 的第 k 次释放。先后约束与单个作业能否并行执行分别设置。','Jᵢ,ₖ is release k of τᵢ. Job order and parallelism within a job are separate choices.'),
-      rules:L('先确定优先级和抢占方式，其他规则可按需补充。','Choose priority and preemption. Add other rules when needed.'),
-      ready:L('按前驱、挂起与资源条件决定可选规则。','Choices depend on precedence, suspension and resources.'),
+      model:L('仅选择适用于整个系统的条件。可暂时留空。','Choose shared constraints only. Leave unknowns open.'),
+      rules:L('从优先级和抢占方式开始，按需补充其他规则。','Start with priority and preemption. Add other rules as needed.'),
       assumption:L('勾选项会加入全系统假设草稿。未选中表示暂不确定。','Selections become draft assumptions for the system. Unchecked conditions remain unspecified.')
     };
     const list=Object.entries(presets).map(([j,pair])=>btn('data-preset="'+esc(j)+'"','<span class="av-box">'+(chosen.has(j)?ico('check'):'')+'</span>'+L(...pair),'av-option','aria-pressed="'+chosen.has(j)+'"')).join('');
-    return `<h2>${gname(tab)}</h2><p>${help[tab]}</p>${groups[tab][3].map(field).join('')}
-      ${tab==='platform'?guide():''}
+    const section=(cn,en,keys)=>'<div class="av-field-set"><h4>'+L(cn,en)+'</h4>'+keys.map(field).join('')+'</div>';
+    const body=tab==='model'?section('平台与时间','Platform & time',['rate','cores','unit'])+
+      section('任务模型','Task model',['arrival','deadline'])+section('作业与执行','Jobs & execution',['body']):
+      tab==='rules'?section('优先级与抢占','Priority & preemption',['policy','preemption','tie'])+
+      guide(tab)+section('就绪与派发','Readiness & dispatch',['readiness','order','dispatch','work']):
+      (tab==='assumption'?guide(tab):'')+groups[tab][3].map(field).join('');
+    return '<h2>'+gname(tab)+'</h2><p>'+help[tab]+'</p>'+body+`
       ${tab==='assumption'?'<section class="av-field"><h3>'+L('常用条件草稿 · 可多选','Draft conditions · select any')+'</h3><div class="av-options av-list">'+list+'</div></section>':''}${customEntry()}`;
   }
 
@@ -500,6 +527,9 @@ function open(host,original,commit,group='task',entries=[],source=[]){
     const meta={...snapshot(c,v),selection:{values:v}};
     const parts=Object.keys(buckets).map(k=>{
       let content=rows(meta,k,true);
+      for(const x of summaryModel?.parts?.[k]||[]){
+        if((x.ids.length||x.entry)&&!x.entry?.inputPreset)content+='<p>'+esc(x.body)+'</p>';
+      }
       if(k==='assumptions')for(const j of chosen)content+=`<p>${esc(L(...presets[j]))}</p>`;
       if((k==='model'&&kind==='model'||k==='rules'&&kind==='scheduler'||k==='assumptions'&&['global','unscoped'].includes(kind))&&custom.trim())
         content+=`<p>${esc(custom.slice(0,140))}${custom.length>140?'…':''}</p>`;
@@ -521,11 +551,11 @@ function open(host,original,commit,group='task',entries=[],source=[]){
     const expanded=retain&&q('.av-later')?.open;
     const y=retain?q('.av-middle')?.scrollTop||0:0;
     const right=retain?q('.av-live')?.scrollTop||0:0;
-    const title=original?L('更改模型','Change model'):L('选择模型','Select model');
+    const title=original?L('模型选择器','Model selector'):L('模型选择器','Model selector');
     const tabs=Object.keys(groups).map(k=>btn('data-group="'+k+'"',ico(groups[k][2])+gname(k),'','aria-pressed="'+(tab===k&&!summary)+'"')).join('');
     const mobile=Object.keys(groups).map(k=>`<option ${tab===k?'selected':''} value="${k}">${gname(k)}</option>`).join('');
     const close=L('关闭','Close');
-    d.innerHTML=`<form><header><h2 id="av-picker-title">${ico('sliders-horizontal')}${title}${c?' · R'+c.revision:''}</h2>${btn('data-dismiss',ico('x'),'','aria-label="'+close+'"')}</header>
+    d.innerHTML=`<form><header><h2 id="av-picker-title">${ico('sliders-horizontal')}${title}</h2>${btn('data-dismiss',ico('x'),'','aria-label="'+close+'"')}</header>
       <p role="status" data-pick-note>${loading?L('正在读取模型…','Loading models…'):stale?L('库版本已更新。原选择保留在草稿中，重新选择后才会替换。','Library changed. The old selection stays in the draft until replaced.'):''}</p>
       ${c?`<fieldset class="av-pick-body ${summary?'av-peek':''}"><nav aria-label="${title}">${tabs}</nav>
         <div class="av-small-nav"><select name="group" aria-label="${title}">${mobile}</select>${btn('data-summary',summary?L('返回','Back'):L('查看已选','Summary'),'av-text')}</div>
@@ -630,7 +660,7 @@ function open(host,original,commit,group='task',entries=[],source=[]){
       let result=original&&!stale?{clear:true}:null;
       if(Object.keys(v).length){
         const meta=await checkedSelection(c,v);
-        result={body:describe(c,v),meta:{...meta,origins:origins(),reviewedSources:source.filter(f=>!conflicts.includes(f.field)||considered.has(f.field))}};
+        result={body:describe(c,v),meta:{...meta,globalPolicy:original?.globalPolicy===(v.policy||meta.fixed.policy)?original?.globalPolicy:null,origins:origins(),reviewedSources:source.filter(f=>!conflicts.includes(f.field)||considered.has(f.field))}};
       }
       if(!d.open||!host.isConnected)return;
       const notes=Array.from(chosen).filter(j=>!given.has(j)).map(j=>({type:'global',body:L(...presets[j]),inputPreset:j}));
@@ -693,6 +723,7 @@ async function autoFill(original,d,mir,other){
   if(!Object.keys(added).length)return {conflicts};
   const v={...current,...added},meta=await checkedSelection(c,v);
   meta.origins={...original?.origins};
+  if(original?.globalPolicy===v.policy)meta.globalPolicy=v.policy;
   for(const [field,value] of Object.entries(added)){
     meta.origins[field]={mode:'paper',value,sources:source.filter(f=>f.field===field&&f.value===value)};
   }
@@ -705,6 +736,29 @@ async function rematch(d,mir){
   const claims=matchRows(c,mir.claims,d.units.join('\n'));
   return {...mir,claims,lookup:'ready',matchVersion:2,suppressed:false};
 }
+// Resolve complete statements only. Unrecognized clauses are never discarded.
+async function describeText(original,body,requested='auto'){
+  const parsed=paperText(body,requested);
+  if(!parsed.some(x=>Object.keys(x.values).length))return {rows:parsed};
+  const c=catalogue(await request('choices'));
+  if(original&&!currentPacket(original.selection,c))throw Error('stale');
+  const current=original?.selection.values||{};
+  const base={...current};
+  for(const row of parsed)if(row.replace)for(const k in row.values){delete base[k];}
+  const facts=parsed.flatMap(row=>Object.entries(row.values).map(([field,value])=>({field,value})));
+  const {added,conflicts}=proposals(c,base,facts);
+  const v={...current,...added},known={...v,...template(c,v)};
+  const rows=parsed.filter(row=>!Object.keys(row.values).length||Object.entries(row.values).some(([k,x])=>known[k]!==x));
+  if(!supports(c,v))return {rows:parsed,conflicts:facts.map(f=>f.field)};
+  const globalPolicy=parsed.find(row=>row.global&&row.values.policy===known.policy)?.values.policy;
+  if(!Object.keys(added).length&&!globalPolicy)return {rows,conflicts};
+  const meta=await checkedSelection(c,v);
+  meta.globalPolicy=globalPolicy||(original?.globalPolicy===known.policy?known.policy:null);
+  meta.origins={...original?.origins};
+  for(const [field,value] of Object.entries(added))meta.origins[field]={mode:'manual',value,sources:[]};
+  meta.reviewedSources=original?.reviewedSources||[];
+  return {meta,rows,conflicts};
+}
 const mathRequest=(selection,evidence,revision)=>request('selection',{format:'av.math-request/1',selection,evidence,revision:revision??0});
-window.AutoVISAInput={open,rows,guidedFacts,sourceFacts,autoFill,rematch,display,mathRequest};
+window.AutoVISAInput={open,describeText,paperText,conditions,text,byKey,rows,guidedFacts,sourceFacts,autoFill,rematch,display,mathRequest};
 })();
