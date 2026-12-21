@@ -4,10 +4,53 @@
   const paper=typeof module!=='undefined'&&module.exports?require('./paper-model.js'):window.AutoVISAPaperModel;
   const template=(c,v)=>Object.hasOwn(c.templates,v.template)?c.templates[v.template]:{};
   const fits=(row,v)=>Object.entries(row).every(([k,x])=>!(k in v)||x===v[k]);
+  // Optional overlay keeps the existing catalogue and old paper anchors replayable.
+  function catalogue(data){
+    const c=data.extended,g=data.guidance;
+    const base={...c,revision:data.revision??0};
+    if(g?.format!=='av.guidance/1')return base;
+    return {...base,guidance:g,axes:{...c.axes,...g.axes}};
+  }
+  function guidedFacts(d,mir=d.semanticDraft){
+    if(mir?.suppressed||mir?.lookup!=='ready'||mir.format!=='av.project-mir/1'||!Array.isArray(mir.claims)||!Array.isArray(d.units))return [];
+    const text=d.units.join('\n'),facts=[],seen=new Set();
+    for(const r of mir.claims){
+      if(r.scope!=='system'||!Array.isArray(r.anchor)||!wholeSentence(text,...r.anchor,r.quote))continue;
+      const q=paper.clean(r.quote).toLowerCase(),loc=d.id+':'+r.anchor.join(':');
+      if(/\b(?:not|no longer|instead|experiment|example|baseline|comparison|theorem|lemma|except|unless|some|may|might|unrelated|dynamic|variable|assuming|if|alternative|different policy|variant)\b|试验|基线|并非|不采用|例如/.test(q))continue;
+      const add=(field,value)=>{
+        if(seen.has(field+loc))return;
+        seen.add(field+loc);
+        facts.push({field,value,loc,quote:r.quote,scope:'system_and_all_tasks',
+          entry:'guided:'+mir.document+':'+loc+':'+field,rule:'guided-paper/1',
+          release:mir.publication.revision,catalog:mir.catalog});
+      };
+      if(/^(uniformity|platform|processor|speed|machine|processor_model|platform_model)$/.test(r.facet)&&
+         /\buniform multiprocessors?\b/.test(q)&&
+         /only difference.*rate at which they can execute work|(?:we (?:consider|use|assume)|system (?:runs on|uses)) (?:an? )?uniform multiprocessor\b/.test(q)&&
+         !/\b(?:or|compared|other|time.varying)\b/.test(q.replace('speed or computing capacity','speed')))add('rate','uniform@1');
+      // A system-wide rule may include an explicit underload guard. Never lift
+      // a local extraction alone. The guard is part of fastest@1 itself.
+      if(r.category!=='rules'||!['processor_assignment','work_conservation','core_assignment','underload_dispatch','dispatch','placement'].includes(r.facet))continue;
+      if(/\b(?:greater|higher)[- ]priority jobs (?:execute|run) on (?:the )?faster (?:processors|cores)\b/.test(q)
+        &&!r.guard&&!/\b(?:only|provided|outside|during|except|or)\b/.test(q))add('pairing','faster@1');
+      if(/\bwhen there are fewer active jobs than processors,? (?:the )?jobs (?:execute|run) on (?:the )?fastest processors\b/.test(q)
+        &&!r.guard&&!/\b(?:only|provided|outside|during|or)\b/.test(q))add('coreUse','fastest@1');
+    }
+    return facts.some(f=>f.field==='rate')?facts:[];
+  }
+  function currentPacket(s,c){
+    return !!s&&s.catalog===c.id&&s.scope==='system_and_all_tasks'&&
+      (s.format==='av.selection/2'&&!s.values?.rate||
+       s.format==='av.selection/3'&&s.capabilities===c.guidance?.id&&!!s.values?.rate)&&supports(c,s.values);
+  }
   function supports(c,v){
     if(!v||typeof v!=='object'||Array.isArray(v))return false;
     if(!Object.keys(v).every(k=>k==='cores'?Number.isSafeInteger(v[k])&&v[k]>0:
         Object.hasOwn(c.axes,k)&&c.axes[k].includes(v[k])))return false;
+    const spec=c.guidance;
+    if(spec?.exclusive.some(pair=>pair.every(k=>k in v))||
+       Object.entries(spec?.requires||{}).some(([k,req])=>k in v&&Object.entries(req).some(([dep,x])=>v[dep]!==x)))return false;
     const fixed=template(c,v);
     if(!fits(fixed,v))return false;
     const effective={...v,...fixed};
@@ -158,7 +201,7 @@
         facts.push({field,value,entry:e.id,loc,quote,scope:'system_and_all_tasks',rule:ev?.scope?'verified-cue/1':'literal/1',release:ev?.release??null});
       }
     }
-    return facts.concat(docs.flatMap(d=>candidateFacts(d)));
+    return facts.concat(docs.flatMap(d=>candidateFacts(d).concat(guidedFacts(d))));
   }
   function proposals(c,current,facts){
     const groups=new Map(),known={...current,...template(c,current)};
@@ -169,9 +212,12 @@
       values.get(f.value).push(f);
     }
     const added={},conflicts=[];
-    for(const [k,values] of groups){
+    // Providers and source order can vary. Always resolve prerequisites first.
+    const rank=k=>Object.keys(c.guidance?.requires[k]||{}).length;
+    for(const [k,values] of [...groups].sort(([a],[b])=>rank(a)-rank(b))){
+      if(c.guidance?.requires[k]&&!Object.entries(c.guidance.requires[k]).every(([dep,x])=>(current[dep]||added[dep])===x))continue;
       const [value]=values.keys();
-      if(values.size!==1||k in known&&known[k]!==value||!supports(c,{...current,[k]:value})){
+      if(values.size!==1||k in known&&known[k]!==value||!supports(c,{...current,...(c.guidance?.requires[k]?added:{}),[k]:value})){
         conflicts.push(k);continue;
       }
       if(!(k in known))added[k]=value;
@@ -195,7 +241,7 @@
     }
     return {added,conflicts};
   }
-  if(typeof module!=='undefined'&&module.exports){module.exports={supports,valuesFor,literal,mapping,sourceFacts,proposals,matchClaim,matchRows,candidateFacts};return;}
+  if(typeof module!=='undefined'&&module.exports){module.exports={guidedFacts,catalogue,supports,valuesFor,literal,mapping,sourceFacts,proposals,matchClaim,matchRows,candidateFacts};return;}
 
   async function request(type,selection){
     const init=selection?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(selection)}:{};
@@ -212,6 +258,17 @@ const ico=name=>'<i aria-hidden="true" data-lucide="'+name+'"></i>';
 const graphics=()=>window.lucide?.createIcons({attrs:{width:16,height:16,'stroke-width':1.7}});
 const labs={
   model:['系统模型','System model'],rules:['规则','Rules'],assumptions:['假设','Assumptions'],
+  activeSet:['活跃作业','Active jobs'],
+  'activeReady@1':['只计就绪作业','Ready jobs only'],
+  'activePending@1':['计入所有已到达但未完成的作业','All arrived, unfinished jobs'],
+  rate:['平台类型','Platform'],coreUse:['核选择','Core selection'],pairing:['作业分配','Job placement'],boundary:['改派时机','Redispatch'],
+  'uniform@1':['Uniform · 每核固定速度','Uniform · fixed speed per core'],
+  'fastest@1':['负载不足时使用最快的核','Use fastest cores under light load'],
+  'anyCore@1':['不按速度限制核选择','No speed preference'],
+  'faster@1':['高优先级作业使用更快的核','Faster cores for higher priority'],
+  'anyPair@1':['优先级不限制核速配对','No priority-to-speed constraint'],
+  'onTick@1':['只在时隙边界改派','At tick boundaries only'],
+  'immediate@1':['允许时隙中途完成即改派','Allow immediate redispatch'],
   template:['模型模板','Model template'], cores:['处理器核数','Processors'],unit:['每时隙时长','Duration of one tick'],
   body:['每次释放的执行结构','Execution per release'],arrival:['任务类型','Task type'],deadline:['相对截止期','Relative deadlines'],
   policy:['优先级规则','Priority policy'],preemption:['抢占方式','Preemption'],tie:['同级裁决','Tie-breaking'],
@@ -235,7 +292,7 @@ const labs={
 const text=k=>labs[k]?L(...labs[k]):String(k);
 const groups={
  template:['模板','Templates','panels-top-left',['template']],
- platform:['处理器与时间','Platform & time','cpu',['cores','unit']],
+ platform:['处理器与时间','Platform & time','cpu',['rate','cores','unit']],
  task:['任务模型','Task model','network',['arrival','deadline']],
  job:['作业执行','Job execution','blocks',['body','order']],
  rules:['调度规则','Scheduling','git-branch',['policy','preemption','tie','dispatch','work']],
@@ -243,9 +300,10 @@ const groups={
  assumption:['附加假设','Assumptions','list-checks',['assumption']]
 };
 const gname=g=>L(...groups[g]);
-const byKey=k=>Object.keys(groups).find(g=>groups[g][3].includes(k))||'assumption';
+const byKey=k=>['coreUse','pairing','activeSet','boundary'].includes(k)?'platform':Object.keys(groups).find(g=>groups[g][3].includes(k))||'assumption';
 
 const explain={
+ 'uniform@1':['sₚ 只随处理器而定，可同速。留空核数时保留 m ≥ 1。','Speed depends only on the core. Equal speeds are allowed. Leave the count blank for m ≥ 1.'],
  'global.edf@1':['普通串行作业，完全抢占，按截止期排序。','Fully preemptive EDF for sequential jobs.'],
  'global.fp@1':['普通串行作业，按任务固定优先级排序。','Sequential jobs with fixed task priorities.'],
  'graph.edf@1':['按截止期排序，派发时考虑前驱、锁和作业顺序。','EDF with precedence, locks and job order at dispatch.'],
@@ -261,7 +319,7 @@ const explain={
 };
 
 labs.assumption=['库中假设','Library assumption'];
-const buckets={model:['template','cores','unit','arrival','deadline','body'],rules:['policy','preemption','readiness','tie','dispatch','order','work'],assumptions:['sharing','suspension','assumption']};
+const buckets={model:['template','rate','cores','unit','arrival','deadline','body'],rules:['policy','coreUse','pairing','preemption','readiness','tie','dispatch','order','work','boundary'],assumptions:['activeSet','sharing','suspension','assumption']};
 const presetsFor=(entries,presets)=>new Set(entries.filter(e=>Object.hasOwn(presets,e.inputPreset)&&presets[e.inputPreset].includes(e.body)&&e.type==='global').map(e=>e.inputPreset));
 function display(v,names={}){
   if(typeof v==='number')return v+L(' 核',v===1?' core':' cores');
@@ -269,6 +327,11 @@ function display(v,names={}){
 }
 function conditions(v,simple){
   const list=[];
+  if(v.rate){
+    if(v.cores!==1&&(!v.coreUse||!v.pairing))list.push(L('处理器分配规则尚未指定','Open processor assignment rules'));
+    if(v.coreUse==='fastest@1'&&!v.activeSet)list.push(L('哪些作业计入活跃作业？','Which jobs count as active?'));
+    if(v.activeSet==='activePending@1'&&v.work==='work.busy@1'&&v.readiness!=='ready.pending@1')list.push(L('核实工作守恒使用的等待集合','Check which jobs count as waiting for work conservation'));
+  }
   if(v.template)list.push(L('模板预设同速单位核、空初态、零开销和全局迁移','Template assumes unit-speed cores, an empty initial state, zero overhead and global migration'));
   if(simple.includes(v.readiness)){
     const missing=[!v.body&&L('串行作业','sequential jobs'),!v.suspension&&L('无自挂起','no self-suspension'),!v.sharing&&L('无互斥锁','no mutexes')].filter(Boolean);
@@ -311,6 +374,7 @@ function rows(meta,bucket,inDialog=false){
   return cells.join('');
 }
 function reason(c,v,k,x){
+  if(k==='template'&&v.rate||k==='rate'&&v.template)return L('当前模板会附带单位核等条件。请先解除模板或清除平台。','Unit-core templates add assumptions. Detach the template or clear the platform first.');
   if(supports(c,{...v,[k]:x}))return '';
   const fixed=template(c,v);
   if(fixed[k])return L('由模板指定。解除绑定后可编辑。','Defined by the template. Detach it to edit.');
@@ -389,6 +453,24 @@ function open(host,original,commit,group='task',entries=[],source=[]){
       `<div class="av-options ${['template','readiness','body','arrival','assumption'].includes(k)?'av-list':''}">${[...c.axes[k]].sort((a,b)=>index(a)-index(b)).map(x=>choice(k,x)).join('')}</div>`;
     return `<section class="av-field"><div class="av-key"><h3>${text(k)}</h3>${clear}</div>${items}</section>`;
   }
+  function guide(){
+    if(!v.rate||!c.guidance)return '';
+    const question=(key,body)=>{
+      const answer=field(key);
+      const example='<p class="av-case">'+body+'</p>';
+      if(!v[key])return '<div class="av-guide">'+example+answer+'</div>';
+      const cited=applicable(key).length>0;
+      return '<details class="av-guide"><summary>'+text(key)+' · '+esc(display(v[key]))+
+        (cited?' <small>'+L('有原文依据','Source available')+'</small>':'')+'</summary>'+example+answer+'</details>';
+    };
+    const use=question('coreUse',L('两颗核速度为 3 和 1。只有一个活跃作业时，允许快核空闲吗？','Core speeds are 3 and 1. With one active job, may the fast core stay idle?'));
+    const pair=question('pairing',L('两个作业都能执行。高优先级作业一定要分到更快的核吗？','Both jobs can run. Must the higher-priority job get the faster core?'));
+    const active=v.coreUse==='fastest@1'?question('activeSet',L('一个作业已释放但正在等锁。判断活跃作业数时，它算在内吗？','A released job is waiting for a lock. Does it count as active when choosing cores?')):'';
+    const deferred=question('boundary',L('快核速度为 3，剩余工作为 1。可以在 1/3 个时隙后立刻改派吗？','At speed 3 with 1 unit left, can the next job start after ⅓ of a tick?'));
+    return '<div class="av-guidance"><p>'+L('不确定时可留空。选择“不限制”会明确允许两种安排。','Leave unknowns blank. No preference explicitly allows either arrangement.')+'</p>'+
+      (v.cores===1&&!v.coreUse&&!v.pairing?'':use+pair+active)+
+      '<details class="av-later" '+(v.boundary?'open':'')+'><summary>'+L('准备映射到 Prosa 时再确定','For Prosa mapping')+'</summary>'+deferred+'</details></div>';
+  }
   function customEntry(){
     const question=L('自定义条目','Custom entry');
     if(!adding)return btn('data-add',ico('plus')+question,'av-text');
@@ -410,6 +492,7 @@ function open(host,original,commit,group='task',entries=[],source=[]){
     };
     const list=Object.entries(presets).map(([j,pair])=>btn('data-preset="'+esc(j)+'"','<span class="av-box">'+(chosen.has(j)?ico('check'):'')+'</span>'+L(...pair),'av-option','aria-pressed="'+chosen.has(j)+'"')).join('');
     return `<h2>${gname(tab)}</h2><p>${help[tab]}</p>${groups[tab][3].map(field).join('')}
+      ${tab==='platform'?guide():''}
       ${tab==='assumption'?'<section class="av-field"><h3>'+L('常用条件草稿 · 可多选','Draft conditions · select any')+'</h3><div class="av-options av-list">'+list+'</div></section>':''}${customEntry()}`;
   }
 
@@ -435,6 +518,7 @@ function open(host,original,commit,group='task',entries=[],source=[]){
       (!selected&&!changed&&!custom.trim()&&(!original||stale))||!supports(c,v);
   }
   function render(retain=false){
+    const expanded=retain&&q('.av-later')?.open;
     const y=retain?q('.av-middle')?.scrollTop||0:0;
     const right=retain?q('.av-live')?.scrollTop||0:0;
     const title=original?L('更改模型','Change model'):L('选择模型','Select model');
@@ -450,6 +534,7 @@ function open(host,original,commit,group='task',entries=[],source=[]){
       <footer>${btn('data-reset',L('清空选择','Clear selections'),'av-text',c?'':'hidden')}${btn('data-dismiss',L('取消','Cancel'))}
       <button type="submit" data-pick-apply class="rx-save" disabled>${ico('check')}${L('应用到模型','Apply to model')}</button></footer></form>`;
     if(c){
+      if(expanded&&q('.av-later'))q('.av-later').open=true;
       live();q('.av-middle').scrollTop=y;q('.av-live').scrollTop=right;
       q('fieldset').disabled=busy;
     }
@@ -502,6 +587,9 @@ function open(host,original,commit,group='task',entries=[],source=[]){
       adding=true;kind=['rules','ready'].includes(tab)?'scheduler':tab==='assumption'?'global':'model';
     }else if('drop' in a){adding=false;custom='';scope='';}
     else return;
+    for(const [key,requires] of Object.entries(c.guidance?.requires||{})){
+      if(key in v&&Object.entries(requires).some(([dep,x])=>v[dep]!==x)){delete v[key];considered.add(key);}
+    }
     error='';render(true);
     if(a.field)q('[data-choice="'+CSS.escape(a.choice)+'"][data-field="'+a.field+'"]')?.focus({preventScroll:true});
     if('preset' in a)q('[data-preset="'+a.preset+'"]').focus({preventScroll:true});
@@ -520,6 +608,7 @@ function open(host,original,commit,group='task',entries=[],source=[]){
     if(el.name==='customCores'){
       considered.add('cores');numeric=el.value;invalid=!el.validity.valid||Boolean(numeric)&&!Number.isSafeInteger(el.valueAsNumber);
       if(numeric&&!invalid)v.cores=el.valueAsNumber;else delete v.cores;
+      const panel=q('.av-guidance');if(panel)panel.outerHTML=guide();
     }else if(el.name==='custom')custom=el.value;
     else if(el.name==='kind'){kind=el.value;q('[data-scope-row]').hidden=kind!=='unscoped';}
     else if(el.name==='scope')scope=el.value;
@@ -557,12 +646,12 @@ function open(host,original,commit,group='task',entries=[],source=[]){
   request('choices').then(data=>{
     if(!d.open)return;
     if(!data.extended||data.extended.format!=='av.choices/2'||!data.extended.supports.length)throw Error('catalog');
-    c={...data.extended,revision:data.revision??0};presets=c.draft_conditions||{};
+    c=catalogue(data);presets=c.draft_conditions||{};
     given=presetsFor(entries,presets);chosen=new Set(given);
     if(original){
       const stored=original.selection;
       const old=stored?.format==='av.selection/1'&&stored.catalog===data.id&&supports(data,stored.values);
-      const current=stored?.format==='av.selection/2'&&stored.catalog===c.id&&supports(c,stored.values);
+      const current=currentPacket(stored,c);
       stale=!(old||current)||stored.scope!=='system_and_all_tasks';
       if(!stale)v={...stored.values};
     }
@@ -579,20 +668,23 @@ function open(host,original,commit,group='task',entries=[],source=[]){
 }
 async function checkedSelection(c,v){
   const selection={format:'av.selection/2',catalog:c.id,scope:'system_and_all_tasks',values:v};
+  if(v.rate)Object.assign(selection,{format:'av.selection/3',capabilities:c.guidance.id});
   const data=await request('selection',selection);
   if((data.revision??0)!==c.revision||data.authority!=='candidate_only'||data.selection.catalog!==c.id||
     data.selection.format!==selection.format||data.selection.scope!==selection.scope||
     !fits(v,data.selection.values)||!fits(data.selection.values,v))throw Error('stale');
-  return {revision:c.revision,selection:data.selection,taskModel:data.taskModel,anchor:data.anchor,...snapshot(c,v)};
+  if(v.rate&&(data.symbolic?.anchor!==data.anchor||data.selection.capabilities!==c.guidance.id||!data.symbolic))throw Error('stale');
+  return {revision:c.revision,selection:data.selection,taskModel:data.taskModel,anchor:data.anchor,
+    ...(data.symbolic?{symbolic:data.symbolic}:{}),...snapshot(c,v)};
 }
 async function autoFill(original,d,mir,other){
-  const source=candidateFacts(d,mir);
+  const source=candidateFacts(d,mir).concat(guidedFacts(d,mir));
   if(!source.length)return {conflicts:[]};
   const data=await request('choices');
-  const c={...data.extended,revision:data.revision??0};
+  const c=catalogue(data);
   if(mir.catalog!==c.id||mir.publication.revision!==c.revision)throw Error('stale');
   const saved=original?.selection,current=saved?.values||{};
-  if(original&&(saved?.format!=='av.selection/2'||saved.catalog!==c.id||saved.scope!=='system_and_all_tasks'||!supports(c,current)))throw Error('stale');
+  if(original&&!currentPacket(saved,c))throw Error('stale');
   const fields=new Set(source.map(f=>f.field));
   const prior=original?.reviewedSources||[];
   const held=new Set(source.filter(f=>!(f.field in current)&&prior.some(p=>p.entry===f.entry&&p.quote===f.quote)).map(f=>f.field));
@@ -613,5 +705,5 @@ async function rematch(d,mir){
   const claims=matchRows(c,mir.claims,d.units.join('\n'));
   return {...mir,claims,lookup:'ready',matchVersion:2,suppressed:false};
 }
-window.AutoVISAInput={open,rows,sourceFacts,autoFill,rematch,display};
+window.AutoVISAInput={open,rows,guidedFacts,sourceFacts,autoFill,rematch,display};
 })();

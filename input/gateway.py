@@ -7,6 +7,7 @@ sys.path.insert(0,str(ROOT))
 
 from avinput.base import Invalid, need, parse, shape, encode
 from avinput.library import Library
+from avinput.guidance import build, capabilities
 from avinput.selection import catalog, preparation_catalog, project
 
 
@@ -26,7 +27,12 @@ def call(req,store,control=False,*,include_release=False):
     if op=="choices":
         shape(body,[])
         base=catalog(lib)
-        return {**base,"extended":preparation_catalog(lib,base),**metadata}
+        return {**base,"extended":preparation_catalog(lib,base),"guidance":capabilities(),**metadata}
+    if isinstance(body,dict) and body.get("format")=="av.selection/3":
+        symbolic=build(body,lib)
+        return {**metadata, "selection":body,"taskModel":symbolic["taskModel"],
+                "anchor":symbolic["anchor"],"symbolic":symbolic,
+                "pending":symbolic["open"],"authority":"candidate_only"}
     out=project(body,None,lib)
     # The browser gets a candidate plus a replay anchor. No guesses about
     # freeform notes, task identities, quantities or source confirmations.

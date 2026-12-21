@@ -378,6 +378,38 @@
       }
       return lines.join('\n');
     }
+    inputActions(){
+      const meta=this.notes.entries.find(x=>x.inputSelection)?.inputSelection;
+      const zh=document.documentElement.lang.startsWith('zh'),L=(a,b)=>zh?a:b;
+      const candidate=this.doc&&!this.a.manual&&window.AutoVISAInput?.guidedFacts(this.doc).find(x=>x.field==='rate');
+      const newRate=candidate&&!meta?.selection?.values?.rate&&!meta?.reviewedSources?.some(x=>x.entry===candidate.entry);
+      const pending=meta?.symbolic?.open?.length||meta?.symbolic?.deferred?.includes('activeSet');
+      const prompt=newRate?L('查看原文中的异速平台','Review uniform platform from paper'):
+        pending?L('补充平台规则','Review platform rules'):'';
+      if(!prompt&&!meta)return '';
+      return '<div class="av-row-actions" data-i18n-ignore>'+
+        (prompt?button('configure-platform',prompt,'cpu'):'')+
+        (meta?button('input-snapshot',L('导出模型输入','Export model input'),'download'):'')+'</div>';
+    }
+    exportInput(){
+      const meta=this.notes.entries.find(x=>x.inputSelection)?.inputSelection;
+      if(!meta)return;
+      const drafts=this.a.manual?[]:(this.a.docs||[]).filter(d=>d.semanticDraft?.format==='av.project-mir/1');
+      const values={...meta.selection.values,...meta.fixed};
+      const review=drafts.map(d=>{
+        const m=d.semanticDraft,view=window.AutoVISAPaperModel.summarize(m.claims,values,m.conflicts||[]);
+        return {document:m.document,publication:m.publication,claims:m.claims,fidelity:m.fidelity,modelReview:m.modelReview,
+          suppressed:!!m.suppressed,conflicts:m.conflicts,flags:view.panels.filter(g=>g.issues.size).map(g=>({topic:g.kind,issues:[...g.issues]})),
+          gaps:(m.gaps||[]).filter(g=>g.kind!=='catalog'||!Object.hasOwn(values,g.facet))};
+      });
+      const packet={format:'av.input-handoff/1',authority:'candidate_only',revision:meta.revision,
+        selection:meta.selection,taskModel:meta.taskModel,anchor:meta.anchor,symbolic:meta.symbolic,
+        origins:meta.origins,review,notes:this.notes.entries.filter(e=>!e.inputSelection).map(e=>({
+          type:e.type,body:e.body,scope:e.note,targets:e.targets,id:e.id,sources:e.sources,title:e.title}))};
+      const a=document.createElement('a');
+      a.href=URL.createObjectURL(new Blob([JSON.stringify(packet,null,2)],{type:'application/json'}));
+      a.download='autovisa-input.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+    }
     exportFile(){
       const link=document.createElement('a'),blob=new Blob([this.exportText()],{type:'text/markdown;charset=utf-8'});
       link.href=URL.createObjectURL(blob);link.download=(this.doc?.name||this.a.name).replace(/\.[^.]+$/,'')+'-analysis.md';
@@ -670,6 +702,7 @@
       ${this.undoSelection?button('undo-selection','Undo model change','undo-2'):''}
       ${!this.a.manual&&!this.notes.entries.length?'<p class="rx-help">Select a passage in the paper to add it to the draft.</p>':''}
       ${(this.view==='analysis-view'?['analysis','goal']:['model','rules','assumptions','unscoped']).map(k=>this.group(k,false)).join('')}
+      ${this.view==='draft'?this.inputActions():''}
       ${this.candidatePanel()}
       ${this.pending.length?`<section class="rx-proposals"><header class="rx-proposal-heading"><h3>Suggested additions · ${this.pending.length}</h3>${button('accept-all','Accept all','list-checks','rx-accept-all')}</header>${this.pending.map((p,i)=>`<article><small>${p.evidence?.category==='rules'?'Rules':labels[p.kind]}${p.evidence?.scope==='local'?' · Local condition':p.evidence?.scope==='unknown'?' · Scope to review':''} · <button type="button" class="rx-cite" data-cite="${escape(this.doc.id+':'+p.anchor.join(':'))}">p. ${this.pageOf(p.anchor[0])}</button></small>${this.a.markdown(p.body)}<div>${button('accept-'+i,'Review & accept','check')}${button('dismiss-'+i,'Dismiss','x')}</div></article>`).join('')}</section>`:''}`;
       if(!this.a.manual)side.querySelector('[data-rx=auto]').disabled=!!this.busy;
@@ -700,6 +733,7 @@
       }
       const action=b.dataset.rx||'';
       if(action.startsWith('mir-')){void this.candidateAction(action);return;}
+      if(action==='input-snapshot'){this.exportInput();return;}
       if(action==='undo-selection'&&this.undoSelection){
         if(this.undoSelection.after===JSON.stringify(this.notes.entries)){
           this.notes.entries=this.undoSelection.entries;
