@@ -14,6 +14,11 @@ GitHub 的[实时提交记录](https://github.com/RTS-SYSU/AutoVISA/commits/dev/
 
 <!-- commit history -->
 
+- 2026-12-21 · ZH-Ther · Align paper links with model choices and distinguish job demand from scheduling rules ([1195cbc](https://github.com/RTS-SYSU/AutoVISA/commit/1195cbcf8a17014aedfdd6734504cab54870ab42)) <!-- commit:1195cbcf8a17014aedfdd6734504cab54870ab42 -->
+  - 文件变更：修改 web/input-picker.css、修改 web/input-picker.js、修改 web/paper-model.js、论文导入与核对（修改 web/read-extract.js）。
+  - 文件变更：web/input-picker.js 的函数变动涉及 rows。
+  - 文件变更：web/paper-model.js 的函数变动涉及 section。
+
 - 2026-12-21 · ZH-Ther · Group cited model facts, separate task streams from jobs and rematch saved drafts ([4fdb000](https://github.com/RTS-SYSU/AutoVISA/commit/4fdb0006e5933b79423f88e7f7de6a2576fc7dd2)) <!-- commit:4fdb0006e5933b79423f88e7f7de6a2576fc7dd2 -->
   - 文件变更：修改 input/avinput/selection.py、修改 input/gateway.py、修改 tools/scheduling-input.cjs、修改 tools/serve-prototype.cjs、工作台与导航（修改 web/autovisa-workspace.html），共涉及 9 个文件。
   - 文件变更：tools/scheduling-input.cjs 的函数变动涉及 gaps、review。
