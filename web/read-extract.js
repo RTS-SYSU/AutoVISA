@@ -288,10 +288,10 @@
       const fmt=formats[e.type][0],parents=this.notes.entries.filter(r=>e.targets.includes(r.id));
       const content=e.type==='equation'?`<div class="rx-equation" data-tex="${escape(e.body)}" data-display="true">${escape(e.body)}</div>`:
         isCode(e)?`<pre class="rx-code"><code>${escape(e.body)}</code></pre>`:this.a.markdown(e.body);
-      return `<article class="rx-entry"><div class="rx-entry-head"><small>${escape(fmt)}</small>${preview?'':button('entry-'+e.id,'Edit entry','pencil','rx-icon')}</div>
+      return `<article class="rx-entry"><div class="rx-entry-head"><small>${escape(fmt)}</small>${this.cited(e)}${preview?'':button('entry-'+e.id,'Edit entry','pencil','rx-icon')}</div>
         ${e.title?'<h4>'+escape(e.title)+'</h4>':''}${content}${e.note?'<p>'+escape(e.note)+'</p>':''}
         ${parents.length?'<p class="rx-applies">Applies to '+parents.map(p=>escape(p.title||p.body.slice(0,72))).join(', ')+'</p>':''}
-        ${e.type==='equation'?'<span class="rx-check">'+(e.checked?'Transcription checked':'Check transcription')+'</span>':''} ${e.sourceEdited?'<span class="rx-check">Edited · view source</span> ':''}${this.cited(e)}</article>`;
+        ${e.type==='equation'?'<span class="rx-check">'+(e.checked?'Transcription checked':'Check transcription')+'</span>':''} ${e.sourceEdited?'<span class="rx-check">Edited · view source</span> ':''}</article>`;
     }
 
     sourceMode(describing){
@@ -512,7 +512,7 @@
       const names={trigger:'触发',guard:'条件',effect:'效果',duration:'持续区间',appliesTo:'适用范围',request:'请求',waiting:'等待',
         queue:'排队顺序',acquire:'获取',release:'释放',priority_change:'优先级变化',restoration:'优先级恢复',arrival:'到达方式',
         deadline:'截止期',preemption:'抢占方式',tie:'同级裁决',readiness:'就绪条件'};
-      const label=k=>escape(zh&&Object.hasOwn(names,k)?names[k]:k);
+      const label=k=>escape(zh&&Object.hasOwn(names,k)?names[k]:k==='tie'?'Tie-breaking':k);
       const panel=g=>{
         const title=escape(L(...api.titles[g.kind]))+(g.subject?' · '+escape(g.subject):'');
         const sources=[...g.sources];
@@ -554,7 +554,7 @@
         (g.kind==='catalog'?'':escape(g.subject)+' · ')+label(g.facet)).join(' / ');
       const sources=view.sources.map(s=>'<blockquote><small>['+s.index+']</small> '+cite(s)+' '+escape(s.quote)+'</blockquote>').join('');
       const summary=status?L('人工已核对','Reviewed'):view.attention?
-        L(view.attention+' 组需关注',view.attention+' to check'):L('待核对摘要','Pending');
+        L(view.attention+' 组疑点',view.attention+(view.attention===1?' flagged group':' flagged groups')+' to check'):L('待核对摘要','Pending');
       const rematch=m.lookup!=='off'&&(!m.matchVersion||m.lookup==='unavailable'||m.suppressed);
       return '<section class="av-candidate" data-i18n-ignore>'+
         (rematch?'<div class="av-rematch">'+button('mir-rematch',L('用已有结果重新匹配','Rematch saved extraction'),'refresh-cw')+
@@ -678,7 +678,14 @@
         if(doc?.unit==='Page'){
           let page=1,offset=0;
           while(page<doc.units.length && offset+doc.units[page-1].length+1<=Number(from)){offset+=doc.units[page-1].length+1;page++;}
-          b.textContent=(doc===this.doc?'':doc.name+' · ')+'p. '+page;
+          const row=b.closest('.av-choice-row');
+          const pageLabel='p. '+page;
+          b.textContent=(doc===this.doc||row?'':doc.name+' · ')+pageLabel;
+          if(row){
+            const source=(doc===this.doc?'':doc.name+' · ')+pageLabel;
+            b.setAttribute('aria-label',row.querySelector('.av-value span').textContent+' · '+source);
+            b.title=source+' · '+b.title;
+          }
         }
       }
       graphics();this.a.math();

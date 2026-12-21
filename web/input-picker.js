@@ -298,7 +298,10 @@ function rows(meta,bucket,inDialog=false){
     const origin=meta.origins?.[k];
     const what=origin?.mode==='paper'?L('原文','Source'):origin?.mode==='detached'?L('依据已变','Review source'):meta.fixed?.[k]?L('来自模板','Template'):L('已选','Selected');
     const citation=!inDialog&&origin?.sources?.length?[...new Map(origin.sources.map(s=>[s.loc,s])).values()].map(s=>`<button type="button" data-cite="${esc(s.loc)}" class="rx-cite" title="${esc(s.quote)}">${ico('bookmark')}${L('原文','Source')}</button>`).join(''):'';
-    return `<button type="button" class="av-value" ${attr}><span>${esc(text(k))}</span><b>${esc(display(v[k],meta.names))}</b>${inDialog?'':'<small>'+what+'</small>'}</button>`+citation;
+    const showOrigin=!inDialog&&(!citation||origin.mode!=='paper');
+    const value=`<button type="button" class="av-value" ${attr}><span>${esc(text(k))}</span><b>${esc(display(v[k],meta.names))}</b>${showOrigin?'<small>'+what+'</small>':''}</button>`;
+    if(!citation)return value;
+    return `<div class="av-choice-row">${value}<span class="av-page-links">${citation}</span></div>`;
   });
   if(bucket==='assumptions'){
     for(const item of conditions(v,meta.simple||['ready.head@1','ready.pending@1'])){

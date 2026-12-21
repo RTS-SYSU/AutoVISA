@@ -63,12 +63,18 @@ function section(r){
   if(reference(r))return 'reference';
   if(/^(?:protocol|request|queue|waiting|acquire|release|priority_change|restoration|nesting|lock|mutex)$/.test(r.facet)||
     /\b(?:mutex|critical section|lock|spinlock|protocol)\b|自旋锁|临界区/.test(e))return 'resource';
-  if(/^(?:migration|preemption)$/.test(a)||/migrat|resum|preempt|interrupted|overhead|迁移|抢占/.test(e)){
+  if(/^(?:migration|preemption|initial_placement|migration_on_resumption)$/.test(a)||/migrat|resum|preempt|interrupted|overhead|迁移|抢占/.test(e)){
     if(a!=='policy')return 'execution';
   }
   if(/speed|processors?.*(?:faster|fastest|slowest)|\b(?:faster|fastest|slowest) processors?\b|最快|最慢/.test(e)&&
      /(?:jobs?.*(?:faster|fastest|slowest)|priorit|idled|派发)/.test(e))return 'dispatch';
   if(/^(?:cores|platform|processor|speed|unit|capacity)$/.test(a)||/multiprocessor|platform|processor speed|^π|平台|处理器速度/.test(s))return 'platform';
+  // A job's work is demand, not a non-idling rule. Keep its absolute
+  // deadline and window separate from the task's relative deadline class.
+  if(r.category==='model'&&/(?:\bjobs?\b|作业)/.test(s)&&
+     (/^(?:scheduling_window|execution_requirement|job_cost|absolute_deadline)$/.test(a)||
+      a==='work'&&/execution (?:requirement|cost|demand)|执行需求|执行量/.test(e)||
+      a==='deadline'&&/absolute deadline|绝对截止/.test(e)))return 'job';
   if(/^(?:policy|tie|work|dispatch)$/.test(a)||r.category==='rules'&&/schedul|priorit|edf|调度|优先级/.test(s+' '+e))return 'scheduler';
   if(/\b(?:independent|independence|dependent tasks|job dependencies)\b|相互独立/.test(e)||a==='independence')return 'assumptions';
   if(/^(?:arrival|deadline|task|period|wcet|execution_bound|task_parameters)$/.test(a)||/task|τ|任务/.test(s)||
