@@ -14,6 +14,12 @@ GitHub 的[实时提交记录](https://github.com/RTS-SYSU/AutoVISA/commits/dev/
 
 <!-- commit history -->
 
+- 2026-12-21 · ZH-Ther · Separate research objectives and cited paper knowledge in model preparation ([64dd7f5](https://github.com/RTS-SYSU/AutoVISA/commit/64dd7f51797c5398fce448bec034a9a6146f9d8e)) <!-- commit:64dd7f51797c5398fce448bec034a9a6146f9d8e -->
+  - 文件变更：修改 skills/extract-scheduling-model/SKILL.md、新增 skills/extract-scheduling-model/references/v1.md、修改 skills/workflows.json、修改 tools/ai-registry.cjs、修改 tools/ai-runtime.cjs，共涉及 15 个文件。
+  - 文件变更：tools/ai-registry.cjs 的函数变动涉及 normalize、available、inventory、skills。
+  - 文件变更：tools/ai-runtime.cjs 的函数变动涉及 methodSkill、publicPlan。
+  - 文件变更：tools/openai-service.cjs 的函数变动涉及 draft。
+
 - 2026-12-21 · ZH-Ther · Unify paper and manuscript model preparation, inline source decisions and move MIR inspection to local admin ([df8d5cf](https://github.com/RTS-SYSU/AutoVISA/commit/df8d5cf71d2b2588a0b448b50d90d4cc000d4454)) <!-- commit:df8d5cf71d2b2588a0b448b50d90d4cc000d4454 -->
   - 文件变更：修改 tools/ai-runtime.cjs、修改 tools/input-admin.cjs、模型连接（修改 tools/openai-service.cjs）、修改 tools/serve-prototype.cjs、工作台与导航（修改 web/autovisa-workspace.html），共涉及 16 个文件。
   - 文件变更：tools/ai-runtime.cjs 的函数变动涉及 resolve、pdfPrompt。
